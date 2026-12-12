@@ -71,7 +71,7 @@
    "Voxel mIoU": [
     "Semantic volume agreement: IoU_c = TP_c / (TP_c + FP_c + FN_c), counted voxel by voxel, averaged over occupied classes",
     "'Does the network's predicted dense 3D volume perfectly overlap with the ground truth volume?'",
-    "Dense grid artifacts (small boundary shifts cost a lot); class imbalance; depends on the visibility mask"
+    "Dense grid artifacts (small boundary shifts cost a lot); 'highly susceptible to class imbalance' (a small class has an unstable IoU); depends on the visibility mask"
    ],
    "geo-IoU": [
     "Occupied vs free geometry: all objects count as one 'occupied' class",

@@ -19,7 +19,7 @@
   <b class="hd">Where this fits</b>
   <div class="flow"><span>3D scene</span><i>→</i><span>Camera projection</span><i>→</i><span>Image</span><i>→</i><span class="here">Depth network, trained from video alone</span><i>→</i><span>Depth map</span><i>→</i><span>Back to 3D</span></div>
   <dl>
-    <dt>Builds on</dt><dd><a href="1-projective-geometry.html">Projective geometry</a>: K⁻¹ lifts a pixel to 3D, K projects it back. <a href="2-depth-types-gt-metrics.html">Topic 2</a>: relative vs metric depth.</dd>
+    <dt>Builds on</dt><dd><a href="1-projective-geometry.html">Projective geometry</a>: K⁻¹ turns a pixel into a ray, a depth picks the 3D point on it, and K projects it back. <a href="2-depth-types-gt-metrics.html">Topic 2</a>: relative vs metric depth.</dd>
     <dt>Feeds</dt><dd>The <a href="4-foundation-depth.html">foundation models</a>, which avoid labels in a different way.</dd>
     <dt>Why driving needs it</dt><dd>LiDAR labels are expensive. Every car records video for free.</dd>
   </dl>
@@ -28,7 +28,7 @@
 <details class="layer" open>
 <summary><span class="ln">1</span>Big picture</summary>
 
-<p>Supervised depth needs a LiDAR beside every training camera. Monodepth2 is a "self-supervised neural network that learns to estimate depth from monocular video sequences without requiring any ground-truth depth labels." <span class="tag">L20 p30</span></p>
+<p>Supervised depth needs ground-truth depth: usually from LiDAR, though the slides also list stereo and synthetic data. <span class="tag">L20 p28</span> Monodepth2 is a "self-supervised neural network that learns to estimate depth from monocular video sequences without requiring any ground-truth depth labels." <span class="tag">L20 p30</span></p>
 <p>It treats depth as a <strong>view synthesis</strong> problem: "if the model can accurately predict the depth of the current frame and the camera's movement (pose), it can reconstruct the current frame by warping adjacent frames." So the network guesses depth and motion, rebuilds the frame from a neighbour, and is scored on how well the rebuilt frame matches the real one.</p>
 
 <div class="demo">

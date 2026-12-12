@@ -13,31 +13,31 @@
 </div>
 
 <!-- MCQ -->
-<div class="q" data-correct="b">
+<div class="q" data-correct="a">
   <p class="prompt">A ResNet bottleneck block that downsamples (56×56 to 28×28, 256 to 512 channels) also changes its shortcut. Why?</p>
   <div class="opts">
-    <button data-opt="a">To make the 3×3 convolution cheaper</button>
-    <button data-opt="b">Because F(x) now has a different shape from x, and the addition needs matching shapes, so the identity is downsampled too</button>
-    <button data-opt="c">Because the shortcut is concatenated, and concatenation needs equal channel counts</button>
-    <button data-opt="d">Because downsampling blocks have no shortcut</button>
+    <button data-opt="a">Because the addition needs F(x) and x to have the same shape</button>
+    <button data-opt="b">Because a smaller shortcut makes the 3×3 convolution cheaper</button>
+    <button data-opt="c">Because the shortcut is concatenated, which needs equal channel counts</button>
+    <button data-opt="d">Because a block that downsamples has no shortcut at all</button>
   </div>
-  <div class="explain">"Downsample the identity (56*56->28*28)." The merge is still y = F(x) + x, an addition, so both sides must have the same shape. → <a href="1-backbone-blocks.html">1.1</a></div>
+  <div class="explain">"Downsample the identity (56*56->28*28)." The merge is still y = F(x) + x, an addition, so both sides must have the same shape. F(x) now has a different shape from x, so the identity is downsampled too. → <a href="1-backbone-blocks.html">1.1</a></div>
 </div>
 
-<div class="q" data-correct="d">
+<div class="q" data-correct="b">
   <p class="prompt">Which of these assignment rules needs the network's current predictions?</p>
   <div class="opts">
     <button data-opt="a">An anchor is foreground if its IoU with a ground-truth box is above 0.5</button>
-    <button data-opt="b">An anchor is positive if its width and height ratios to the ground-truth box are below τ</button>
-    <button data-opt="c">Nearby grid cells are also assigned when the ground-truth centre is close to a grid boundary</button>
-    <button data-opt="d">The top-k candidates by t = s<sup>α</sup> · u<sup>β</sup> are positive</button>
+    <button data-opt="b">A candidate is positive if it is among the top-k by t = s<sup>α</sup> · u<sup>β</sup></button>
+    <button data-opt="c">An anchor is positive if its width and height ratios to the ground-truth box are below τ</button>
+    <button data-opt="d">A nearby grid cell is also assigned if the ground-truth centre is close to a grid boundary</button>
   </div>
   <div class="explain">s is the predicted score for the ground-truth class and u is the CIoU of the predicted box. The other three compare ground-truth boxes with fixed anchors or grid cells, so they are static. → <a href="3-label-assignment.html">1.3</a></div>
 </div>
 
 <!-- SA -->
 <div class="q written">
-  <p class="prompt">Backbone blocks across YOLO generations: Bottleneck (YOLOv3), C3 (YOLOv5), C2f (YOLOv8), C2PSA (YOLO11).</p>
+  <p class="prompt">Backbone and feature aggregation blocks across YOLO generations: Bottleneck (YOLOv3), C3 (YOLOv5), C2f (YOLOv8), C2PSA (YOLO11).</p>
   <div class="part">
     <p class="pp">(a) For Bottleneck, C3 and C2f in turn, state the structure of the block and what it is meant to gain.</p>
     <textarea></textarea>
@@ -52,10 +52,11 @@
   <div class="part">
     <p class="pp">(b) State what C2PSA changes relative to C2f, and the limitation of convolution it addresses.</p>
     <textarea></textarea>
-    <ul class="rubric">
+    <ul class="rubric" data-need="4">
       <li>Same start: a 1×1 conv and a split into two halves</li>
-      <li>The processed half goes through PSA blocks (self-attention plus a feed-forward network), not Bottlenecks</li>
-      <li>Convolution is strong at local feature extraction but weak at global context</li>
+      <li>Change: the processed half goes through PSA blocks (self-attention plus a feed-forward network), not Bottlenecks</li>
+      <li>Change: C2PSA concatenates only 2 maps, the untouched half and the attended half; C2f concatenates 2 + n</li>
+      <li>Limitation: convolution is strong at local feature extraction but weak at global context</li>
       <li>Attention treats each spatial position as a token, which adds context reasoning without losing YOLO speed</li>
     </ul>
   </div>
@@ -80,7 +81,7 @@
       <li>Old view, fixed anchors: a box is positive if its anchor IoU crosses a threshold</li>
       <li>It is easy but brittle; example: the RPN's IoU above 0.5, or YOLOv5's anchor-ratio test</li>
       <li>Modern view, dynamic matching: positives are chosen by a cost that combines classification confidence, localization quality and a centre prior</li>
-      <li>Example: the Task-Aligned Assigner in YOLOv8 (also SimOTA in YOLOX)</li>
+      <li>Example: the Task-Aligned Assigner in YOLOv8 (also accepted: SimOTA in YOLOX, Task-Aligned Learning in PP-YOLOE/YOLOv6, consistent dual assignments in YOLOv10)</li>
     </ul>
   </div>
   <div class="part">

@@ -19,50 +19,50 @@
 </div>
 
 <div class="q" data-correct="t">
-  <p class="prompt">Occupancy prediction gives an answer for every voxel, while semantic segmentation gives a class only to the LiDAR returns.</p>
+  <p class="prompt">Occupancy prediction gives an answer for every voxel, while LiDAR point semantic segmentation gives a class only to the points the sensor returned.</p>
   <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
   <div class="explain">True. Occupancy: "every voxel is free / occupied / semantic". Semantic segmentation predicts "a semantic class for every LiDAR return" and does not fill in occluded space. → <a href="5-things-vs-stuff.html">2.5</a></div>
 </div>
 
 <!-- MCQ -->
-<div class="q" data-correct="a">
+<div class="q" data-correct="b">
   <p class="prompt">Which pair correctly matches a LiDAR representation with a network built on it?</p>
   <div class="opts">
-    <button data-opt="a">Pillars: PointPillars</button>
-    <button data-opt="b">Range image: VoxelNet</button>
+    <button data-opt="a">Range image: VoxelNet</button>
+    <button data-opt="b">Pillars: PointPillars</button>
     <button data-opt="c">Voxel grid: SqueezeSeg</button>
     <button data-opt="d">Raw points: RangeNet++</button>
   </div>
   <div class="explain">PointPillars is built on pillars. VoxelNet uses a voxel grid; SqueezeSeg and RangeNet++ both work on a range image. → <a href="3-representations.html">2.3</a></div>
 </div>
 
-<div class="q" data-correct="b">
+<div class="q" data-correct="c">
   <p class="prompt">A long-range highway LiDAR should also sense velocity. Which design do the slides associate with that?</p>
   <div class="opts">
     <button data-opt="a">905 nm with a silicon SiPM receiver</button>
-    <button data-opt="b">1550 nm with an InGaAs or coherent receiver, compatible with FMCW</button>
-    <button data-opt="c">905 nm flash illumination with no scanner</button>
+    <button data-opt="b">905 nm flash illumination with no scanner</button>
+    <button data-opt="c">1550 nm with an InGaAs or coherent receiver</button>
     <button data-opt="d">Any wavelength, as long as the steering is mechanical</button>
   </div>
   <div class="explain">1550 nm allows higher eye-safe transmit power, so longer range, and is compatible with FMCW. The slides place it with robotaxis and long-range highway systems, which accept the cost for range, redundancy and velocity sensing. → <a href="2-wavelength-hardware.html">2.2</a></div>
 </div>
 
-<div class="q" data-correct="a">
+<div class="q" data-correct="d">
   <p class="prompt">A LiDAR segmentation model reports 97% point accuracy, 93% frequency-weighted IoU and 63% mIoU. What is the most likely explanation?</p>
   <div class="opts">
-    <button data-opt="a">It does badly on one or more rare classes, and only mIoU gives every class the same weight</button>
-    <button data-opt="b">mIoU was computed on fewer points than the other two</button>
-    <button data-opt="c">Frequency-weighted IoU leaves the common classes out</button>
-    <button data-opt="d">Point accuracy cannot be computed for LiDAR</button>
+    <button data-opt="a">mIoU was computed on fewer points than the other two metrics</button>
+    <button data-opt="b">Frequency-weighted IoU leaves the most common classes out of the sum</button>
+    <button data-opt="c">Point accuracy cannot be computed for a LiDAR point cloud</button>
+    <button data-opt="d">A rare class is failing; only mIoU weights all classes equally</button>
   </div>
   <div class="explain">Accuracy and frequency-weighted IoU are dominated by the classes with the most points. mIoU averages one IoU per class, so a failing rare class pulls it down. → <a href="4-segmentation-metrics-losses.html">2.4</a></div>
 </div>
 
-<div class="q" data-correct="b">
+<div class="q" data-correct="a">
   <p class="prompt">Which statement about "things" and "stuff" matches the slides?</p>
   <div class="opts">
-    <button data-opt="a">Buildings are things, because buildings can be counted</button>
-    <button data-opt="b">Things get an instance ID for each object; stuff gets a class only</button>
+    <button data-opt="a">Things get instance IDs; stuff gets a class only</button>
+    <button data-opt="b">Buildings are things, because buildings can be counted</button>
     <button data-opt="c">Panoptic segmentation leaves stuff points unlabelled</button>
     <button data-opt="d">Things are whatever is static; stuff is whatever moves</button>
   </div>
@@ -95,8 +95,8 @@
     <p class="pp">(c) Name two properties of the resulting point cloud that make it hard for a neural network.</p>
     <textarea></textarea>
     <ul class="rubric">
-      <li>It is sparse and irregular, not a grid</li>
-      <li>Density falls with distance (or: occlusion hides surfaces)</li>
+      <li>First valid property (sparse and irregular, not a grid / density falls with distance / occlusion hides surfaces / scan patterns differ between sensors / weather and reflectivity)</li>
+      <li>Second valid property from that list</li>
     </ul>
   </div>
   <div class="explain">The thread: the physics of the sensor decides what the network is given. → <a href="1-time-of-flight.html">2.1</a>, <a href="2-wavelength-hardware.html">2.2</a></div>

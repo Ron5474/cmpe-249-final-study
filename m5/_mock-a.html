@@ -13,26 +13,26 @@
 </div>
 
 <!-- MCQ -->
-<div class="q" data-correct="c">
+<div class="q" data-correct="a">
   <p class="prompt">Which of these models predicts a depth distribution for every image pixel?</p>
   <div class="opts">
-    <button data-opt="a">DETR3D</button>
+    <button data-opt="a">BEVDet</button>
     <button data-opt="b">PETR</button>
-    <button data-opt="c">BEVDet</button>
+    <button data-opt="c">DETR3D</button>
     <button data-opt="d">BEVFormer</button>
   </div>
-  <div class="explain">BEVDet keeps the lift of LSS: its DepthNet outputs a depth classification map with D bins per pixel. DETR3D projects reference points, PETR adds a 3D position embedding, and BEVFormer has "No Explicit Depth Bins". → <a href="2-bevdet-bevdepth.html">5.2</a></div>
+  <div class="explain">BEVDet keeps the lift of LSS: its DepthNet outputs a depth classification map with D bins per pixel. DETR3D projects reference points, PETR builds a 3D position embedding from sampled depth hypotheses without predicting a distribution, and BEVFormer has "No Explicit Depth Bins". → <a href="2-bevdet-bevdepth.html">5.2</a></div>
 </div>
 
-<div class="q" data-correct="a">
+<div class="q" data-correct="c">
   <p class="prompt">StreamPETR and BEVFormer both use earlier frames. What does each one carry forward?</p>
   <div class="opts">
-    <button data-opt="a">StreamPETR: top-K object queries in a memory queue. BEVFormer: the previous BEV map, warped by ego motion</button>
-    <button data-opt="b">StreamPETR: the previous BEV map. BEVFormer: top-K object queries</button>
-    <button data-opt="c">Both: the raw images of the previous frames, encoded again</button>
+    <button data-opt="a">StreamPETR: the previous BEV map. BEVFormer: top-K object queries</button>
+    <button data-opt="b">Both: the raw images of the previous frames, encoded again</button>
+    <button data-opt="c">StreamPETR: top-K object queries. BEVFormer: the previous BEV map</button>
     <button data-opt="d">Both: LiDAR sweeps of the previous frames</button>
   </div>
-  <div class="explain">StreamPETR is object-centric: "propagate top-K object queries frame to frame (memory queue)", with "temporal alignment without BEV projection". BEVFormer uses "temporal self-attention to the previous BEV". → <a href="3-detr3d-petr.html">5.3</a>, <a href="4-bevformer.html">5.4</a></div>
+  <div class="explain">StreamPETR is object-centric: "propagate top-K object queries frame to frame (memory queue)", with "temporal alignment without BEV projection". BEVFormer uses "temporal self-attention to the previous BEV", warped by ego motion first. → <a href="3-detr3d-petr.html">5.3</a>, <a href="4-bevformer.html">5.4</a></div>
 </div>
 
 <!-- SA -->
@@ -60,12 +60,11 @@
     <p class="pp">(c) Give the strength and the risk that the slides attach to this depth-lifted family.</p>
     <textarea></textarea>
     <ul class="rubric">
-      <li>Geometry: an explicit depth distribution</li>
       <li>Strength: efficient, modular (interpretable geometry also accepted)</li>
       <li>Risk: depth discretization; if depth is wrong, features are splatted into the wrong cells</li>
     </ul>
   </div>
-  <div class="explain">LiDAR here is a teacher for the depth guess, not a sensor of the deployed model. → <a href="2-bevdet-bevdepth.html">5.2</a>, <a href="1-lss.html">5.1</a></div>
+  <div class="explain">LiDAR here is a teacher for the depth guess, not a sensor of the deployed model. The same slide row gives the family's geometry: an "explicit depth distribution". → <a href="2-bevdet-bevdepth.html">5.2</a>, <a href="1-lss.html">5.1</a></div>
 </div>
 
 <div class="q written">
@@ -73,7 +72,7 @@
   <div class="part">
     <p class="pp">(a) Describe the direction in which each one connects the images and the BEV grid.</p>
     <textarea></textarea>
-    <ul class="rubric">
+    <ul class="rubric" data-need="2">
       <li>BEVDepth goes from image to BEV (bottom-up): every pixel's feature is lifted by a depth distribution and splatted into the grid</li>
       <li>BEVFormer goes from BEV to image (top-down): each BEV-cell query projects reference points into the cameras and samples features there</li>
       <li>The slides: LSS-style methods work "bottom-up"; BEVFormer "reverses this paradigm"</li>
@@ -82,7 +81,7 @@
   <div class="part">
     <p class="pp">(b) Explain how each one handles depth.</p>
     <textarea></textarea>
-    <ul class="rubric">
+    <ul class="rubric" data-need="2">
       <li>BEVDepth: an explicit depth distribution per pixel, supervised by projected LiDAR</li>
       <li>BEVFormer: no explicit depth bins; attention samples the images at projected 3D reference points (several heights on a pillar)</li>
       <li>It "still relies on geometric reference points"; no family eliminates projective ambiguity</li>
@@ -95,8 +94,7 @@
       <li>BEVFormer: temporal self-attention with the previous BEV, warped by ego motion</li>
       <li>Lift-splat family: BEVDet4D concatenates the ego-motion-aligned previous BEV with the current one</li>
       <li>Time gives velocity (and depth cues, and help with occluded objects); a single frame cannot give velocity</li>
-      <li>Limit: ego-motion compensation aligns only the static world; moving objects remain misaligned</li>
     </ul>
   </div>
-  <div class="explain">The two differ in direction and in where depth is written down. Both add time the same way: align the previous BEV by ego motion, then fuse. → <a href="4-bevformer.html">5.4</a>, <a href="2-bevdet-bevdepth.html">5.2</a></div>
+  <div class="explain">The two differ in direction and in where depth is written down. Both add time the same way: align the previous BEV by ego motion, then fuse. The limit of that: ego-motion compensation aligns only the static world; moving objects remain misaligned. → <a href="4-bevformer.html">5.4</a>, <a href="2-bevdet-bevdepth.html">5.2</a></div>
 </div>

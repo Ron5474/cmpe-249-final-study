@@ -249,9 +249,8 @@
     <p class="pp">(b) State two differences between C2f and C3, and what C2f gains.</p>
     <textarea></textarea>
     <ul class="rubric">
-      <li>Parts: C3 uses two 1×1 convs that both read the input; C2f uses one conv and cuts its output in half</li>
-      <li>Concatenation: C3 joins 2 maps; C2f joins 2 + n, keeping every Bottleneck's output</li>
-      <li>Also accepted as a difference: three convs against two</li>
+      <li>First valid difference (how the two parts are made: C3 uses two 1×1 convs that both read the input, C2f one conv whose output is cut in half / maps concatenated: C3 joins 2, C2f joins 2 + n, keeping every Bottleneck's output / convs outside the Bottlenecks: three against two / kernels inside each Bottleneck: 1×1 then 3×3 against 3×3 then 3×3)</li>
+      <li>Second valid difference from that list</li>
       <li>Gain: gradient paths of many lengths (ELAN: control the shortest and longest gradient paths), which helps deeper networks learn and converge</li>
     </ul>
   </div>
@@ -272,7 +271,7 @@
 <div class="dots">
   <b class="hd">Connect the dots</b>
   <ul>
-    <li><strong>Attention on a feature map</strong> is what <a href="4-detr-hungarian.html">DETR</a>'s encoder does to the backbone's output. C2PSA puts a small piece of it inside the backbone: "The line between 'YOLO-like' and 'DETR-like' is blurring." <span class="tag">L12 p10</span></li>
+    <li><strong>Attention on a feature map</strong> is what <a href="4-detr-hungarian.html">DETR</a>'s encoder does to the backbone's output. C2PSA puts a small piece of it inside YOLO11, right after SPPF: "The line between 'YOLO-like' and 'DETR-like' is blurring." <span class="tag">L12 p10</span></li>
     <li><strong>Attention only where the map is coarse.</strong> <a href="6-rt-detr.html">RT-DETR</a> makes the same economy from the other side: one transformer layer, on the stride-32 map only.</li>
     <li><strong>Positions as tokens</strong> returns in <a href="../m5/4-bevformer.html">BEVFormer</a>, where the grid of positions is the bird's-eye view.</li>
     <li><strong>YOLOv8 changed two things at once:</strong> this block, and how training picks its positives. Next: <a href="3-label-assignment.html">label assignment</a>.</li>

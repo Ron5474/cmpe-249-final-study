@@ -21,7 +21,7 @@
   <div class="flow"><span>Camera</span><i>→</i><span class="here">Image features</span><i>→</i><span class="here">2D detection</span><i>→</i><span>3D scene</span><i>→</i><span>Planning</span></div>
   <dl>
     <dt>The story</dt><dd>Every camera method in the course starts by turning an image into feature maps and then deciding which prediction answers for which object. Part A covers the CNN side: the blocks a backbone is built from, and how a detector assigns labels during training. Part B covers the transformer side: DETR and the models that made it train fast and run in real time.</dd>
-    <dt>What it sets up</dt><dd>The backbone is the image encoder for depth (Module 4) and for multi-camera 3D (Module 5). Object queries and one-to-one matching, from Part B, come back in DETR3D, PETR and BEVFormer (Module 5) and in UniAD (Module 6).</dd>
+    <dt>What it sets up</dt><dd>The backbone is the image encoder for depth (Module 4) and for multi-camera 3D (Module 5). Object queries, from Part B, come back in DETR3D, PETR and BEVFormer (Module 5) and in UniAD (Module 6). Hungarian one-to-one matching comes back with DETR3D; the slides give BEVFormer a dense head that needs NMS instead.</dd>
     <dt>If you are short on time</dt><dd>Do Part B first. Queries and Hungarian matching are a prerequisite for Modules 5 and 6.</dd>
   </dl>
 </div>

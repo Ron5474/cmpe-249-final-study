@@ -38,7 +38,7 @@
   <canvas id="tok"></canvas>
   <div class="ctl"><label>Tokens generated <input type="range" id="tok-n" min="0" max="18" value="18" step="1"></label></div>
   <p class="read" id="tok-read"></p>
-  <p class="note"><span class="tag add">added for intuition</span> The three heads are the slide's: ego trajectory waypoints, 3D bounding boxes, lane graph elements. The text format and numbers are made up, and a real tokenizer splits numbers further. Drag the slider back to zero and forward again.</p>
+  <p class="note"><span class="tag add">added for intuition</span> The three heads are the slide's: ego trajectory waypoints, 3D bounding boxes, lane graph elements. The text format and numbers are made up, and a real tokenizer splits numbers further. The toy boxes are BEV footprints (x, y, length, width), not 3D boxes. Drag the slider back to zero and forward again.</p>
 </div>
 
 <p>What the language model brings is knowledge from pretraining. What it costs is speed and guarantees: "language priors are not physical guarantees". <span class="tag">L5 p3</span></p>
@@ -161,17 +161,17 @@
 </div>
 <p>"Reducing diffusion steps addresses only one part of the deployment cost." The slide's other levers: "distill useful scene reasoning from a larger teacher", "use adaptive reasoning for cases that need more deliberation", and "optimize visual inputs, kernels, precision, and decoding". Then "measure complete pixel-to-trajectory latency on target hardware". <span class="tag">L26 p25</span></p>
 
-<div class="aside"><span class="tag">adjacent, skim</span> <strong>In products.</strong> Li Auto's OTA 6.4 (2024) is a hybrid: the modular pipeline is "still active", end-to-end models are added "for certain scenarios", and a VLM handles road semantics and voice or navigation commands. The Xpeng P7 runs VLA and VLM on three chips of 750 TOPS each, 2,250 TOPS in total. <span class="tag">L25 p10</span> MindVLA is a keynote; MindVLA-U1 (May 2026) is the paper, where "shared attention supports language classification and continuous action regression". "Do not equate every research setting with the shipped stack." <span class="tag">L26 p22–23</span></div>
-
 <div class="q written" data-id="3ab3d4e">
   <p class="prompt">A company plans to replace its UniAD-style planner with a VLA model.</p>
   <div class="part">
     <p class="pp">(a) Explain what treating driving as a VLA problem means, and name three things a pretrained language model adds.</p>
     <textarea></textarea>
-    <ul class="rubric">
+    <ul class="rubric" data-need="4">
       <li>VLA: perception, semantics, goals and actions trained in a unified representation (vision and language in, action out); not a chatbot driving the car</li>
       <li>Semantic priors from internet-scale pretraining (construction zones, emergency vehicles, traffic norms, human intent)</li>
-      <li>An instruction interface, or explanations (chain-of-thought diagnostics)</li>
+      <li>An instruction interface: language specifies goals, constraints, preferences</li>
+      <li>Chain-of-thought diagnostics: explanations, critiques of trajectories, help inspecting failures</li>
+      <li>Agentic operation: reason-act loops that call tools, query maps, generate scenarios, label data</li>
       <li>Open-set perception: unusual objects and long-tail situations beyond fixed taxonomies</li>
     </ul>
   </div>
@@ -197,6 +197,10 @@
   </div>
   <div class="explain">A fair closing line: the language model moves knowledge in and moves guarantees out. That is why the slides keep pairing it with feedback, safety monitors and measured latency.</div>
 </div>
+
+<details class="more"><summary><b>Optional:</b> VLA in products and hardware</summary>
+<div class="aside"><span class="tag">adjacent, skim</span> <strong>In products.</strong> Li Auto's OTA 6.4 (2024) is a hybrid: the modular pipeline is "still active", end-to-end models are added "for certain scenarios", and a VLM handles road semantics and voice or navigation commands. The Xpeng P7 runs VLA and VLM on three chips of 750 TOPS each, 2,250 TOPS in total. <span class="tag">L25 p10</span> MindVLA is a keynote; MindVLA-U1 (May 2026) is the paper, where "shared attention supports language classification and continuous action regression". "Do not equate every research setting with the shipped stack." <span class="tag">L26 p22–23</span></div>
+</details>
 </details>
 
 <div class="dots">
@@ -222,7 +226,7 @@ document.addEventListener("DOMContentLoaded", function () {
   var TASK = {
     plan: { ask: "Plan the ego trajectory.", toks: ["Critical", "object:", "cyclist", "ahead,", "right", "side.", "Decision:", "keep", "speed,", "move", "left.", "Waypoints:",
             "(6,0.0)", "(12,0.4)", "(18,0.9)", "(24,0.9)", "(30,0.5)", "(36,0.0)"] },
-    det: { ask: "List the objects as 3D boxes.", toks: ["cyclist", "centre(16,-1.6)", "size(1.9,0.7)", "car", "centre(27,3.5)", "size(4.6,1.9)"] },
+    det: { ask: "List the objects as BEV footprints.", toks: ["cyclist", "centre(16,-1.6)", "size(1.9,0.7)", "car", "centre(27,3.5)", "size(4.6,1.9)"] },
     graph: { ask: "Describe the lanes.", toks: ["lane_A:", "(0,0.0)", "(20,0.0)", "(40,0.0)", "lane_B:", "(0,3.5)", "(20,3.5)", "(40,3.5)", "A|B:adjacent"] }
   };
   var redraw = FG.canvas(cv, function (ctx, w, h) {

@@ -214,8 +214,16 @@
   <tr><td>"Sparse Occupancy Labels", "Sparse Supervision" <span class="tag">L23 p35, 40</span></td><td>A different sense: labels exist only where LiDAR points fall.</td></tr>
 </table></div>
 <p>The motivation is on the slides: a grid is "overwhelmingly filled with empty air (often &gt;90% of the voxels)". <span class="tag">L24 p13</span> <span class="tag add">my inference</span> So the sparse idea is to stop spending computation on empty space, and its metric, RayIoU, scores surfaces instead of volume.</p>
-<p class="aside"><span class="tag">to be added</span> <strong>How SparseOcc itself is built.</strong> Not on the slides. Parked until confirmed. For the exam, tie "sparse" to the three things above: most voxels are empty, PanoOcc's voxel selection, and the RayIoU protocol.</p>
-<p class="aside"><span class="tag">to be added</span> <strong>Scoring panoptic occupancy.</strong> The slides name "PQ, SQ, RQ, PAT" for panoptic segmentation and give no formula (L24 p36). See the note in <a href="5-occupancy-basics.html">5.5</a>.</p>
+<h3>How SparseOcc is built</h3>
+<p>The slides do not describe SparseOcc's network. This section is <span class="tag add">not in slides</span>, from the paper (Liu et al., "Fully Sparse 3D Occupancy Prediction", 2024). Use the professor's wording if you have it from class.</p>
+<ul>
+  <li><strong>Step 1, sparse voxel decoder.</strong> Start from a coarse grid of voxel queries. At each stage, split every kept voxel into finer ones, score each for occupancy, and prune the empty ones. Only the occupied part of the scene is ever refined.</li>
+  <li><strong>Step 2, mask transformer.</strong> A small set of queries each predicts a mask over those sparse voxels and a class label, sampling image features only where needed. The same design gives semantic or panoptic occupancy.</li>
+  <li><strong>What "fully sparse" means.</strong> No dense 3D feature volume, no sparse-to-dense step, no global attention.</li>
+  <li><strong>Against the designs above.</strong> TPVFormer and FlashOcc make occupancy cheap by compressing the grid; PanoOcc refines voxel queries and selects active voxels for instances. SparseOcc never builds the empty voxels at all.</li>
+  <li><strong>Keep apart:</strong> RayIoU is a metric from the same paper, and any model can be scored with it. SparseOcc is the architecture.</li>
+</ul>
+<p class="aside"><strong>Scoring panoptic occupancy.</strong> The slides name "PQ, SQ, RQ, PAT" for panoptic segmentation and give no formula. <span class="tag">L24 p36</span> <a href="../m2/5-things-vs-stuff.html">2.5</a> has a short definition of PQ from the original paper, marked "not in slides".</p>
 
 <div class="compare" data-title="Pick two designs" data-a="FlashOcc" data-b="PanoOcc">
 <script type="application/json">

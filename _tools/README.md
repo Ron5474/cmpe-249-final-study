@@ -206,6 +206,15 @@ step 2 (`data-s="2,3"` for both).
   <p class="note">What to notice.</p>
 </div>
 ```
+A part that asks for "two examples" and lists more acceptable ones gets a cap:
+`<ul class="rubric" data-need="2">` makes the part worth 2 points, so any 2 ticked lines are full
+marks and the page says "Any 2 of these 4 earn full marks for this part." Without it every line
+is a required point. When a part mixes required points with alternatives, write the alternatives
+as slot lines: `<li>First valid example (A / B / C)</li><li>Second valid example from that list</li>`.
+
+**Optional reading**: `<details class="more"><summary><b>Optional:</b> title</summary> ... </details>`
+folds away neighbouring models, benchmark tables and other detail that no question depends on.
+
 **Other classes**: `<p class="formula">`, `<div class="aside">`, `<div class="win">` (key
 takeaway box), `<p class="caption">` under a diagram, `<div class="scroll"><table>` for tables,
 `<span class="soon">` is no longer needed (every module exists now, so link instead).
@@ -270,6 +279,10 @@ _tools/check.sh <tag> mN/1-....html mN/2-....html mN/quiz.html     # static + br
 _tools/shot.sh <tag> "mN/2-....html?all,only=.demo" $FG_SCRATCH/shots-<tag>/demo.png   # then Read the PNG
 ```
 - `check.sh` must end with `CHECK PASSED` for every page you wrote.
+- `python3 -I _tools/keys.py mN/quiz*.html mN/_mock*.html` must print no PROBLEM line. It checks
+  that a question cannot be guessed from how it is built: the correct option is not usually the
+  longest one, key letters do not repeat or cycle, true/false answers do not alternate. The same
+  rules run inside `check.sh` for quiz and mock pages.
 - Take a screenshot of every canvas demo and every SVG diagram and look at it (Read the PNG):
   labels readable and not overlapping, nothing clipped, the picture shows what the caption says.
   Check at least one demo per page at phone width (`... out.png 390 800`) and one in light theme

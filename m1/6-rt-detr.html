@@ -36,7 +36,7 @@
   <tr><td><strong>Better initial queries</strong></td><td>"Pick the 300 encoder features whose class score and box quality agree."</td></tr>
   <tr><td><strong>Tunable at inference</strong></td><td>"Drop decoder layers to trade accuracy for speed, without retraining."</td></tr>
 </table></div>
-<div class="win"><strong>Remember:</strong> "R50: 53.1 AP at 108 FPS on a T4 (TensorRT FP16) — and no NMS step to tune." <span class="tag">L16 p13</span> AP is accuracy, FPS is frames per second, T4 is a GPU, R50 is the ResNet-50 backbone.</div>
+<div class="win"><strong>Remember:</strong> "R50: 53.1 AP at 108 FPS on a T4 (TensorRT FP16) — and no NMS step to tune." <span class="tag">L16 p13</span> AP is average precision, the detection score (<span class="tag">L18 p11</span>), FPS is frames per second, T4 is a GPU, R50 is the ResNet-50 backbone.</div>
 
 <div class="demo">
   <b class="hd">Demo: where the encoder spends attention</b>
@@ -187,6 +187,8 @@ VFL(p, q) = −α · p<sup>γ</sup> · log(1 − p)                        if q 
 <p><span class="tag">L16 p16</span> The slide's summary: "Train the score to mean 'good box', then rank by it: that is what makes top-K selection work."</p>
 
 <h3>Numbers to know</h3>
+<p>The headline is the ResNet-50 model: 53.1 AP at 108 FPS on a T4, with no NMS step to tune. <span class="tag">L16 p13, p20</span></p>
+<details class="more"><summary><b>Optional:</b> the benchmark table</summary>
 <div class="scroll"><table>
   <tr><th>Model</th><th>AP on COCO</th><th>Speed (T4, TensorRT FP16)</th></tr>
   <tr><td>RT-DETR, ResNet-50</td><td>53.1</td><td>108 FPS</td></tr>
@@ -194,6 +196,7 @@ VFL(p, q) = −α · p<sup>γ</sup> · log(1 − p)                        if q 
   <tr><td>ResNet-50 + Objects365 pre-training</td><td>55.3</td><td></td></tr>
   <tr><td>ResNet-101 + Objects365 pre-training</td><td>56.2</td><td></td></tr>
 </table></div>
+</details>
 <ul>
   <li>Training: 72 epochs on COCO train2017 (~118k images, 80 classes). "A standard COCO recipe — the gains come from architecture, not extra data."</li>
   <li>"Objects365 pre-training is worth ~2 AP — data scale still matters, even for a real-time model."</li>
@@ -202,6 +205,7 @@ VFL(p, q) = −α · p<sup>γ</sup> · log(1 − p)                        if q 
 <p><span class="tag">L16 p15, p20</span> One practical remark: "RT-DETR is a practical trainable transformer baseline; original DETR can diverge in small-data settings." <span class="tag">L16 p19</span></p>
 
 <h3>After RT-DETR</h3>
+<details class="more"><summary><b>Optional:</b> the models that followed RT-DETR</summary>
 <div class="scroll"><table>
   <tr><th>Model</th><th>What it adds</th></tr>
   <tr><td>RT-DETRv2 (2024)</td><td>A "bag of freebies": per-scale sampling points, and a sampling operator that deploys without custom ops</td></tr>
@@ -209,6 +213,7 @@ VFL(p, q) = −α · p<sup>γ</sup> · log(1 − p)                        if q 
   <tr><td>DEIM (2025)</td><td>Dense one-to-one matching for more positives: far fewer epochs</td></tr>
   <tr><td>RF-DETR (2025)</td><td>A DINOv2 foundation-model backbone; strong fine-tuning transfer</td></tr>
 </table></div>
+</details>
 <p>"Trend: YOLO-style training tricks + DETR-style NMS-free heads + foundation-model backbones." <span class="tag">L16 p21</span> In the slides' words, "the line between 'YOLO-like' and 'DETR-like' is blurring". <span class="tag">L12 p10</span></p>
 
 <div class="compare" data-title="Pick two detectors" data-a="DETR" data-b="RT-DETR">
@@ -248,14 +253,14 @@ VFL(p, q) = −α · p<sup>γ</sup> · log(1 − p)                        if q 
   <div class="part">
     <p class="pp">(c) Give two deployment advantages of RT-DETR over a YOLO-style detector or over the original DETR, in the slides' terms.</p>
     <textarea></textarea>
-    <ul class="rubric">
-      <li>No NMS step to tune: one-to-one matching already gives one box per object</li>
+    <ul class="rubric" data-need="2">
+      <li>No NMS step to tune: one-to-one matching in training already discourages duplicate boxes</li>
       <li>Decoder layers can be dropped at inference to trade accuracy for speed, without retraining</li>
       <li>Real-time accuracy: 53.1 AP at 108 FPS with ResNet-50 on a T4</li>
       <li>Trains in 72 epochs with denoising; the original DETR needs 500 and can diverge on small data</li>
     </ul>
   </div>
-  <div class="explain">Any two of the four points earn part (c). The slide's one-line answer to the colleague: RT-DETR "made end-to-end detection competitive with real-time YOLO-style systems".</div>
+  <div class="explain">The slide's one-line answer to the colleague: RT-DETR "made end-to-end detection competitive with real-time YOLO-style systems".</div>
 </div>
 </details>
 

@@ -3,7 +3,7 @@
 <div class="q" data-correct="f">
   <p class="prompt">A car AP measured on nuScenes can be compared directly with a car AP measured on KITTI, because both are average precision for the same class.</p>
   <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
-  <div class="explain">False. KITTI matches by IoU (0.7 for cars); nuScenes matches by centre distance (0.5 to 4 m). The slides' example: one checkpoint scores 0.008 under an IoU matcher and 0.271 under centre distance. → <a href="1-benchmarks-metrics.html">3.1</a></div>
+  <div class="explain">False. KITTI matches by IoU (0.7 for cars); nuScenes matches by centre distance (0.5 to 4 m). The slides' example: the same checkpoint scores AP 0.008 with IoU matching at 0.5 and car AP 0.271 with centre distance. → <a href="1-benchmarks-metrics.html">3.1</a></div>
 </div>
 
 <div class="q" data-correct="t">
@@ -28,45 +28,45 @@
 <div class="q" data-correct="c">
   <p class="prompt">After a change to a detector, its nuScenes mAP rises but its NDS falls. Which explanation fits?</p>
   <div class="opts">
-    <button data-opt="a">It now finds fewer objects</button>
-    <button data-opt="b">The IoU threshold for matching was raised</button>
-    <button data-opt="c">The matched boxes got worse in a true-positive error such as velocity or orientation</button>
+    <button data-opt="a">It now finds fewer objects across classes and distances</button>
+    <button data-opt="b">The IoU threshold used for matching boxes was raised</button>
+    <button data-opt="c">Its matched boxes got worse in velocity or orientation</button>
     <button data-opt="d">NDS and mAP always move in opposite directions</button>
   </div>
-  <div class="explain">NDS is half mAP and half the five true-positive errors. "A detector can improve mAP while worsening velocity or orientation—and therefore NDS." nuScenes does not match by IoU. → <a href="1-benchmarks-metrics.html">3.1</a></div>
+  <div class="explain">NDS is half mAP and half the five true-positive errors, measured on the matched boxes. "A detector can improve mAP while worsening velocity or orientation—and therefore NDS." nuScenes does not match by IoU. → <a href="1-benchmarks-metrics.html">3.1</a></div>
 </div>
 
-<div class="q" data-correct="b">
+<div class="q" data-correct="d">
   <p class="prompt">Which is the order of PointPillars' forward pass?</p>
   <div class="opts">
     <button data-opt="a">Scatter → pillars → Pillar Feature Net → 2D backbone → NMS → anchor head</button>
-    <button data-opt="b">Pillars → Pillar Feature Net → scatter → 2D backbone → anchor head → NMS</button>
+    <button data-opt="b">Pillar Feature Net → pillars → scatter → anchor head → 2D backbone → NMS</button>
     <button data-opt="c">Pillars → 2D backbone → Pillar Feature Net → scatter → anchor head → NMS</button>
-    <button data-opt="d">Pillar Feature Net → pillars → scatter → anchor head → 2D backbone → NMS</button>
+    <button data-opt="d">Pillars → Pillar Feature Net → scatter → 2D backbone → anchor head → NMS</button>
   </div>
   <div class="explain">Points are grouped into pillars, each pillar becomes one vector, the vectors are scattered into a BEV pseudo-image, a 2D CNN processes it, the head scores anchors, and NMS removes duplicates. → <a href="2-pointpillars.html">3.2</a></div>
 </div>
 
 <div class="q" data-correct="a">
-  <p class="prompt">Why does KITTI ask for IoU ≥ 0.5 for pedestrians and cyclists but 0.7 for cars?</p>
+  <p class="prompt">Why does KITTI ask pedestrians and cyclists for IoU ≥ 0.5 when cars need 0.7?</p>
   <div class="opts">
-    <button data-opt="a">Pedestrians and cyclists are smaller, articulated and harder for LiDAR to capture, so the overlap rule is relaxed</button>
-    <button data-opt="b">Pedestrians and cyclists are matched by centre distance, not overlap</button>
-    <button data-opt="c">There are fewer pedestrians and cyclists in the datasets</button>
-    <button data-opt="d">Their heading does not matter</button>
+    <button data-opt="a">They are smaller, articulated and harder for LiDAR to capture</button>
+    <button data-opt="b">They are matched by centre distance, so overlap counts for less</button>
+    <button data-opt="c">There are fewer of them in the dataset, so the bar is lowered</button>
+    <button data-opt="d">Their heading does not matter, so a looser box is accepted</button>
   </div>
-  <div class="explain">Cars are "large, rigid bodies, so the benchmark demands high geometric precision"; the smaller classes get a slightly relaxed rule. Centre-distance matching is nuScenes. → <a href="1-benchmarks-metrics.html">3.1</a></div>
+  <div class="explain">Cars are "large, rigid bodies, so the benchmark demands high geometric precision"; for the smaller, harder-to-capture classes "the overlap rule is slightly relaxed". Centre-distance matching is nuScenes. → <a href="1-benchmarks-metrics.html">3.1</a></div>
 </div>
 
-<div class="q" data-correct="d">
+<div class="q" data-correct="b">
   <p class="prompt">You swap PointPillars' anchor head for a CenterPoint-style head and keep everything before it. What changes?</p>
   <div class="opts">
-    <button data-opt="a">The pillar grid gets height bins</button>
-    <button data-opt="b">The 2D backbone is replaced by a sparse 3D CNN</button>
-    <button data-opt="c">NMS is replaced by Hungarian matching</button>
-    <button data-opt="d">Per-anchor class, box and direction maps are replaced by per-class centre heatmaps plus regression at the peaks</button>
+    <button data-opt="a">The pillar grid is split into height bins before the scatter step</button>
+    <button data-opt="b">The per-anchor maps are replaced by per-class centre heatmaps</button>
+    <button data-opt="c">The 2D backbone is replaced by a sparse 3D CNN over voxels</button>
+    <button data-opt="d">NMS is replaced by Hungarian matching of queries to objects</button>
   </div>
-  <div class="explain">The head is the only part that differs: no anchor sizes or rotations to design, a Gaussian target instead of IoU-threshold labels, and top-K peaks with a light NMS or max pooling. → <a href="3-centerpoint.html">3.3</a></div>
+  <div class="explain">The head is the only part that differs. Per-class centre heatmaps, with the box regressed at each peak, replace the per-anchor class, box and direction maps: no anchor sizes or rotations to design, a Gaussian target instead of IoU-threshold labels, and top-K peaks with a light NMS or max pooling. → <a href="3-centerpoint.html">3.3</a></div>
 </div>
 
 <!-- SA -->
@@ -96,10 +96,9 @@
       <li>mAP only says whether objects were found; NDS also scores how good the matched boxes are</li>
       <li>Five true-positive errors: translation, scale, orientation, velocity, attribute</li>
       <li>NDS = (1/10) · (5·mAP + Σ (1 − min(1, error)))</li>
-      <li>Each error is clamped at 1, so one very bad term contributes 0 and no less</li>
     </ul>
   </div>
-  <div class="explain">A score means nothing until you know which matching rule produced it. → <a href="1-benchmarks-metrics.html">3.1</a></div>
+  <div class="explain">In the formula each error is clamped at 1, so one very bad term contributes 0 and no less. A score means nothing until you know which matching rule produced it. → <a href="1-benchmarks-metrics.html">3.1</a></div>
 </div>
 
 <div class="q written">
@@ -107,7 +106,7 @@
   <div class="part">
     <p class="pp">(a) Explain the problem with VoxelNet that SECOND addresses, and how.</p>
     <textarea></textarea>
-    <ul class="rubric">
+    <ul class="rubric" data-need="2">
       <li>VoxelNet runs 3D convolution over a voxel grid in which most voxels are empty: high computational cost</li>
       <li>SECOND replaces it with sparse convolution, computed only at active (occupied) coordinates</li>
       <li>SECOND also fixes the heading loss: sine-based angle loss plus a direction classifier</li>
@@ -123,7 +122,7 @@
     </ul>
   </div>
   <div class="part">
-    <p class="pp">(c) State what PointPillars trades away, and when the slides still recommend it.</p>
+    <p class="pp">(c) State what PointPillars trades away and what it gains, and when the slides still recommend it.</p>
     <textarea></textarea>
     <ul class="rubric">
       <li>Vertical structure is compressed, which hurts tall or complex scenes</li>
@@ -139,7 +138,7 @@
   <div class="part">
     <p class="pp">(a) Compare how each decides which locations are positive during training.</p>
     <textarea></textarea>
-    <ul class="rubric">
+    <ul class="rubric" data-need="2">
       <li>Anchor-based: an anchor is positive if its IoU with a ground-truth box reaches τ_pos, negative if at most τ_neg, ignored in between</li>
       <li>Anchor-free: each object's centre is the peak of a Gaussian on the class heatmap; no IoU test</li>
       <li>The slides call the centre version "simpler label assignment"</li>
@@ -148,7 +147,7 @@
   <div class="part">
     <p class="pp">(b) Compare what has to be designed by hand.</p>
     <textarea></textarea>
-    <ul class="rubric">
+    <ul class="rubric" data-need="2">
       <li>Anchor-based: anchor sizes and rotations, per dataset and class</li>
       <li>Anchor-free: the Gaussian target radius</li>
       <li>CenterPoint "avoids large anchor design space"</li>
@@ -157,7 +156,7 @@
   <div class="part">
     <p class="pp">(c) Compare the post-processing.</p>
     <textarea></textarea>
-    <ul class="rubric">
+    <ul class="rubric" data-need="2">
       <li>Anchor-based: every anchor is a candidate (321,408 in the slides' example); score threshold and NMS remove the overlaps</li>
       <li>Anchor-free: take the top-K peaks; a light NMS or max pooling filters adjacent duplicates</li>
       <li>Points overlap less than boxes, so far less NMS is needed</li>
@@ -193,8 +192,7 @@
     <ul class="rubric">
       <li>Sub-pixel centre offset and height, size, yaw, and velocity (v_x, v_y)</li>
       <li>nuScenes scores velocity error (mAVE), which is part of NDS</li>
-      <li>Velocity also makes the detector natural for tracking-by-detection</li>
     </ul>
   </div>
-  <div class="explain">→ <a href="3-centerpoint.html">3.3</a>, <a href="1-benchmarks-metrics.html">3.1</a></div>
+  <div class="explain">Velocity also makes the detector "natural for tracking-by-detection". → <a href="3-centerpoint.html">3.3</a>, <a href="1-benchmarks-metrics.html">3.1</a></div>
 </div>

@@ -105,8 +105,8 @@
   <div class="opts">
     <button data-opt="a">"One network from pixels to trajectory; auxiliary heads only regularise"</button>
     <button data-opt="b">The canonical "modular but end-to-end differentiable" stack</button>
-    <button data-opt="c">"A VLM reasons over the scene; an action head (tokens or a flow/diffusion expert) outputs the plan"</button>
-    <button data-opt="d">"Thresholded boxes, argmax tracks and rules → uncertainty is discarded at every interface"</button>
+    <button data-opt="c">"A VLM reasons over the scene; an action head … outputs the plan"</button>
+    <button data-opt="d">"Uncertainty is discarded at every interface"</button>
   </div>
   <div class="explain">UniAD keeps the modules and makes every hand-off differentiable. Option a is the monolithic stack, c the VLA stack, d the classical modular stack. → <a href="1-uniad.html">6.1</a></div>
 </div>
@@ -117,7 +117,7 @@
     <button data-opt="a">Which lane each agent is following</button>
     <button data-opt="b">The ego car's navigation command</button>
     <button data-opt="c">Each agent's identity in past frames</button>
-    <button data-opt="d">The area each agent may occupy at each future step</button>
+    <button data-opt="d">The area each agent may occupy in the future</button>
   </div>
   <div class="explain">"Motion describes an agent's path. Occupancy describes the area it may occupy." OccFormer predicts instance occupancy, one block per future step. → <a href="1-uniad.html">6.1</a></div>
 </div>
@@ -125,10 +125,10 @@
 <div class="q" data-correct="a" data-id="e7c5699">
   <p class="prompt">What does the collision term of UniAD's planning loss measure?</p>
   <div class="opts">
-    <button data-opt="a">The IoU overlap between the inflated ego box at each planned waypoint and each agent's box</button>
+    <button data-opt="a">The IoU overlap between the inflated ego box and agent boxes</button>
     <button data-opt="b">The L2 distance between the planned trajectory and the expert's</button>
     <button data-opt="c">The number of BEV cells that OccFormer marks as occupied</button>
-    <button data-opt="d">The detector's confidence in each agent</button>
+    <button data-opt="d">The detector's confidence score for each tracked agent</button>
   </div>
   <div class="explain">The collision term sums IoU between the ego box, inflated by a margin δ, and the agent boxes over time. Option b is the other term, imitation. → <a href="1-uniad.html">6.1</a></div>
 </div>
@@ -156,21 +156,21 @@
 <div class="q" data-correct="a" data-id="6dba449">
   <p class="prompt">What does PARA-Drive's experiment show?</p>
   <div class="opts">
-    <button data-opt="a">A module can improve training even when its decoded output is absent from the planning path</button>
-    <button data-opt="b">Occupancy prediction does not help and should be dropped from training</button>
-    <button data-opt="c">Planning works only when compact outputs are passed in series</button>
-    <button data-opt="d">BEV features are unnecessary once the heads are parallel</button>
+    <button data-opt="a">A module can improve training even if its decoded output never reaches the planner</button>
+    <button data-opt="b">Occupancy prediction does not help planning and should be dropped from training</button>
+    <button data-opt="c">Planning works only when compact outputs are passed between modules in series</button>
+    <button data-opt="d">Shared BEV features become unnecessary once the heads run in parallel</button>
   </div>
-  <div class="explain">"Supervision can help without a serial interface." The auxiliary tasks stay in training and shape the shared BEV features. → <a href="2-planning-after-uniad.html">6.2</a></div>
+  <div class="explain">"Supervision can help without a serial interface." The slide's words: "A module can improve training even when its decoded output is absent from the planning path." The auxiliary tasks stay in training and shape the shared BEV features. → <a href="2-planning-after-uniad.html">6.2</a></div>
 </div>
 
 <div class="q" data-correct="d" data-id="0236512">
-  <p class="prompt">In the slides' teaching example, two valid lateral targets are −2 m and +2 m. Why does a squared-error regressor predict 0 m?</p>
+  <p class="prompt">In the slides' teaching example, two valid lateral targets, −2 m and +2 m, appear equally often. Why does a squared-error regressor predict 0 m?</p>
   <div class="opts">
-    <button data-opt="a">Most demonstrations in the data drive at 0 m</button>
-    <button data-opt="b">The navigation command says "go straight"</button>
-    <button data-opt="c">The network is too small to represent a turn</button>
-    <button data-opt="d">Both targets appear equally often, and squared error is smallest at their mean</button>
+    <button data-opt="a">Most demonstrations in the training data drive at 0 m</button>
+    <button data-opt="b">The navigation command says "go straight", which means 0 m</button>
+    <button data-opt="c">The network is too small to represent a sideways move</button>
+    <button data-opt="d">Squared error is smallest at the mean of the two targets</button>
   </div>
   <div class="explain">argmin of ½(ŷ + 2)² + ½(ŷ − 2)² is 0. No demonstration is at 0 m; the loss creates that answer. → <a href="2-planning-after-uniad.html">6.2</a></div>
 </div>
@@ -179,42 +179,42 @@
   <p class="prompt">Which statement about VADv2 and Hydra-MDP matches the slides?</p>
   <div class="opts">
     <button data-opt="a">VADv2 generates trajectories by denoising; Hydra-MDP regresses a single trajectory</button>
-    <button data-opt="b">Both feed privileged scene information to the scorer at deployment</button>
-    <button data-opt="c">VADv2 conditions candidate scores on scene tokens; Hydra-MDP trains metric-specific score heads from privileged evaluation</button>
-    <button data-opt="d">Hydra-MDP has no vocabulary; it refines anchors with a truncated schedule</button>
+    <button data-opt="b">Both feed privileged scene information to the scorer while the car is driving</button>
+    <button data-opt="c">VADv2 scores from scene tokens; Hydra-MDP trains score heads on privileged labels</button>
+    <button data-opt="d">Hydra-MDP has no vocabulary; it refines anchors with a truncated diffusion schedule</button>
   </div>
-  <div class="explain">Both score a trajectory vocabulary. Hydra-MDP's trajectory decoder follows VADv2 and adds heads taught by rule-based teachers. Option d describes DiffusionDrive. → <a href="2-planning-after-uniad.html">6.2</a></div>
+  <div class="explain">Both score a trajectory vocabulary. VADv2: "condition candidate scores on scene tokens". Hydra-MDP: "evaluate candidates with privileged scene information", then "train metric-specific score heads from these labels"; its trajectory decoder follows VADv2. Option d describes DiffusionDrive. → <a href="2-planning-after-uniad.html">6.2</a></div>
 </div>
 
 <div class="q" data-correct="a" data-id="8bd8243">
   <p class="prompt">What does EMMA's road graph head output?</p>
   <div class="opts">
-    <button data-opt="a">Lane graph elements: connectivity and drivable area</button>
+    <button data-opt="a">Lane graph elements</button>
     <button data-opt="b">Ego trajectory waypoints</button>
     <button data-opt="c">3D bounding boxes for objects</button>
     <button data-opt="d">A voxel grid of occupied space</button>
   </div>
-  <div class="explain">Planning head → ego waypoints; perception head → 3D boxes; road graph head → lane graph elements. All three come out as tokens. → <a href="3-vla-driving.html">6.3</a></div>
+  <div class="explain">Planning head → ego waypoints; perception head → 3D boxes; road graph head → lane graph elements (connectivity, drivable area). All three come out as tokens. → <a href="3-vla-driving.html">6.3</a></div>
 </div>
 
 <div class="q" data-correct="c" data-id="393bbff">
   <p class="prompt">Which of these do the slides list as a gain from LLM pretraining, not as a new risk?</p>
   <div class="opts">
     <button data-opt="a">Hallucination</button><button data-opt="b">Poor calibration</button>
-    <button data-opt="c">Open-set perception of unusual, long-tail objects</button><button data-opt="d">Latency</button>
+    <button data-opt="c">Open-set perception</button><button data-opt="d">Lack of physical grounding</button>
   </div>
-  <div class="explain">"VLMs can recognize unusual objects and long-tail situations beyond fixed taxonomies." The other three are in the "new risks" box, with lack of physical grounding. → <a href="3-vla-driving.html">6.3</a></div>
+  <div class="explain">Open-set perception: "VLMs can recognize unusual objects and long-tail situations beyond fixed taxonomies." The other three are in the "new risks" box, with latency. → <a href="3-vla-driving.html">6.3</a></div>
 </div>
 
 <div class="q" data-correct="b" data-id="507446b">
   <p class="prompt">Which sequence is OmniDrive's "Drive LLM-Agent" framing?</p>
   <div class="opts">
-    <button data-opt="a">Tracking → mapping → motion → occupancy → planning</button>
-    <button data-opt="b">Perception grounding → reasoning with instructions → action generation → self-reflection</button>
-    <button data-opt="c">Vocabulary construction → scoring → selection</button>
-    <button data-opt="d">Noising → denoising → candidate selection</button>
+    <button data-opt="a">Tracking → mapping → motion → occupancy → planning → refinement</button>
+    <button data-opt="b">Perception grounding → reasoning → action generation → self-reflection</button>
+    <button data-opt="c">Vocabulary construction → candidate scoring → selection</button>
+    <button data-opt="d">Adding noise → truncated denoising → candidate selection</button>
   </div>
-  <div class="explain">Video becomes scene tokens, DriveGPT fuses navigation and scene, a diffusion/transformer decoder outputs trajectories, and rationales are predicted during training. Option a is UniAD. → <a href="3-vla-driving.html">6.3</a></div>
+  <div class="explain">Perception grounding (video becomes scene tokens), reasoning with instructions (DriveGPT fuses navigation and scene), action generation (a diffusion/transformer decoder outputs trajectories), self-reflection (rationales are predicted during training). Option a is UniAD. → <a href="3-vla-driving.html">6.3</a></div>
 </div>
 
 <div class="q" data-correct="d" data-id="c59cd9f">
@@ -223,7 +223,7 @@
     <button data-opt="a">Add LiDAR and radar inputs</button>
     <button data-opt="b">Write a longer rationale for every frame</button>
     <button data-opt="c">Increase the number of denoising steps</button>
-    <button data-opt="d">Distill useful scene reasoning from a larger teacher</button>
+    <button data-opt="d">Distill reasoning from a larger teacher</button>
   </div>
   <div class="explain">The slide's list: distill from a larger teacher, use adaptive reasoning for cases that need more deliberation, optimize visual inputs, kernels, precision and decoding. → <a href="3-vla-driving.html">6.3</a></div>
 </div>
@@ -280,10 +280,9 @@
     <ul class="rubric">
       <li>Imitation: the L2 distance between the planned trajectory and the expert's</li>
       <li>Collision: IoU overlap between the inflated ego box at each planned waypoint and the agents' boxes, penalised</li>
-      <li>It is one of five summed losses: track, map, motion, occupancy, plan</li>
     </ul>
   </div>
-  <div class="explain">→ <a href="1-uniad.html">6.1</a></div>
+  <div class="explain">Not asked in (c): the planning loss is one of five summed losses (track, map, motion, occupancy, plan). → <a href="1-uniad.html">6.1</a></div>
 </div>
 
 <div class="q written" data-id="e51d896">
@@ -391,11 +390,11 @@
     <textarea></textarea>
     <ul class="rubric">
       <li>Before: perception grounding, video converted into scene tokens (Q-Former)</li>
-      <li>Reasoning with instructions: DriveGPT fuses navigation and scene</li>
-      <li>After: a diffusion/transformer decoder gives continuous trajectories; during training the model also predicts rationales (self-reflection)</li>
+      <li>After: action generation, a diffusion/transformer decoder gives continuous trajectories</li>
+      <li>After: self-reflection, during training the model also predicts rationales</li>
     </ul>
   </div>
-  <div class="explain">→ <a href="3-vla-driving.html">6.3</a> and <a href="1-uniad.html">6.1</a></div>
+  <div class="explain">Not asked in (c): the reasoning step itself, where DriveGPT fuses navigation and scene. → <a href="3-vla-driving.html">6.3</a> and <a href="1-uniad.html">6.1</a></div>
 </div>
 
 <p class="score"></p>

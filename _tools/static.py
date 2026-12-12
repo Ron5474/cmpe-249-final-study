@@ -10,6 +10,9 @@ Exit code 1 if any problem is found.
 import json, os, re, subprocess, sys, tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # -I leaves the script folder off the path
+import keys
+
 root = Path(sys.argv[1]).resolve()
 only = sys.argv[2:]
 sitemap = set()
@@ -19,6 +22,19 @@ if sm.exists():
 
 pages = [root / p for p in only] if only else sorted(p for p in root.rglob("*.html") if "_tools" not in p.parts and not p.name.startswith("_"))
 problems, notes = [], []
+
+
+def layers_of(text):
+    """The inner HTML of each <details class="layer">, up to its own closing tag (folds inside it are skipped over)."""
+    out = []
+    for m in re.finditer(r'<details class="layer"', text):
+        depth, end = 0, len(text)
+        for t in re.finditer(r"<details\b|</details>", text[m.start():]):
+            depth += 1 if t.group(0) != "</details>" else -1
+            if depth == 0:
+                end = m.start() + t.start(); break
+        out.append(text[m.start():end])
+    return out
 
 
 def count(pattern, text):
@@ -89,10 +105,10 @@ for p in pages:
     if "manifest.js" in s and s.find("manifest.js") > s.find("guide.js"): problems.append(f"{rel}: manifest.js must be loaded before guide.js")
     name = p.name
     if re.match(r"^\d+-", name):          # a topic page
-        layers = re.split(r'<details class="layer"', s)[1:]
+        layers = layers_of(s)
         if len(layers) != 3: problems.append(f"{rel}: topic page needs exactly 3 layers, found {len(layers)}")
         else:
-            got = [count(r'<div class="q[ "]', L.split("</details>")[0]) for L in layers]
+            got = [count(r'<div class="q[ "]', L) for L in layers]
             if got[0] < 2 or got[1] < 3 or got[2] < 1: problems.append(f"{rel}: questions per layer are {got}; need at least 2, 3, 1")
             if 'class="q written"' not in layers[2]: problems.append(f"{rel}: layer 3 needs a short answer (.q.written)")
         for cls, what in (("fit", "Where this fits strip"), ("dots", "Connect the dots box"), ("lessons", "prev/next nav")):
@@ -102,10 +118,18 @@ for p in pages:
         # Length: the reader has three days. Visible prose including questions, without SVG and scripts.
         vis = re.sub(r"<(script|svg)\b.*?</\1>", " ", s, flags=re.S)
         words = lambda h: len(re.sub(r"<[^>]+>", " ", h).split())
-        total, per = words(vis), [words(L.split("</details>")[0]) for L in re.split(r'<details class="layer"', vis)[1:]]
+        total, per = words(vis), [words(L) for L in layers_of(vis)]
         if total > 2600: problems.append(f"{rel}: {total} words (layers {per}); the limit is about 2,400. Trim paragraphs, keep formulas and questions")
         elif len(per) == 3 and per[0] > 480: problems.append(f"{rel}: layer 1 has {per[0]} words; the big picture must stay near 400")
         else: notes.append(f"{rel}: {total} words, layers {per}")
+    for m in re.finditer(r'<ul class="rubric" data-need="(\d+)">(.*?)</ul>', s, re.S):
+        if not 0 < int(m.group(1)) < count(r"<li>", m.group(2)):
+            problems.append(f"{rel}: data-need=\"{m.group(1)}\" on a rubric with {count(r'<li>', m.group(2))} lines; it must be smaller than the number of lines")
+    if name.startswith(("quiz", "mock-")):
+        summary, key_problems, key_warn = keys.check(s)
+        notes.append(f"{rel}: {summary}")
+        problems += [f"{rel}: {x}" for x in key_problems]
+        notes += [f"{rel}: {x}" for x in key_warn]
     if name.startswith("quiz"):
         if "data-exam" not in body: problems.append(f"{rel}: quiz page needs data-exam on <body>")
         tf = count(r'class="opts tf"', s); wr = count(r'class="q written"', s)

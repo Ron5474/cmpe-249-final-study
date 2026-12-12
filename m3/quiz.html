@@ -32,16 +32,16 @@
   <div class="explain">True. Cars need IoU ≥ 0.7; pedestrians and cyclists need 0.5, because they are smaller, articulated and harder for LiDAR to capture. → <a href="1-benchmarks-metrics.html">3.1</a></div>
 </div>
 
-<div class="q" data-correct="f" data-id="4cce8c4">
-  <p class="prompt">KITTI's Easy / Moderate / Hard levels are defined by how many LiDAR points fall inside the ground-truth box.</p>
-  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
-  <div class="explain">False. That is Waymo's L1 / L2. KITTI's tiers come from box size, occlusion and truncation. → <a href="1-benchmarks-metrics.html">3.1</a></div>
-</div>
-
 <div class="q" data-correct="t" data-id="7098f2b">
   <p class="prompt">Every object that counts at Waymo Level 1 also counts at Level 2.</p>
   <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
   <div class="explain">True. L1 is more than 5 LiDAR points, L2 is at least 1, so L2 "includes all L1 objects, plus the extremely sparse ones with 1 to 5 points". → <a href="1-benchmarks-metrics.html">3.1</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="4cce8c4">
+  <p class="prompt">KITTI's Easy / Moderate / Hard levels are defined by how many LiDAR points fall inside the ground-truth box.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. That is Waymo's L1 / L2. KITTI's tiers come from box size, occlusion and truncation. → <a href="1-benchmarks-metrics.html">3.1</a></div>
 </div>
 
 <div class="q" data-correct="f" data-id="10b0a12">
@@ -74,16 +74,16 @@
   <div class="explain">True. z cells = (1 − (−3)) / 4 = 1. A pillar is one vertical column; height is learned from the point features inside it. → <a href="2-pointpillars.html">3.2</a></div>
 </div>
 
-<div class="q" data-correct="f" data-id="50555b9">
-  <p class="prompt">CenterPoint's heatmap target is 1 at an object's centre cell and exactly 0 in every other cell.</p>
-  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
-  <div class="explain">False. Each centre creates a Gaussian peak that decays smoothly, instead of "a rigid '1' at the center pixel and '0' everywhere else". → <a href="3-centerpoint.html">3.3</a></div>
-</div>
-
 <div class="q" data-correct="t" data-id="1afa38d">
   <p class="prompt">CenterPoint's regression head predicts velocity in addition to the box's height, size and yaw.</p>
   <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
   <div class="explain">True. b = (x, y, z, w, l, h, θ, v_x, v_y): "Regression head predicts box size, yaw, height, and velocity." → <a href="3-centerpoint.html">3.3</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="50555b9">
+  <p class="prompt">CenterPoint's heatmap target is 1 at an object's centre cell and exactly 0 in every other cell.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. Each centre creates a Gaussian peak that decays smoothly, instead of "a rigid '1' at the center pixel and '0' everywhere else". → <a href="3-centerpoint.html">3.3</a></div>
 </div>
 
 <div class="q" data-correct="f" data-id="6889baf">
@@ -105,7 +105,7 @@
   <div class="opts">
     <button data-opt="a">The precision of the i-th highest-scoring box</button>
     <button data-opt="b">The recall reached when 40 boxes are kept</button>
-    <button data-opt="c">The maximum precision achieved at recall level R_i, one of 40 evenly spaced levels</button>
+    <button data-opt="c">The maximum precision achieved at recall level R_i</button>
     <button data-opt="d">The mean IoU of the matches at recall level R_i</button>
   </div>
   <div class="explain">The R_i are 40 evenly spaced recall levels from 1/40 to 1.0, and P(R_i) is the maximum precision achieved at that level. → <a href="1-benchmarks-metrics.html">3.1</a></div>
@@ -114,9 +114,9 @@
 <div class="q" data-correct="a" data-id="5913cbb">
   <p class="prompt">How do the slides define the nuScenes scale error, mASE?</p>
   <div class="opts">
-    <button data-opt="a">1 minus the 3D IoU after aligning the centres and orientations of the two boxes</button>
+    <button data-opt="a">1 minus the 3D IoU after aligning centres and orientations</button>
     <button data-opt="b">The distance between the two centres, in metres</button>
-    <button data-opt="c">1 minus the attribute accuracy</button>
+    <button data-opt="c">1 minus the accuracy of the predicted attribute</button>
     <button data-opt="d">The difference between the two yaw angles, in radians</button>
   </div>
   <div class="explain">With position and heading aligned, only a size difference can lower the IoU. Option b is mATE, c is mAAE, d is mAOE. → <a href="1-benchmarks-metrics.html">3.1</a></div>
@@ -127,28 +127,28 @@
   <div class="opts">
     <button data-opt="a">One sixth: mAP and the five errors count equally</button>
     <button data-opt="b">Half: 5 of the 10 parts</button>
-    <button data-opt="c">One tenth</button>
+    <button data-opt="c">One tenth: 1 of the 10 parts</button>
     <button data-opt="d">All of it: the errors are only reported next to it</button>
   </div>
   <div class="explain">NDS = (1/10) · (5·mAP + Σ (1 − min(1, error))). mAP takes "exactly 50%"; each of the five errors can add at most one part. → <a href="1-benchmarks-metrics.html">3.1</a></div>
 </div>
 
 <div class="q" data-correct="d" data-id="2df0dd6">
-  <p class="prompt">Using the slide's example heading weight, min(1, max(0, cos Δθ)), how much does a matched box with a 60° heading error count toward mAPH?</p>
+  <p class="prompt">A predicted box passes Waymo's IoU match, but its heading is reversed. How does mAPH treat it, and why?</p>
   <div class="opts">
-    <button data-opt="a">1, as for any matched box</button>
-    <button data-opt="b">0, as if it had been missed</button>
-    <button data-opt="c">0.6</button>
-    <button data-opt="d">0.5</button>
+    <button data-opt="a">It counts as a full true positive, because heading is graded only on nuScenes</button>
+    <button data-opt="b">It is rejected at matching, because the IoU test already compares headings</button>
+    <button data-opt="c">It is moved from Level 1 to Level 2, because a wrong heading makes the object harder</button>
+    <button data-opt="d">Its credit shrinks to zero, because a wrong heading misleads planning</button>
   </div>
-  <div class="explain">cos 60° = 0.5, which lies between 0 and 1, so the weight is 0.5. A weight of 1 for every match would be plain mAP. → <a href="1-benchmarks-metrics.html">3.1</a></div>
+  <div class="explain">mAPH weights each match by its heading accuracy instead of a flat 1. A reversed box gets weight 0, "as if the model missed the object entirely". Waymo cares because a wrong heading is "catastrophic for downstream path-planning": a parked car that seems to face you looks about to drive into your lane. A reversed box covers the same space, so IoU cannot reject it (option b); Levels 1 and 2 come from LiDAR point counts (option c). → <a href="1-benchmarks-metrics.html">3.1</a></div>
 </div>
 
 <div class="q" data-correct="b" data-id="bf99e53">
   <p class="prompt">What did SECOND change relative to VoxelNet?</p>
   <div class="opts">
     <button data-opt="a">It removed the height bins, turning voxels into pillars</button>
-    <button data-opt="b">It replaced 3D convolution with sparse convolution and added a direction classifier</button>
+    <button data-opt="b">It replaced 3D convolution with sparse convolution</button>
     <button data-opt="c">It replaced the anchors with a centre heatmap</button>
     <button data-opt="d">It dropped the voxel grid and worked on raw points</button>
   </div>
@@ -172,7 +172,7 @@
     <button data-opt="a">Because regressing the angle is ambiguous around π</button>
     <button data-opt="b">Because box sizes differ between classes</button>
     <button data-opt="c">Because the max-pool in the Pillar Feature Net needs it</button>
-    <button data-opt="d">Because most anchors are background, and it down-weights those easy negatives</button>
+    <button data-opt="d">Because most anchors are easy background negatives</button>
   </div>
   <div class="explain">"Down-weights easy negatives; crucial because most anchors are background." Option a is why there is a direction term; b is why the box residuals are normalized. → <a href="2-pointpillars.html">3.2</a></div>
 </div>
@@ -191,12 +191,12 @@
 <div class="q" data-correct="a" data-id="6318e1a">
   <p class="prompt">In CenterPoint's heatmap loss, what is the role of the factor (1 − y)^β?</p>
   <div class="opts">
-    <button data-opt="a">It reduces the penalty for predictions close to a true centre, where the target y is near 1</button>
-    <button data-opt="b">It makes the network focus on true centres it keeps missing</button>
+    <button data-opt="a">It reduces the penalty for false alarms close to a true centre</button>
+    <button data-opt="b">It makes the network focus its learning on true centres it keeps missing</button>
     <button data-opt="c">It divides the loss by the number of objects</button>
     <button data-opt="d">It sets the width of the Gaussian bump</button>
   </div>
-  <div class="explain">It sits in the "otherwise" case and makes the loss forgiving of near-misses. Option b is (1 − ŷ)^α in the y = 1 case; c is the 1/N; d is σ_c. → <a href="3-centerpoint.html">3.3</a></div>
+  <div class="explain">It sits in the "otherwise" case: near a true centre the target y is close to 1, so the factor is small and the loss is forgiving of near-misses. Option b is (1 − ŷ)^α in the y = 1 case; c is the 1/N; d is σ_c. → <a href="3-centerpoint.html">3.3</a></div>
 </div>
 
 <div class="q" data-correct="c" data-id="c102037">
@@ -204,21 +204,21 @@
   <div class="opts">
     <button data-opt="a">It keeps every anchor whose IoU with a peak passes a threshold</button>
     <button data-opt="b">It matches cells to objects with the Hungarian algorithm</button>
-    <button data-opt="c">It takes the top-K peaks, reads the regression outputs there, and applies a light NMS or max pooling</button>
+    <button data-opt="c">It takes the top-K peaks and reads the regression outputs there</button>
     <button data-opt="d">It clusters the LiDAR points around each hot cell</button>
   </div>
-  <div class="explain">"It extracts the 'top-K' centers (e.g., the 500 highest peaks)", regresses the box at each, and filters duplicates "right next to each other". → <a href="3-centerpoint.html">3.3</a></div>
+  <div class="explain">"It extracts the 'top-K' centers (e.g., the 500 highest peaks)", regresses the box at each, and uses a light NMS or max pooling to filter duplicates "right next to each other". → <a href="3-centerpoint.html">3.3</a></div>
 </div>
 
 <div class="q" data-correct="b" data-id="3c1b084">
   <p class="prompt">Which sentence states the slides' trade-off for sparse 3D CNNs?</p>
   <div class="opts">
-    <button data-opt="a">Simple and fast, but vertical structure is compressed</button>
-    <button data-opt="b">They preserve height and shape detail, but memory bandwidth and sparse-kernel implementation dominate runtime</button>
-    <button data-opt="c">Long-range interaction, but high compute and latency</button>
-    <button data-opt="d">Fine point refinement, but two-stage complexity</button>
+    <button data-opt="a">Simple and fast with 2D convolution only, but vertical structure is compressed</button>
+    <button data-opt="b">They keep height and shape detail, but sparse kernels dominate runtime</button>
+    <button data-opt="c">Long-range interaction and cross-modal attention, but compute and latency</button>
+    <button data-opt="d">Fine point refinement plus voxel context, but two-stage complexity</button>
   </div>
-  <div class="explain">Option a is PointPillars, c the transformer family, d the point-voxel hybrids. → <a href="4-sparse-and-modern.html">3.4</a></div>
+  <div class="explain">The slide: "Sparse 3D CNNs preserve height and shape detail, but memory bandwidth and sparse-kernel implementation dominate runtime." Option a is PointPillars, c the transformer family, d the point-voxel hybrids. → <a href="4-sparse-and-modern.html">3.4</a></div>
 </div>
 
 <div class="q" data-correct="d" data-id="6a95415">
@@ -250,20 +250,20 @@
     <textarea></textarea>
     <ul class="rubric">
       <li>A match needs the 2D centre distance on the ground plane to be within a threshold</li>
-      <li>Thresholds 0.5, 1, 2 and 4 m; AP is averaged over them and over the 10 classes</li>
+      <li>The thresholds are 0.5, 1, 2 and 4 m</li>
       <li>Size and orientation are not part of matching; they are measured afterwards as true-positive errors</li>
     </ul>
   </div>
   <div class="part">
     <p class="pp">(c) Explain why the two equal numbers do not mean equal detectors.</p>
     <textarea></textarea>
-    <ul class="rubric">
+    <ul class="rubric" data-need="2">
       <li>The matching rules differ, so the same boxes would score differently under each</li>
       <li>IoU strongly punishes size and orientation errors; centre distance does not</li>
-      <li>The slides' example: one checkpoint, AP 0.008 with an IoU matcher and 0.271 with centre distance</li>
+      <li>The slides' example: the same checkpoint scores AP 0.008 with IoU matching at 0.5 and car AP 0.271 with centre-distance matching</li>
     </ul>
   </div>
-  <div class="explain">→ <a href="1-benchmarks-metrics.html">3.1</a></div>
+  <div class="explain">A nuScenes car AP is the average over the four distance thresholds; averaging over the 10 classes as well gives mAP. → <a href="1-benchmarks-metrics.html">3.1</a></div>
 </div>
 
 <div class="q written" data-id="3c29816">
@@ -287,13 +287,12 @@
     </ul>
   </div>
   <div class="part">
-    <p class="pp">(c) Compute NDS for mAP = 0.60, mATE = 0.30, mASE = 0.25, mAOE = 0.40, mAVE = 1.50, mAAE = 0.20. Show the steps.</p>
+    <p class="pp">(c) Explain why NDS clamps each error with min(1, error), and what that means for a detector with one very large error and for one that predicts no velocity at all.</p>
     <textarea></textarea>
     <ul class="rubric">
-      <li>NDS = (5·mAP + Σ (1 − min(1, error))) / 10</li>
-      <li>5 × 0.60 = 3.00</li>
-      <li>Error terms: 0.70 + 0.75 + 0.60 + 0 + 0.80 = 2.85 (the velocity error is clamped to 1, so it adds 0)</li>
-      <li>NDS = (3.00 + 2.85) / 10 = 0.585</li>
+      <li>Why: each error becomes an accuracy, 1 − min(1, error), that stays between 0 and 1, so one catastrophic term cannot destroy the overall score</li>
+      <li>One very large error (velocity off by 50 m/s): that term contributes 0 and no less; the other parts of the score are untouched</li>
+      <li>No velocity predicted: that part can never be earned, so the attainable NDS is capped; NDS "rewards velocity / attributes"</li>
     </ul>
   </div>
   <div class="explain">→ <a href="1-benchmarks-metrics.html">3.1</a></div>
@@ -378,17 +377,20 @@
   <div class="part">
     <p class="pp">(b) Compare it with an anchor-based head on three points.</p>
     <textarea></textarea>
-    <ul class="rubric">
+    <ul class="rubric" data-need="3">
       <li>Candidates: many boxes per cell against one centre heatmap per class</li>
       <li>Hand design: anchor sizes and rotations against a Gaussian target radius</li>
-      <li>Labels or post-processing: IoU thresholds and heavy NMS against a Gaussian centre target and light duplicate filtering</li>
+      <li>Training labels: IoU thresholds against a Gaussian peak at the object's centre</li>
+      <li>Post-processing: heavy NMS over overlapping boxes against top-K peaks and light duplicate filtering</li>
+      <li>Where the slide places them: classic SSD-style designs against modern BEV detectors</li>
     </ul>
   </div>
   <div class="part">
     <p class="pp">(c) Give two reasons from the slides why CenterPoint became dominant, and state its link to occupancy.</p>
     <textarea></textarea>
     <ul class="rubric">
-      <li>Any two: avoids a large anchor design space; simpler label assignment; strong on nuScenes velocity metrics; natural for tracking-by-detection; easier to tune; combines with BEV fusion</li>
+      <li>First valid reason (avoids a large anchor design space / simpler label assignment / strong on nuScenes velocity metrics / natural for tracking-by-detection / often improves the recall/precision trade-off / easier to tune than anchor grids / combines naturally with BEV fusion)</li>
+      <li>Second valid reason from that list</li>
       <li>Occupancy link: both move toward dense spatial fields, heatmaps for objects and voxel labels for scene structure</li>
     </ul>
   </div>
@@ -409,7 +411,7 @@
   <div class="part">
     <p class="pp">(b) For two modern detector families, give the core advantage and the cost.</p>
     <textarea></textarea>
-    <ul class="rubric">
+    <ul class="rubric" data-need="2">
       <li>Voxel / sparse CNN: efficient 3D locality and BEV detection; sparse kernel engineering</li>
       <li>Point-voxel hybrid: fine point refinement + voxel context; two-stage complexity</li>
       <li>BEV center-based: simple anchor-free detection and tracking; depends on BEV feature quality</li>
@@ -427,7 +429,7 @@
       <li>Multi-modal fusion</li>
     </ul>
   </div>
-  <div class="explain">In (b), any two rows of the table earn full marks. → <a href="4-sparse-and-modern.html">3.4</a>, <a href="2-pointpillars.html">3.2</a></div>
+  <div class="explain">→ <a href="4-sparse-and-modern.html">3.4</a>, <a href="2-pointpillars.html">3.2</a></div>
 </div>
 
 <p class="score"></p>

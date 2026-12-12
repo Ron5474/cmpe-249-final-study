@@ -68,9 +68,9 @@
   <p class="prompt">A DETR is trained on a dataset with K object classes. How many class scores does it output per query?</p>
   <div class="opts">
     <button data-opt="a">K, one per object class</button>
-    <button data-opt="b">N = 100, one per query</button>
-    <button data-opt="c">K + 1: the extra one is "no object" (∅)</button>
-    <button data-opt="d">4: cx, cy, w, h</button>
+    <button data-opt="b">N = 100, one per object query</button>
+    <button data-opt="c">K + 1, one extra for "no object"</button>
+    <button data-opt="d">4, one per box number: cx, cy, w, h</button>
   </div>
   <div class="explain">"Linear → softmax over K + 1 classes (∅ = no object)." Without the extra class, a query that finds nothing would have no answer to give. Option d is the box head. → <a href="4-detr-hungarian.html">1.4</a></div>
 </div>
@@ -78,21 +78,21 @@
 <div class="q" data-correct="a" data-id="b82ed86">
   <p class="prompt">What does one query attend to in Deformable DETR's attention?</p>
   <div class="opts">
-    <button data-opt="a">A small set of learned sample points around its reference point, on every feature level</button>
-    <button data-opt="b">Every pixel of the coarsest feature map</button>
-    <button data-opt="c">Every pixel of every feature level</button>
-    <button data-opt="d">Only the ground-truth boxes of the image</button>
+    <button data-opt="a">A few learned sample points around its reference point</button>
+    <button data-opt="b">Every pixel of the coarsest feature map, and no other level</button>
+    <button data-opt="c">Every pixel of every feature level, from fine to coarse</button>
+    <button data-opt="d">Only the positions inside the image's ground-truth boxes</button>
   </div>
-  <div class="explain">"Attend to a small set of sampled points around reference locations rather than all image tokens." Option b is the original DETR. Option c is the "naive multi-scale attention" the slides call even worse. → <a href="4-detr-hungarian.html">1.4</a></div>
+  <div class="explain">"Attend to a small set of sampled points around reference locations rather than all image tokens": K learned points per head and per feature level. Option b is the original DETR. Option c is the "naive multi-scale attention" the slides call even worse. → <a href="4-detr-hungarian.html">1.4</a></div>
 </div>
 
 <div class="q" data-correct="d" data-id="2bc2fbb">
   <p class="prompt">According to the slides, why do denoising queries make training faster and more stable?</p>
   <div class="opts">
-    <button data-opt="a">They replace the encoder, so each step costs less</button>
-    <button data-opt="b">They raise the number of queries used at inference</button>
-    <button data-opt="c">They remove the need for a box loss</button>
-    <button data-opt="d">Their targets are fixed while the Hungarian assignments still flip</button>
+    <button data-opt="a">They replace the encoder's attention, so each training step costs less</button>
+    <button data-opt="b">They raise the number of queries the decoder uses at inference</button>
+    <button data-opt="c">They remove the need for a box loss on the matched queries</button>
+    <button data-opt="d">Their targets are fixed while Hungarian assignments still flip</button>
   </div>
   <div class="explain">"Fixed targets while Hungarian assignments still flip → faster, stabler training." Denoising queries are training-only, so b is wrong. → <a href="5-dn-detr-dino.html">1.5</a></div>
 </div>
@@ -100,10 +100,10 @@
 <div class="q" data-correct="b" data-id="0e42f10">
   <p class="prompt">In DINO's mixed query selection, what comes from the encoder and what stays learned?</p>
   <div class="opts">
-    <button data-opt="a">Position and content both come from the encoder</button>
-    <button data-opt="b">The anchor boxes (position) come from the top-K encoder outputs; the content embedding stays learned</button>
+    <button data-opt="a">The positions and the content both come from the encoder</button>
+    <button data-opt="b">The positions come from the encoder; the content stays learned</button>
     <button data-opt="c">The content comes from the encoder; the positions stay learned</button>
-    <button data-opt="d">Both stay learned, as in the original DETR</button>
+    <button data-opt="d">The positions and the content both stay learned, as in DETR</button>
   </div>
   <div class="explain">"Anchor boxes (position) = top-K encoder outputs; content embedding stays learned — encoder content is still ambiguous." Option a is what the slides say of RT-DETR ("positions + content"). → <a href="5-dn-detr-dino.html">1.5</a></div>
 </div>

@@ -208,7 +208,7 @@ F̂_k(u, v) = F_k(u, v) + PE3D(u, v)</div>
 <div class="scroll"><table>
   <tr><th></th><th>Slide wording</th></tr>
   <tr><td><strong>Gain</strong></td><td>"Sparse queries allocate computation to objects rather than every BEV cell." DETR3D "entirely removes the need for dense Bird's-Eye View (BEV) grids, bounding box anchors, and Non-Maximum Suppression (NMS)."</td></tr>
-  <tr><td><strong>Cost</strong></td><td>"camera-only depth is hard." The network "has to implicitly learn how to guess the depth of an object based purely on 2D visual cues".</td></tr>
+  <tr><td><strong>Cost</strong></td><td>Said of DETR3D: "camera-only depth is hard." The network "has to implicitly learn how to guess the depth of an object based purely on 2D visual cues".</td></tr>
   <tr><td><strong>DETR3D's problem</strong></td><td>"the predicted coordinates of reference point may not that accurate, making the sampled features out of the object region"</td></tr>
   <tr><td><strong>Open problems</strong></td><td>"Reference-point quality and temporal identity become central design problems."</td></tr>
   <tr><td><strong>Family row</strong></td><td>Object-centric queries (DETR3D / PETR / StreamPETR / Sparse4D): geometry "sparse 3D references", strength "streaming and scalable", risk "query initialization".</td></tr>
@@ -330,7 +330,10 @@ document.addEventListener("DOMContentLoaded", function () {
     var X = function (x, y) { return cx - y * sc; }, Y = function (x, y) { return cy - x * sc; };   // ahead is up, left is left
     var dir = +dirEl.value, dist = +distEl.value, px = dist * Math.cos(dir * R), py = dist * Math.sin(dir * R);
     var seen = [], onCar = dir >= B0 && dir <= B1;
-    var inside = px >= CAR.x0 && px <= CAR.x1 && py >= CAR.y0 && py <= CAR.y1;
+    var cd = Math.cos(dir * R), sd = Math.sin(dir * R);
+    // metres along this ray to where it enters and leaves the car's footprint (used only when onCar: cd and sd are positive there)
+    var tIn = Math.max(CAR.x0 / cd, CAR.y0 / sd), tOut = Math.min(CAR.x1 / cd, CAR.y1 / sd);
+    var inside = onCar && dist >= tIn && dist <= tOut;
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, hv); ctx.clip();
     // camera views
     CAMS.forEach(function (c) {
@@ -383,7 +386,7 @@ document.addEventListener("DOMContentLoaded", function () {
     var t = "Reference point: " + dist.toFixed(1) + " m away, " + (dir === 0 ? "straight ahead" : Math.abs(dir) + "° to the " + (dir > 0 ? "left" : "right")) + ". Seen by " + seen.length + (seen.length === 1 ? " camera: " : " cameras: ") + names + ".";
     if (seen.length > 1) t += " The sampled features are averaged or summed into one.";
     t += inside ? " The sample shows the car, and the point is on the car."
-      : onCar ? " The sample still shows the car, but the point is " + (dist > 12.5 ? "behind" : "in front of") + " it."
+      : onCar ? " The sample still shows the car, but the point is " + (dist > tOut ? "behind" : "in front of") + " it."
       : " The sample shows empty road.";
     read.textContent = t;
   }, function (w) { return (2 * YR / (2 * XR) * w + 104) / w; });

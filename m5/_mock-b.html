@@ -13,38 +13,38 @@
 </div>
 
 <!-- MCQ -->
-<div class="q" data-correct="c">
+<div class="q" data-correct="b">
   <p class="prompt">Aggregating many LiDAR sweeps makes occupancy labels denser. Which side effect do the slides name?</p>
   <div class="opts">
     <button data-opt="a">It removes the semantic labels of the points</button>
-    <button data-opt="b">It makes static surfaces sparser</button>
-    <button data-opt="c">It can smear moving objects</button>
+    <button data-opt="b">It can smear objects that are moving</button>
+    <button data-opt="c">It makes static surfaces sparser</button>
     <button data-opt="d">It turns unknown voxels into occupied ones</button>
   </div>
   <div class="explain">"Aggregating sweeps densifies static surfaces but can smear moving objects." The SurroundOcc pipeline also separates static scene points from object points before stacking them. → <a href="5-occupancy-basics.html">5.5</a></div>
 </div>
 
-<div class="q" data-correct="b">
+<div class="q" data-correct="d">
   <p class="prompt">Which statement correctly contrasts TPVFormer and FlashOcc?</p>
   <div class="opts">
     <button data-opt="a">TPVFormer uses 2D convolutions only; FlashOcc uses deformable attention on voxel queries</button>
-    <button data-opt="b">TPVFormer keeps three feature planes and sums them for each point; FlashOcc keeps one BEV map and reshapes its channels into height</button>
+    <button data-opt="b">TPVFormer finds instances with a centre heatmap; FlashOcc finds them with DETR object queries</button>
     <button data-opt="c">Both store a dense voxel feature grid and differ only in the loss</button>
-    <button data-opt="d">TPVFormer finds instances with a centre heatmap; FlashOcc finds them with DETR object queries</button>
+    <button data-opt="d">TPVFormer sums three feature planes; FlashOcc reshapes BEV channels into height</button>
   </div>
-  <div class="explain">TPVFormer: f_3D(x, y, z) = F_xy(x, y) + F_xz(x, z) + F_yz(y, z). FlashOcc: F_2D with C·Z channels is reshaped into C × X × Y × Z. Neither stores a dense voxel feature grid, and neither predicts instances. → <a href="6-occupancy-architectures.html">5.6</a>, <a href="7-efficient-panoptic-occupancy.html">5.7</a></div>
+  <div class="explain">TPVFormer keeps three planes and sums them for each point: f_3D(x, y, z) = F_xy(x, y) + F_xz(x, z) + F_yz(y, z). FlashOcc keeps one BEV map: F_2D with C·Z channels is reshaped into C × X × Y × Z. Neither stores a dense voxel feature grid, and neither predicts instances. → <a href="6-occupancy-architectures.html">5.6</a>, <a href="7-efficient-panoptic-occupancy.html">5.7</a></div>
 </div>
 
 <!-- SA -->
 <div class="q written">
   <p class="prompt">A camera occupancy network needs dense 3D labels. A dataset provides LiDAR sweeps with semantic labels and the ego pose of every sweep.</p>
   <div class="part">
-    <p class="pp">(a) Describe, in order, how dense occupancy labels are built from these sweeps.</p>
+    <p class="pp">(a) Describe, in order, the steps of the slides' ground-truth generation pipeline (the SurroundOcc one) that turn these sweeps into dense occupancy labels.</p>
     <textarea></textarea>
     <ul class="rubric">
-      <li>Each sweep is split into static scene points and points on moving objects</li>
-      <li>Sweeps are aligned into one reference frame with the ego-motion transforms and concatenated; scene and objects are reassembled (sparse occupancy labels)</li>
-      <li>Poisson surface reconstruction wraps a watertight mesh over the points: it fills the gaps between beams and gives objects volume</li>
+      <li>Temporal separation: each sweep is split into static scene points and points on objects (static vs dynamic)</li>
+      <li>The ego-motion transform aligns only the static points into one reference frame, where they are concatenated; each object's points are gathered separately, then scene and objects are reassembled (sparse occupancy labels)</li>
+      <li>Poisson surface reconstruction wraps a watertight mesh over the points: it fills the gaps between beams and makes the inside of a car solid, though no beam measured it</li>
       <li>Voxelization: a voxel inside the mesh is occupied, with the class of the nearest labelled points</li>
     </ul>
   </div>
@@ -66,7 +66,7 @@
       <li>Learned occupancy networks "complete the hidden geometry"; the baseline is "weak by design"</li>
     </ul>
   </div>
-  <div class="explain">Labels are created, not measured, and what was never observed stays out of both the labels and the loss. → <a href="5-occupancy-basics.html">5.5</a>, <a href="6-occupancy-architectures.html">5.6</a></div>
+  <div class="explain">Labels are created, not measured: the mesh even fills interiors that no beam reached. The visibility rule in (b) is a separate matter: it says which voxels the loss may judge. In (a), the stages of the general recipe (ego alignment, semantic painting, visibility, voxelization) earn the matching lines too. → <a href="5-occupancy-basics.html">5.5</a>, <a href="6-occupancy-architectures.html">5.6</a></div>
 </div>
 
 <div class="q written">
@@ -92,12 +92,11 @@
   <div class="part">
     <p class="pp">(c) Explain which of these designs output instances, and how.</p>
     <textarea></textarea>
-    <ul class="rubric">
+    <ul class="rubric" data-need="2">
       <li>TPVFormer and FlashOcc give semantic occupancy only: a class per voxel</li>
       <li>PanoOcc is panoptic: DETR object queries on the pooled active voxels, then a refine module that produces 3D instance masks</li>
       <li>Panoptic-FlashOcc extends FlashOcc: a centerness head (centre heatmap and regression) and nearest assigning of each thing voxel to a centre</li>
-      <li>In both, stuff remains semantic and things gain instance identity</li>
     </ul>
   </div>
-  <div class="explain">Compress the grid (TPVFormer), never build it until the last step (FlashOcc), or build it coarsely and spend only where it matters (PanoOcc). → <a href="6-occupancy-architectures.html">5.6</a>, <a href="7-efficient-panoptic-occupancy.html">5.7</a></div>
+  <div class="explain">Compress the grid (TPVFormer), never build it until the last step (FlashOcc), or build it coarsely and spend only where it matters (PanoOcc). In panoptic output, stuff remains semantic and things gain instance identity. → <a href="6-occupancy-architectures.html">5.6</a>, <a href="7-efficient-panoptic-occupancy.html">5.7</a></div>
 </div>

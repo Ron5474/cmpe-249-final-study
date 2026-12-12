@@ -46,7 +46,7 @@
     <button id="al-fit">Best fit (least squares)</button>
   </div>
   <p class="read" id="al-read"></p>
-  <p class="note">The model's raw outputs have no unit. Their order is right for any a above zero; their distances are right only for one a and b. <span class="tag add">toy</span> Four objects, invented outputs.</p>
+  <p class="note">The model's raw outputs have no unit. Their order is right for any a above zero; their distances come closest to the truth for only one a and b, and a little error remains even there. <span class="tag add">toy</span> Four objects, invented outputs.</p>
 </div>
 
 <div class="scroll"><table>
@@ -286,16 +286,22 @@ document.addEventListener("DOMContentLoaded", function () {
   var OBJ = [["pedestrian", 6, 0.06], ["car", 14, 0.24], ["truck", 28, 0.62], ["building", 50, 1.13]];   // name, true depth (m), relative output
   var cv = document.getElementById("al"), as = document.getElementById("al-a"), bs = document.getElementById("al-b"),
       read = document.getElementById("al-read");
+  // Best fit: the sliders only take whole numbers, so try every (a, b) pair they allow and keep the lowest squared error.
+  var best = { a: 0, b: 0, se: Infinity };
+  for (var ai = +as.min; ai <= +as.max; ai++) for (var bi = +bs.min; bi <= +bs.max; bi++) {
+    var se = OBJ.reduce(function (t, o) { var e = ai * o[2] + bi - o[1]; return t + e * e; }, 0);
+    if (se < best.se) best = { a: ai, b: bi, se: se };
+  }
   var redraw = FG.canvas(cv, function (ctx, w, h) {
     var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule");
-    var a = +as.value, b = +bs.value, narrow = w < 460, DMAX = 60;
+    var a = +as.value, b = +bs.value, narrow = w < 460, DMAX = 60, miss = 0;
     var lw = narrow ? 0 : 150, x0 = narrow ? 8 : lw + 8, bw = w - x0 - 16, rh = (h - 22) / OBJ.length;
     var X = function (d) { return x0 + Math.max(0, Math.min(DMAX, d)) / DMAX * bw; };
     ctx.font = "12px sans-serif"; ctx.textBaseline = "middle";
     var err = 0, preds = [];
     OBJ.forEach(function (o, i) {
       var pred = a * o[2] + b, y = rh * i + (narrow ? rh * 0.68 : rh / 2);
-      preds.push(pred); err += Math.abs(pred - o[1]) / o[1];
+      preds.push(pred); err += Math.abs(pred - o[1]) / o[1]; miss = Math.max(miss, Math.abs(pred - o[1]));
       ctx.fillStyle = mu; ctx.textAlign = narrow ? "left" : "right";
       ctx.fillText(o[0] + " (output " + o[2].toFixed(2) + ")", narrow ? x0 : lw, narrow ? rh * i + rh * 0.25 : y);
       ctx.fillStyle = rule; ctx.fillRect(x0, y - 6, bw, 12);
@@ -307,15 +313,11 @@ document.addEventListener("DOMContentLoaded", function () {
     var f = function (v) { return v.toFixed(1); };
     read.textContent = "a = " + a + ", b = " + b + "  →  predicted " + preds.map(f).join(", ") + " m\n" +
       "LiDAR truth (the ticks):       " + OBJ.map(function (o) { return o[1]; }).join(", ") + " m\n" +
-      "AbsRel = " + (err / OBJ.length).toFixed(2) + (a > 0 ? "   order near → far: correct" : "");
+      "AbsRel = " + (err / OBJ.length).toFixed(2) + (a > 0 ? "   order near → far: correct" : "") +
+      (a === best.a && b === best.b ? "\nBest fit: the lowest squared error these sliders can reach. Some error remains (up to " + f(miss) + " m)." : "");
   }, function (w) { return w < 460 ? 0.75 : 0.34; });
   as.addEventListener("input", redraw); bs.addEventListener("input", redraw);
-  document.getElementById("al-fit").addEventListener("click", function () {
-    var n = OBJ.length, mr = 0, md = 0, c = 0, v = 0;
-    OBJ.forEach(function (o) { mr += o[2] / n; md += o[1] / n; });
-    OBJ.forEach(function (o) { c += (o[2] - mr) * (o[1] - md); v += (o[2] - mr) * (o[2] - mr); });
-    as.value = Math.round(c / v); bs.value = Math.round(md - c / v * mr); redraw();
-  });
+  document.getElementById("al-fit").addEventListener("click", function () { as.value = best.a; bs.value = best.b; redraw(); });
 
   // ---- how few pixels get a label ----
   var IW = 300, IH = 90, F = 180, CX = 150, CY = 45;     // toy camera, placed at the LiDAR

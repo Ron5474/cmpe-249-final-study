@@ -21,7 +21,7 @@
   <div class="flow"><span class="here">Sensor</span><i>→</i><span>Representation</span><i>→</i><span class="here">Network</span><i>→</i><span class="here">Perception output</span><i>→</i><span>Planning</span></div>
   <dl>
     <dt>The story</dt><dd>Modules 2 and 3 used LiDAR, which measures distance directly. A camera does not: it divides by depth. This module shows why, then how a network can estimate depth from one image: with LiDAR as the answer key, with video and no labels at all, or with a foundation model trained on tens of millions of images.</dd>
-    <dt>What it sets up</dt><dd>Module 5 needs a depth for every pixel to lift camera features into the bird's-eye-view grid and into occupancy voxels. The projection chain, the relative-versus-metric distinction and the depth bins all return there.</dd>
+    <dt>What it sets up</dt><dd>In Module 5 the lift-splat family (LSS, BEVDet, BEVDepth) predicts a depth distribution for every pixel to lift camera features into the bird's-eye-view grid or occupancy voxels; DETR3D, PETR and BEVFormer start from 3D positions and predict no per-pixel depth. The projection chain, the relative-versus-metric distinction and the depth bins all return there.</dd>
   </dl>
 </div>
 

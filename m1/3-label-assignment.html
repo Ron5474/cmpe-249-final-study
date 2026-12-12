@@ -232,12 +232,12 @@
   <div class="part">
     <p class="pp">(b) Describe how the Task-Aligned Assigner chooses the positives for one ground-truth box.</p>
     <textarea></textarea>
-    <ul class="rubric">
+    <ul class="rubric" data-need="4">
       <li>Candidates: anchor points (cells) whose centre lies inside the GT box</li>
       <li>Each is scored with t = s^α · u^β</li>
       <li>s is the predicted score for the GT class; u is the (C)IoU of the predicted box with the GT</li>
       <li>The top-k by t become positives</li>
-      <li>Bonus: target scores are normalised so the best-aligned one gets the strongest signal</li>
+      <li>Target scores are then normalised so the best-aligned one gets the strongest signal</li>
     </ul>
   </div>
   <div class="part">

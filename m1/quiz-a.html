@@ -68,41 +68,41 @@
   <p class="prompt">Which sequence is the ResNet bottleneck block?</p>
   <div class="opts">
     <button data-opt="a">3×3 conv reduces channels, 1×1 conv processes, 3×3 conv expands channels, then the shortcut is concatenated</button>
-    <button data-opt="b">1×1 conv reduces channels, 3×3 conv does the spatial processing, 1×1 conv expands channels, then the shortcut is added</button>
+    <button data-opt="b">1×1 conv reduces channels, 3×3 conv processes, 1×1 conv expands channels, then the shortcut is added</button>
     <button data-opt="c">1×1 conv expands channels, 3×3 conv processes, 1×1 conv reduces channels, then the shortcut is concatenated</button>
-    <button data-opt="d">Two 3×3 convs at full width, then the shortcut is added</button>
+    <button data-opt="d">3×3 conv at full width, then a second 3×3 conv at full width, then the shortcut is added</button>
   </div>
-  <div class="explain">Reduce, process, expand, add: y = F(x) + x. "The 1×1 convolutions make the expensive 3×3 convolution cheaper." → <a href="1-backbone-blocks.html">1.1</a></div>
+  <div class="explain">Reduce, process (the 3×3 conv does the spatial processing), expand, add: y = F(x) + x. "The 1×1 convolutions make the expensive 3×3 convolution cheaper." → <a href="1-backbone-blocks.html">1.1</a></div>
 </div>
 
-<div class="q" data-correct="c" data-id="4b1ad7a">
+<div class="q" data-correct="a" data-id="4b1ad7a">
   <p class="prompt">Which gain do the slides attribute to CSPNet?</p>
   <div class="opts">
-    <button data-opt="a">Global context, because every position can attend to every other position</button>
-    <button data-opt="b">A larger receptive field, because its kernels are larger</button>
-    <button data-opt="c">A richer gradient combination with less computation, because only part of the feature map enters the computational block</button>
-    <button data-opt="d">No need for NMS, because each object gets exactly one prediction</button>
+    <button data-opt="a">A richer gradient combination with less computation, because only part of the map is processed</button>
+    <button data-opt="b">Global context, because every position of the feature map can attend to every other position</button>
+    <button data-opt="c">A larger receptive field at lower cost, because its Bottlenecks use larger kernels</button>
+    <button data-opt="d">No need for NMS at test time, because each object is assigned to exactly one prediction</button>
   </div>
-  <div class="explain">CSPNet partitions the feature map into two parts and merges them again, which "reduces the amount of duplicate gradient information" and cuts computation. Option a describes attention; option d describes DETR. → <a href="1-backbone-blocks.html">1.1</a></div>
+  <div class="explain">CSPNet partitions the feature map into two parts and merges them again. Only one part enters the computational block, which "reduces the amount of duplicate gradient information" and cuts computation. Option b describes attention; option c is the argument for C3k's larger kernels; option d describes DETR. → <a href="1-backbone-blocks.html">1.1</a></div>
 </div>
 
 <div class="q" data-correct="c" data-id="490a728">
   <p class="prompt">YOLOv8's C2f is based on the ELAN design concept. What is that concept, in the slides' words?</p>
   <div class="opts">
-    <button data-opt="a">Replace the Bottlenecks with attention blocks</button>
-    <button data-opt="b">Remove every shortcut so the network has a single path</button>
-    <button data-opt="c">Manage the gradient paths, controlling both the shortest and the longest ones, so deeper networks learn and converge better</button>
-    <button data-opt="d">Predict boxes without anchors</button>
+    <button data-opt="a">Replace the Bottlenecks with attention blocks, so distant positions can exchange context</button>
+    <button data-opt="b">Remove every shortcut, so the gradient has a single path through the network</button>
+    <button data-opt="c">Manage the gradient paths by controlling both the shortest and the longest ones</button>
+    <button data-opt="d">Predict boxes directly from feature cells, without matching them to fixed anchors</button>
   </div>
-  <div class="explain">"Manage the gradient paths within the network, specifically by controlling both the shortest and longest gradient paths." My inference, not on the slide: in C2f the idea shows up as the concatenation of y0, y1 and every Bottleneck output: routes of every length reach the last conv. → <a href="2-c2f-c2psa.html">1.2</a></div>
+  <div class="explain">"Manage the gradient paths within the network, specifically by controlling both the shortest and longest gradient paths." This "helps deeper networks to learn and converge more effectively". My inference, not on the slide: in C2f the idea shows up as the concatenation of y0, y1 and every Bottleneck output: routes of every length reach the last conv. → <a href="2-c2f-c2psa.html">1.2</a></div>
 </div>
 
 <div class="q" data-correct="b" data-id="4a0a7c9">
   <p class="prompt">Where does YOLO11 place C2PSA, and what is it for?</p>
   <div class="opts">
     <button data-opt="a">At the start of the backbone, to downsample the image</button>
-    <button data-opt="b">Once, right after SPPF on the 20 × 20 map, to add the context reasoning that pure convolution is weak at</button>
-    <button data-opt="c">In the head, to replace NMS</button>
+    <button data-opt="b">Once, right after SPPF, to add context reasoning</button>
+    <button data-opt="c">In the detection head, to remove duplicate boxes</button>
     <button data-opt="d">In place of every C3k2 block, to remove all convolutions</button>
   </div>
   <div class="explain">The YOLO11 figure runs C3k2 → SPPF → C2PSA on the 20 × 20 map (it draws SPPF and C2PSA in the neck box). "Convolution = great local feature extraction, weak at global context." C2PSA still starts and ends with convolutions. → <a href="2-c2f-c2psa.html">1.2</a></div>
@@ -111,9 +111,9 @@
 <div class="q" data-correct="d" data-id="7298237">
   <p class="prompt">In the slides' "modern view: dynamic matching", how are positives chosen?</p>
   <div class="opts">
-    <button data-opt="a">By an IoU threshold between each anchor and the ground-truth box</button>
-    <button data-opt="b">By drawing a random mini-batch of 256 anchors</button>
-    <button data-opt="c">By the anchor's width and height ratios only</button>
+    <button data-opt="a">By a fixed IoU threshold between each anchor and the ground-truth box, set before training</button>
+    <button data-opt="b">By drawing a random mini-batch of 256 anchors, with foreground and background balanced</button>
+    <button data-opt="c">By comparing the anchor's width and height ratios to the ground-truth box against τ</button>
     <button data-opt="d">By a cost that combines classification confidence, localization quality and a centre prior</button>
   </div>
   <div class="explain">Option a is the "old view: fixed anchors". Option b is the RPN's sampling step, and option c is YOLOv5's ratio test: both static. → <a href="3-label-assignment.html">1.3</a></div>
@@ -124,7 +124,7 @@
   <div class="opts">
     <button data-opt="a">Anchors whose IoU with a ground-truth box is above 0.5</button>
     <button data-opt="b">Anchors whose IoU with every ground-truth box is below 0.1</button>
-    <button data-opt="c">The top-k anchors by alignment metric</button>
+    <button data-opt="c">The top-k anchors ranked by the alignment metric</button>
     <button data-opt="d">Every anchor whose centre lies inside a ground-truth box</button>
   </div>
   <div class="explain">IoU above 0.5 is "foreground"; no overlap or IoU below 0.1 is "background". Options c and d are the two steps of the Task-Aligned Assigner. → <a href="3-label-assignment.html">1.3</a></div>
@@ -191,8 +191,8 @@
     <ul class="rubric">
       <li>Anchor-based: offsets Δx, Δy, Δw, Δh relative to pre-defined anchors</li>
       <li>Anchor-free: centre plus distances (or a box distribution), directly from feature cells</li>
-      <li>Reason: fewer hand-designed priors, or simpler hyperparameters</li>
-      <li>Reason: better compatibility with dynamic label assignment</li>
+      <li>First valid reason (fewer hand-designed priors / simpler hyperparameters / better compatibility with dynamic label assignment)</li>
+      <li>Second valid reason from that list</li>
     </ul>
   </div>
   <div class="part">

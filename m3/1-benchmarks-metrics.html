@@ -57,7 +57,7 @@
   </div>
   <div class="legend" id="mt-leg"></div>
   <p class="read" id="mt-read"></p>
-  <p class="note">Press the three buttons in turn. Off to the side: IoU rejects, centre distance accepts. Facing backward: IoU is perfect; only Waymo's heading weight objects. Too small: IoU fails although the centre is exact.</p>
+  <p class="note">Press the three buttons in turn. Off to the side: IoU rejects, centre distance accepts. Facing backward: IoU is perfect; only Waymo's heading weight and nuScenes' orientation error object. Too small: IoU fails although the centre is exact.</p>
   <p class="note"><span class="tag add">how this toy is set up</span> A 4.5 m × 1.9 m car from above. Both boxes share height and ground level, so 3D IoU equals footprint IoU. Car threshold 0.7.</p>
 </div>
 
@@ -229,7 +229,7 @@
   <canvas id="nds"></canvas>
   <div class="ctl"><label>mAP <input type="range" id="nds-m" min="0" max="1" value="0.6" step="0.05"></label></div>
   <p class="read" id="nds-read"></p>
-  <p class="note">"Wildly off" empties the velocity slot and stops there. "Neither predicted" empties two slots and NDS falls below mAP: "a model that predicts none caps far below its mAP". <span class="tag">L19 p32</span></p>
+  <p class="note">"Wildly off" empties the velocity slot and stops there. "Neither predicted" empties two: two of the ten points are gone, so NDS is capped. The slide: "a model that predicts none caps far below its mAP". <span class="tag">L19 p32</span> A reversed box costs points here (mAOE, a true-positive error), not at matching. <span class="tag">L18 p15</span></p>
   <p class="note"><span class="tag add">how this toy is set up</span> Translation, scale and orientation errors are fixed at 0.30 m, 0.25 and 0.40 rad. "Predicted well" means 0.30 m/s and 0.20.</p>
 </div>
 
@@ -263,7 +263,7 @@
 <p>"Always overlay projected points on the image before training anything that uses them." The projection itself is taught in <a href="../m4/1-projective-geometry.html">Module 4</a>.</p>
 
 <div class="q written" data-id="fc7ef05">
-  <p class="prompt">A teammate evaluates one detector checkpoint twice. With an IoU matcher the car AP is 0.008. With a centre-distance matcher it is 0.271. They conclude that one of the two scripts must be broken.</p>
+  <p class="prompt">A teammate evaluates one checkpoint twice: AP 0.008 with an IoU matcher at 0.5, car AP 0.271 with a centre-distance matcher. They conclude that one script must be broken.</p>
   <div class="part">
     <p class="pp">(a) Compare how KITTI and nuScenes decide that a predicted box matches a ground-truth box, and explain why both numbers can be correct.</p>
     <textarea></textarea>
@@ -290,11 +290,10 @@
     <ul class="rubric">
       <li>NDS = (5·mAP + the sum over five errors of 1 − min(1, error)) / 10: half the score is mAP, half is true-positive quality</li>
       <li>The five errors: translation, scale, orientation, velocity, attribute (mATE, mASE, mAOE, mAVE, mAAE), measured on matched boxes</li>
-      <li>Each error is clamped at 1, so one catastrophic term contributes 0 and cannot destroy the score</li>
       <li>mAP can improve while velocity or orientation error gets worse, and that lowers NDS</li>
     </ul>
   </div>
-  <div class="explain">A metric is a choice of which mistakes matter. KITTI scores overlap, Waymo adds heading, nuScenes separates "found it" from "described it well".</div>
+  <div class="explain">The clamp at 1 keeps one catastrophic term from destroying the score. A metric is a choice of which mistakes matter. KITTI scores overlap, Waymo adds heading, nuScenes separates "found it" from "described it well".</div>
 </div>
 </details>
 
@@ -407,8 +406,11 @@ document.addEventListener("DOMContentLoaded", function () {
   var SAY = {
     good: "All five error terms are below 1, so each adds part of a point.",
     wild: "The velocity error is 50 m/s. It is clamped to 1, so that slot gives 0 points, not −49.",
-    none: "Velocity and attribute errors both count as 1 or more: two slots give 0 points, and NDS ends up below mAP."
+    none: "Velocity and attribute errors both count as 1 or more: two slots give 0 points at any mAP, so NDS is capped."
   };
+  function versus(nds, mAP, rest) {          // "Neither predicted": say how NDS compares with mAP at this slider value
+    return nds < mAP ? " Here it is below mAP." : nds > mAP ? " Here it is still above mAP: the other three slots add " + rest.toFixed(2) + " points. Raise mAP and NDS falls behind it." : " Here it is about level with mAP.";
+  }
   var redraw2 = FG.canvas(cv2, function (ctx, w, h) {
     var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule"), bad = FG.css("--bad");
     var mAP = +sm.value;
@@ -431,7 +433,7 @@ document.addEventListener("DOMContentLoaded", function () {
     for (var i = 1; i < 10; i++) { ctx.beginPath(); ctx.moveTo(x0 + sw * i, y0); ctx.lineTo(x0 + sw * i, y0 + bh); ctx.stroke(); }
     ctx.fillStyle = mu; ctx.fillText("5 × " + mAP.toFixed(2) + " = " + (5 * mAP).toFixed(2), x0 + sw * 2.5, y0 + bh + 13);
     read2.textContent = "NDS = (" + (5 * mAP).toFixed(2) + " + " + pts.map(function (p) { return p.toFixed(2); }).join(" + ") + ") / 10 = " + (total / 10).toFixed(2) +
-      "      mAP alone = " + mAP.toFixed(2) + "\n" + SAY[mode];
+      "      mAP alone = " + mAP.toFixed(2) + "\n" + SAY[mode] + (mode === "none" ? versus(+(total / 10).toFixed(2), mAP, pts[0] + pts[1] + pts[2]) : "");
   }, function (w) { return w < 460 ? 0.42 : 0.2; });
   sm.addEventListener("input", redraw2);
   FG.seg(document.getElementById("nds-mode"), function (v) { mode = v; redraw2(); });

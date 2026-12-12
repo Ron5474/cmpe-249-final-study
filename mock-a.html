@@ -25,16 +25,22 @@
 
 <h2>Part A: True / False</h2>
 
-<div class="q" data-correct="t" data-id="19c0954">
-  <p class="prompt">C3 and C2PSA both concatenate exactly two feature maps before their last convolution, however many inner units they contain.</p>
+<div class="q" data-correct="t" data-id="f47b89c">
+  <p class="prompt">In the slides' EMMA figure, the model writes a driving rationale (critical objects, a behaviour description, a driving decision) before it outputs the future waypoints.</p>
   <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
-  <div class="explain"><span class="tag">Module 1</span> True. C3 joins the output of its last Bottleneck with the cv2 skip path. C2PSA joins the untouched half a with the half b that went through the PSA blocks. Only C2f keeps every intermediate output: 2 + n maps. → <a href="m1/2-c2f-c2psa.html">1.2</a></div>
+  <div class="explain"><span class="tag">Module 6</span> True. In the figure, chain-of-thought reasoning produces the rationale as text, and an arrow leads from the rationale to the planning output (ego future waypoints). Everything is generated as tokens. → <a href="m6/3-vla-driving.html">6.3</a></div>
 </div>
 
-<div class="q" data-correct="t" data-id="32e7bbd">
-  <p class="prompt">In DETR's training, a query that predicts a good box on an object already matched to another query is trained toward "no object".</p>
+<div class="q" data-correct="t" data-id="e6cca57">
+  <p class="prompt">An anchor head and a centre-heatmap head are both dense: each makes predictions at every location of the BEV feature map.</p>
   <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
-  <div class="explain"><span class="tag">Module 1</span> True. "Hungarian algorithm assigns each GT box to exactly one query — duplicates are penalised." Every unmatched query has ∅ as its target, wherever its box is. This is what makes NMS unnecessary. → <a href="m1/4-detr-hungarian.html">1.4</a></div>
+  <div class="explain"><span class="tag">Module 3</span> True. The anchor head scores several anchors per location ("every anchor is a candidate 3D box"); the heatmap head outputs a centre score per location and class. The slides list CenterPoint as a dense BEV detector with "many spatial candidates". → <a href="m3/3-centerpoint.html">3.3</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="0a09968">
+  <p class="prompt">A car AP measured on nuScenes can be compared directly with a car AP measured on KITTI, because both are average precision for the same class.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain"><span class="tag">Module 3</span> False. KITTI matches by IoU (0.7 for cars); nuScenes matches by centre distance (0.5 to 4 m). The slides' example: the same checkpoint scores AP 0.008 with IoU matching at 0.5 and car AP 0.271 with centre distance. → <a href="m3/1-benchmarks-metrics.html">3.1</a></div>
 </div>
 
 <div class="q" data-correct="f" data-id="92f046a">
@@ -43,40 +49,10 @@
   <div class="explain"><span class="tag">Module 2</span> False. They differ in <em>beam steering</em>: one sweeps a beam around mechanically, the other lights the whole field at once with no scanner. Wavelength (905 or 1550 nm) is a separate choice. → <a href="m2/2-wavelength-hardware.html">2.2</a></div>
 </div>
 
-<div class="q" data-correct="f" data-id="fd000a6">
-  <p class="prompt">Lovász-Softmax is a per-point loss like cross-entropy; the only difference is that it gives rare classes a larger fixed weight.</p>
+<div class="q" data-correct="f" data-id="8d19773">
+  <p class="prompt">UniAD's five modules are separate networks that hand each other thresholded boxes and tracks.</p>
   <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
-  <div class="explain"><span class="tag">Module 2</span> False. A larger fixed weight per class describes weighted cross-entropy. Lovász-Softmax is a surrogate for IoU itself, which is why it "optimizes closer to mIoU". → <a href="m2/4-segmentation-metrics-losses.html">2.4</a></div>
-</div>
-
-<div class="q" data-correct="f" data-id="0a09968">
-  <p class="prompt">A car AP measured on nuScenes can be compared directly with a car AP measured on KITTI, because both are average precision for the same class.</p>
-  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
-  <div class="explain"><span class="tag">Module 3</span> False. KITTI matches by IoU (0.7 for cars); nuScenes matches by centre distance (0.5 to 4 m). The slides' example: one checkpoint scores 0.008 under an IoU matcher and 0.271 under centre distance. → <a href="m3/1-benchmarks-metrics.html">3.1</a></div>
-</div>
-
-<div class="q" data-correct="f" data-id="320e9b7">
-  <p class="prompt">Under Waymo's mAPH, a box that overlaps the ground truth perfectly but points the opposite way earns full credit.</p>
-  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
-  <div class="explain"><span class="tag">Module 3</span> False. Full credit is what a traditional mAP gives. Under mAPH the weight "drops to 0. It is treated as if the model missed the object entirely." → <a href="m3/1-benchmarks-metrics.html">3.1</a></div>
-</div>
-
-<div class="q" data-correct="f" data-id="1e888cb">
-  <p class="prompt">Back-projecting a pixel into a 3D point needs only the camera intrinsics K.</p>
-  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
-  <div class="explain"><span class="tag">Module 4</span> False. X_cam = d · K⁻¹ [u, v, 1]ᵀ: K⁻¹ gives only the ray. A depth d for that pixel is also needed, and the image does not contain one. → <a href="m4/1-projective-geometry.html">4.1</a></div>
-</div>
-
-<div class="q" data-correct="f" data-id="f37e0f1">
-  <p class="prompt">In Monodepth2, the minimum over sources and auto-masking fix the same failure: pixels that are hidden in one of the source frames.</p>
-  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
-  <div class="explain"><span class="tag">Module 4</span> False. Only the minimum handles occlusion. Auto-masking drops pixels that do not move between frames: a static camera, or an object moving at the camera's speed. → <a href="m4/3-monodepth2.html">4.3</a></div>
-</div>
-
-<div class="q" data-correct="f" data-id="17e6c0d">
-  <p class="prompt">In BEVDepth, the LiDAR depth loss replaces the detection loss, because correct depth is enough to produce 3D boxes.</p>
-  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
-  <div class="explain"><span class="tag">Module 5</span> False. The losses are added: L = L_det + λ_depth · L_depth. "Depth supervision regularizes the view transformation while detection remains the downstream objective." → <a href="m5/2-bevdet-bevdepth.html">5.2</a></div>
+  <div class="explain"><span class="tag">Module 6</span> False. "Every module is a transformer decoder; modules exchange queries, not boxes." Thresholded boxes and argmax tracks are the classical modular stack, where "uncertainty is discarded at every interface". → <a href="m6/1-uniad.html">6.1</a></div>
 </div>
 
 <div class="q" data-correct="t" data-id="6914a9f">
@@ -85,155 +61,179 @@
   <div class="explain"><span class="tag">Module 5</span> True. "Depth gives both a surface and a set of empty cells along the camera ray." What it does not give is what lies behind the surface: "Occupancy is more useful than depth when planners need unknown space, occlusion, and dynamic obstacles." → <a href="m5/5-occupancy-basics.html">5.5</a></div>
 </div>
 
-<div class="q" data-correct="f" data-id="8d19773">
-  <p class="prompt">UniAD's five modules are separate networks that hand each other thresholded boxes and tracks.</p>
+<div class="q" data-correct="t" data-id="8322066">
+  <p class="prompt">In Depth Anything V2, the teacher is trained on synthetic images, and the students learn from the teacher's predictions on real unlabeled images.</p>
   <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
-  <div class="explain"><span class="tag">Module 6</span> False. "Every module is a transformer decoder; modules exchange queries, not boxes." Thresholded boxes and argmax tracks are the classical modular stack, where "uncertainty is discarded at every interface". → <a href="m6/1-uniad.html">6.1</a></div>
+  <div class="explain"><span class="tag">Module 4</span> True. About 595K synthetic images with clean dense depth train a large teacher; it pseudo-labels 62M+ real images for the student models. → <a href="m4/4-foundation-depth.html">4.4</a></div>
 </div>
 
-<div class="q" data-correct="f" data-id="d2a2272">
-  <p class="prompt">When a diffusion planner is trained, the scene and navigation features are what gets corrupted with Gaussian noise.</p>
+<div class="q" data-correct="f" data-id="1e888cb">
+  <p class="prompt">Back-projecting a pixel into a 3D point needs only the camera intrinsics K.</p>
   <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
-  <div class="explain"><span class="tag">Module 6</span> False. The expert trajectory x is corrupted: z_k = √ᾱ_k x + √(1 − ᾱ_k) ε. The scene and navigation features c are the condition the denoiser reads. → <a href="m6/2-planning-after-uniad.html">6.2</a></div>
+  <div class="explain"><span class="tag">Module 4</span> False. X_cam = d · K⁻¹ [u, v, 1]ᵀ: K⁻¹ gives only the ray. A depth d for that pixel is also needed, and the image does not contain one. → <a href="m4/1-projective-geometry.html">4.1</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="17e6c0d">
+  <p class="prompt">In BEVDepth, the LiDAR depth loss replaces the detection loss, because correct depth is enough to produce 3D boxes.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain"><span class="tag">Module 5</span> False. The losses are added: L = L_det + λ_depth · L_depth. "Depth supervision regularizes the view transformation while detection remains the downstream objective." → <a href="m5/2-bevdet-bevdepth.html">5.2</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="cf1ee41">
+  <p class="prompt">The models that followed DETR (Deformable DETR, DN-DETR, DINO, RT-DETR) trained faster mainly because they replaced the set-prediction loss with a dense, one-to-many loss.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain"><span class="tag">Module 1</span> False. "Everything after DETR keeps the set-prediction loss and attacks its cost": cheaper attention, queries with geometry, denoising queries, better query initialisation. RT-DETR still uses the "same one-to-one assignment as DETR". → <a href="m1/5-dn-detr-dino.html">1.5</a></div>
+</div>
+
+<div class="q" data-correct="t" data-id="29bf2f9">
+  <p class="prompt">Occupancy prediction gives an answer for every voxel, while LiDAR point semantic segmentation gives a class only to the points the sensor returned.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain"><span class="tag">Module 2</span> True. Occupancy: "every voxel is free / occupied / semantic". Semantic segmentation predicts "a semantic class for every LiDAR return" and does not fill in occluded space. → <a href="m2/5-things-vs-stuff.html">2.5</a></div>
+</div>
+
+<div class="q" data-correct="t" data-id="19c0954">
+  <p class="prompt">C3 and C2PSA both concatenate exactly two feature maps before their last convolution, however many inner units they contain.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain"><span class="tag">Module 1</span> True. C3 joins the output of its last Bottleneck with the cv2 skip path. C2PSA joins the untouched half a with the half b that went through the PSA blocks. Only C2f keeps every intermediate output: 2 + n maps. → <a href="m1/2-c2f-c2psa.html">1.2</a></div>
 </div>
 
 <h2>Part B: Multiple choice</h2>
 
-<div class="q" data-correct="b" data-id="ce7c697">
+<div class="q" data-correct="a" data-id="ce7c697">
   <p class="prompt">A ResNet bottleneck block that downsamples (56×56 to 28×28, 256 to 512 channels) also changes its shortcut. Why?</p>
   <div class="opts">
-    <button data-opt="a">To make the 3×3 convolution cheaper</button>
-    <button data-opt="b">Because F(x) now has a different shape from x, and the addition needs matching shapes, so the identity is downsampled too</button>
-    <button data-opt="c">Because the shortcut is concatenated, and concatenation needs equal channel counts</button>
-    <button data-opt="d">Because downsampling blocks have no shortcut</button>
+    <button data-opt="a">Because the addition needs F(x) and x to have the same shape</button>
+    <button data-opt="b">Because a smaller shortcut makes the 3×3 convolution cheaper</button>
+    <button data-opt="c">Because the shortcut is concatenated, which needs equal channel counts</button>
+    <button data-opt="d">Because a block that downsamples has no shortcut at all</button>
   </div>
-  <div class="explain"><span class="tag">Module 1</span> "Downsample the identity (56*56->28*28)." The merge is still y = F(x) + x, an addition, so both sides must have the same shape. → <a href="m1/1-backbone-blocks.html">1.1</a></div>
+  <div class="explain"><span class="tag">Module 1</span> "Downsample the identity (56*56->28*28)." The merge is still y = F(x) + x, an addition, so both sides must have the same shape. F(x) now has a different shape from x, so the identity is downsampled too. → <a href="m1/1-backbone-blocks.html">1.1</a></div>
 </div>
 
-<div class="q" data-correct="c" data-id="d88c43c">
-  <p class="prompt">Which pairing of a model with its contribution is correct?</p>
-  <div class="opts">
-    <button data-opt="a">Deformable DETR: denoising queries</button>
-    <button data-opt="b">DAB-DETR: contrastive denoising</button>
-    <button data-opt="c">DN-DETR: extra queries made from noised ground-truth boxes, which must be reconstructed</button>
-    <button data-opt="d">DINO: transformer attention on the S5 feature map only</button>
-  </div>
-  <div class="explain"><span class="tag">Module 1</span> DN-DETR introduced denoising queries. Deformable DETR's contribution is deformable attention, DAB-DETR's is anchor-box queries, contrastive denoising is DINO's, and attention on S5 only is RT-DETR's hybrid encoder. → <a href="m1/5-dn-detr-dino.html">1.5</a></div>
-</div>
-
-<div class="q" data-correct="a" data-id="2af1ab6">
-  <p class="prompt">Which pair correctly matches a LiDAR representation with a network built on it?</p>
-  <div class="opts">
-    <button data-opt="a">Pillars: PointPillars</button>
-    <button data-opt="b">Range image: VoxelNet</button>
-    <button data-opt="c">Voxel grid: SqueezeSeg</button>
-    <button data-opt="d">Raw points: RangeNet++</button>
-  </div>
-  <div class="explain"><span class="tag">Module 2</span> PointPillars is built on pillars. VoxelNet uses a voxel grid; SqueezeSeg and RangeNet++ both work on a range image. → <a href="m2/3-representations.html">2.3</a></div>
-</div>
-
-<div class="q" data-correct="a" data-id="c68ed26">
+<div class="q" data-correct="d" data-id="c68ed26">
   <p class="prompt">A LiDAR segmentation model reports 97% point accuracy, 93% frequency-weighted IoU and 63% mIoU. What is the most likely explanation?</p>
   <div class="opts">
-    <button data-opt="a">It does badly on one or more rare classes, and only mIoU gives every class the same weight</button>
-    <button data-opt="b">mIoU was computed on fewer points than the other two</button>
-    <button data-opt="c">Frequency-weighted IoU leaves the common classes out</button>
-    <button data-opt="d">Point accuracy cannot be computed for LiDAR</button>
+    <button data-opt="a">mIoU was computed on fewer points than the other two metrics</button>
+    <button data-opt="b">Frequency-weighted IoU leaves the most common classes out of the sum</button>
+    <button data-opt="c">Point accuracy cannot be computed for a LiDAR point cloud</button>
+    <button data-opt="d">A rare class is failing; only mIoU weights all classes equally</button>
   </div>
   <div class="explain"><span class="tag">Module 2</span> Accuracy and frequency-weighted IoU are dominated by the classes with the most points. mIoU averages one IoU per class, so a failing rare class pulls it down. → <a href="m2/4-segmentation-metrics-losses.html">2.4</a></div>
 </div>
 
-<div class="q" data-correct="c" data-id="508bb53">
-  <p class="prompt">After a change to a detector, its nuScenes mAP rises but its NDS falls. Which explanation fits?</p>
-  <div class="opts">
-    <button data-opt="a">It now finds fewer objects</button>
-    <button data-opt="b">The IoU threshold for matching was raised</button>
-    <button data-opt="c">The matched boxes got worse in a true-positive error such as velocity or orientation</button>
-    <button data-opt="d">NDS and mAP always move in opposite directions</button>
-  </div>
-  <div class="explain"><span class="tag">Module 3</span> NDS is half mAP and half the five true-positive errors. "A detector can improve mAP while worsening velocity or orientation—and therefore NDS." nuScenes does not match by IoU. → <a href="m3/1-benchmarks-metrics.html">3.1</a></div>
-</div>
-
-<div class="q" data-correct="a" data-id="9ccb54d">
-  <p class="prompt">Why does KITTI ask for IoU ≥ 0.5 for pedestrians and cyclists but 0.7 for cars?</p>
-  <div class="opts">
-    <button data-opt="a">Pedestrians and cyclists are smaller, articulated and harder for LiDAR to capture, so the overlap rule is relaxed</button>
-    <button data-opt="b">Pedestrians and cyclists are matched by centre distance, not overlap</button>
-    <button data-opt="c">There are fewer pedestrians and cyclists in the datasets</button>
-    <button data-opt="d">Their heading does not matter</button>
-  </div>
-  <div class="explain"><span class="tag">Module 3</span> Cars are "large, rigid bodies, so the benchmark demands high geometric precision"; the smaller classes get a slightly relaxed rule. Centre-distance matching is nuScenes. → <a href="m3/1-benchmarks-metrics.html">3.1</a></div>
-</div>
-
-<div class="q" data-correct="c" data-id="b6f09e3">
-  <p class="prompt">Which line correctly contrasts relative and metric depth?</p>
-  <div class="opts">
-    <button data-opt="a">Relative depth is in metres but noisy; metric depth gives only the ordering</button>
-    <button data-opt="b">Relative depth needs LiDAR at test time; metric depth does not</button>
-    <button data-opt="c">Relative depth gets ordering and shape right with an unknown scale and generalizes well; metric depth is in metres and is usually camera-domain specific</button>
-    <button data-opt="d">Relative depth is trained with the SILog loss; metric depth with a scale-and-shift-invariant loss</button>
-  </div>
-  <div class="explain"><span class="tag">Module 4</span> Relative: "strong generalization, weak metric meaning". Metric: "needed for distance, voxel lifting, collision checking, and planning". Option d swaps the two losses. → <a href="m4/2-depth-types-gt-metrics.html">4.2</a></div>
-</div>
-
-<div class="q" data-correct="a" data-id="4358de1">
+<div class="q" data-correct="b" data-id="4358de1">
   <p class="prompt">A depth model scores very well when its output is first aligned to the ground truth with a fitted scale, and very badly without that alignment. What does this tell you?</p>
   <div class="opts">
-    <button data-opt="a">Its relative structure is good but its metric scale is wrong, which is why the slides say to report aligned and metric scores</button>
-    <button data-opt="b">It orders objects wrongly from near to far</button>
+    <button data-opt="a">It orders objects wrongly from near to far</button>
+    <button data-opt="b">Its relative structure is good but its metric scale is wrong</button>
     <button data-opt="c">The LiDAR ground truth is too sparse to evaluate it</button>
     <button data-opt="d">It was evaluated without the Garg crop</button>
   </div>
   <div class="explain"><span class="tag">Module 4</span> Alignment removes a scale error and nothing else. "Report aligned AND metric." "A relative model can be very sharp but still need scale alignment before driving use." → <a href="m4/2-depth-types-gt-metrics.html">4.2</a></div>
 </div>
 
-<div class="q" data-correct="c" data-id="97574cf">
+<div class="q" data-correct="a" data-id="97574cf">
   <p class="prompt">Which of these models predicts a depth distribution for every image pixel?</p>
   <div class="opts">
-    <button data-opt="a">DETR3D</button>
+    <button data-opt="a">BEVDet</button>
     <button data-opt="b">PETR</button>
-    <button data-opt="c">BEVDet</button>
+    <button data-opt="c">DETR3D</button>
     <button data-opt="d">BEVFormer</button>
   </div>
-  <div class="explain"><span class="tag">Module 5</span> BEVDet keeps the lift of LSS: its DepthNet outputs a depth classification map with D bins per pixel. DETR3D projects reference points, PETR adds a 3D position embedding, and BEVFormer has "No Explicit Depth Bins". → <a href="m5/2-bevdet-bevdepth.html">5.2</a></div>
+  <div class="explain"><span class="tag">Module 5</span> BEVDet keeps the lift of LSS: its DepthNet outputs a depth classification map with D bins per pixel. DETR3D projects reference points, PETR builds a 3D position embedding from sampled depth hypotheses without predicting a distribution, and BEVFormer has "No Explicit Depth Bins". → <a href="m5/2-bevdet-bevdepth.html">5.2</a></div>
 </div>
 
-<div class="q" data-correct="c" data-id="3c603e7">
+<div class="q" data-correct="c" data-id="d31246d">
+  <p class="prompt">In the training data, most drivers pass an obstacle on the left (+2 m) and fewer pass it on the right (−2 m). The scene and the navigation command are the same for all of them, so nothing in the input tells the planner which way a given driver went. A planner that regresses one trajectory with squared error is trained on this data. What does it tend to output?</p>
+  <div class="opts">
+    <button data-opt="a">+2 m, because most drivers chose it</button><button data-opt="b">Both +2 m and −2 m, as two separate outputs</button>
+    <button data-opt="c">An offset between the two, closer to +2 m</button><button data-opt="d">−2 m, the rarer and therefore safer side</button>
+  </div>
+  <div class="explain"><span class="tag">Module 6</span> Squared-error regression prefers the mean of the valid targets, not the most common one, and it outputs a single path. With unequal shares the mean moves toward the majority but stays between the modes: an offset no driver in the data chose, which can still fall inside the obstacle. The slides' example is the 50/50 case: "squared-error regression prefers their mean, 0 m". → <a href="m6/2-planning-after-uniad.html">6.2</a></div>
+</div>
+
+<div class="q" data-correct="d" data-id="b6f09e3">
+  <p class="prompt">Which line correctly contrasts relative and metric depth?</p>
+  <div class="opts">
+    <button data-opt="a">Relative depth is in metres but noisy; metric depth gives only the ordering</button>
+    <button data-opt="b">Relative depth needs LiDAR at test time; metric depth does not</button>
+    <button data-opt="c">Relative depth is trained with the SILog loss; metric depth with a scale-and-shift-invariant loss</button>
+    <button data-opt="d">Relative depth gets ordering and shape right but its scale is unknown; metric depth is in metres</button>
+  </div>
+  <div class="explain"><span class="tag">Module 4</span> Relative: "strong generalization, weak metric meaning". Metric: "needed for distance, voxel lifting, collision checking, and planning", and "usually camera-domain specific". Option c swaps the two losses. → <a href="m4/2-depth-types-gt-metrics.html">4.2</a></div>
+</div>
+
+<div class="q" data-correct="a" data-id="6b930cb">
+  <p class="prompt">Why does KITTI ask pedestrians and cyclists for IoU ≥ 0.5 when cars need 0.7?</p>
+  <div class="opts">
+    <button data-opt="a">They are smaller, articulated and harder for LiDAR to capture</button>
+    <button data-opt="b">They are matched by centre distance, so overlap counts for less</button>
+    <button data-opt="c">There are fewer of them in the dataset, so the bar is lowered</button>
+    <button data-opt="d">Their heading does not matter, so a looser box is accepted</button>
+  </div>
+  <div class="explain"><span class="tag">Module 3</span> Cars are "large, rigid bodies, so the benchmark demands high geometric precision"; for the smaller, harder-to-capture classes "the overlap rule is slightly relaxed". Centre-distance matching is nuScenes. → <a href="m3/1-benchmarks-metrics.html">3.1</a></div>
+</div>
+
+<div class="q" data-correct="b" data-id="3c603e7">
   <p class="prompt">Aggregating many LiDAR sweeps makes occupancy labels denser. Which side effect do the slides name?</p>
   <div class="opts">
     <button data-opt="a">It removes the semantic labels of the points</button>
-    <button data-opt="b">It makes static surfaces sparser</button>
-    <button data-opt="c">It can smear moving objects</button>
+    <button data-opt="b">It can smear objects that are moving</button>
+    <button data-opt="c">It makes static surfaces sparser</button>
     <button data-opt="d">It turns unknown voxels into occupied ones</button>
   </div>
   <div class="explain"><span class="tag">Module 5</span> "Aggregating sweeps densifies static surfaces but can smear moving objects." The SurroundOcc pipeline also separates static scene points from object points before stacking them. → <a href="m5/5-occupancy-basics.html">5.5</a></div>
 </div>
 
-<div class="q" data-correct="c" data-id="fb3592a">
+<div class="q" data-correct="c" data-id="d88c43c">
+  <p class="prompt">Which pairing of a model with its contribution is correct?</p>
+  <div class="opts">
+    <button data-opt="a">Deformable DETR: denoising queries, used only in training</button>
+    <button data-opt="b">DAB-DETR: contrastive denoising with negative copies</button>
+    <button data-opt="c">DN-DETR: queries made from noised ground-truth boxes</button>
+    <button data-opt="d">DINO: transformer attention on the S5 feature map only</button>
+  </div>
+  <div class="explain"><span class="tag">Module 1</span> DN-DETR introduced denoising queries: extra training queries that must reconstruct the box they were copied from. Deformable DETR's contribution is deformable attention, DAB-DETR's is anchor-box queries, contrastive denoising is DINO's, and attention on S5 only is RT-DETR's hybrid encoder. → <a href="m1/5-dn-detr-dino.html">1.5</a></div>
+</div>
+
+<div class="q" data-correct="c" data-id="508bb53">
+  <p class="prompt">After a change to a detector, its nuScenes mAP rises but its NDS falls. Which explanation fits?</p>
+  <div class="opts">
+    <button data-opt="a">It now finds fewer objects across classes and distances</button>
+    <button data-opt="b">The IoU threshold used for matching boxes was raised</button>
+    <button data-opt="c">Its matched boxes got worse in velocity or orientation</button>
+    <button data-opt="d">NDS and mAP always move in opposite directions</button>
+  </div>
+  <div class="explain"><span class="tag">Module 3</span> NDS is half mAP and half the five true-positive errors, measured on the matched boxes. "A detector can improve mAP while worsening velocity or orientation—and therefore NDS." nuScenes does not match by IoU. → <a href="m3/1-benchmarks-metrics.html">3.1</a></div>
+</div>
+
+<div class="q" data-correct="b" data-id="2af1ab6">
+  <p class="prompt">Which pair correctly matches a LiDAR representation with a network built on it?</p>
+  <div class="opts">
+    <button data-opt="a">Range image: VoxelNet</button>
+    <button data-opt="b">Pillars: PointPillars</button>
+    <button data-opt="c">Voxel grid: SqueezeSeg</button>
+    <button data-opt="d">Raw points: RangeNet++</button>
+  </div>
+  <div class="explain"><span class="tag">Module 2</span> PointPillars is built on pillars. VoxelNet uses a voxel grid; SqueezeSeg and RangeNet++ both work on a range image. → <a href="m2/3-representations.html">2.3</a></div>
+</div>
+
+<div class="q" data-correct="d" data-id="fb3592a">
   <p class="prompt">Which hand-off inside UniAD matches the slides?</p>
   <div class="opts">
     <button data-opt="a">OccFormer → instance occupancy → MapFormer</button>
     <button data-opt="b">Planner → ego trajectory → TrackFormer</button>
-    <button data-opt="c">TrackFormer → agent features → MotionFormer</button>
-    <button data-opt="d">MapFormer → thresholded lane boxes → Planner</button>
+    <button data-opt="c">MapFormer → thresholded lane boxes → Planner</button>
+    <button data-opt="d">TrackFormer → agent features → MotionFormer</button>
   </div>
-  <div class="explain"><span class="tag">Module 6</span> TrackFormer's output "includes object predictions and agent features for downstream reasoning", and MotionFormer predicts futures from agent, map and BEV information. Options a and b run backwards; d passes boxes, and UniAD's modules exchange queries. → <a href="m6/1-uniad.html">6.1</a></div>
-</div>
-
-<div class="q" data-correct="d" data-id="7308d73">
-  <p class="prompt">In the training data, most drivers pass an obstacle on the left (+2 m) and fewer pass it on the right (−2 m). A planner that regresses one trajectory with squared error is trained on this data. What does it tend to output?</p>
-  <div class="opts">
-    <button data-opt="a">+2 m, because most drivers chose it</button><button data-opt="b">Both +2 m and −2 m, as two separate outputs</button>
-    <button data-opt="c">−2 m, the rarer and therefore safer side</button><button data-opt="d">An offset between the two, pulled toward +2 m, that no driver in the data chose</button>
-  </div>
-  <div class="explain"><span class="tag">Module 6</span> Squared-error regression prefers the mean of the valid targets, not the most common one, and it outputs a single path. With unequal shares the mean moves toward the majority but stays between the modes; it can still fall inside the obstacle. The slides' example is the 50/50 case: "squared-error regression prefers their mean, 0 m". → <a href="m6/2-planning-after-uniad.html">6.2</a></div>
+  <div class="explain"><span class="tag">Module 6</span> TrackFormer's output "includes object predictions and agent features for downstream reasoning", and MotionFormer predicts futures from agent, map and BEV information. Options a and b run backwards; c passes boxes, and UniAD's modules exchange queries. → <a href="m6/1-uniad.html">6.1</a></div>
 </div>
 
 <h2>Part C: Short answer</h2>
 <p>Each question has parts. Write in full sentences, as you would on paper.</p>
 
-<div class="q written" data-id="f43fa24">
-  <p class="prompt">Backbone blocks across YOLO generations: Bottleneck (YOLOv3), C3 (YOLOv5), C2f (YOLOv8), C2PSA (YOLO11).</p>
+<div class="q written" data-id="79e261a">
+  <p class="prompt">Backbone and feature aggregation blocks across YOLO generations: Bottleneck (YOLOv3), C3 (YOLOv5), C2f (YOLOv8), C2PSA (YOLO11).</p>
   <div class="part">
     <p class="pp">(a) For Bottleneck, C3 and C2f in turn, state the structure of the block and what it is meant to gain.</p>
     <textarea></textarea>
@@ -248,10 +248,11 @@
   <div class="part">
     <p class="pp">(b) State what C2PSA changes relative to C2f, and the limitation of convolution it addresses.</p>
     <textarea></textarea>
-    <ul class="rubric">
+    <ul class="rubric" data-need="4">
       <li>Same start: a 1×1 conv and a split into two halves</li>
-      <li>The processed half goes through PSA blocks (self-attention plus a feed-forward network), not Bottlenecks</li>
-      <li>Convolution is strong at local feature extraction but weak at global context</li>
+      <li>Change: the processed half goes through PSA blocks (self-attention plus a feed-forward network), not Bottlenecks</li>
+      <li>Change: C2PSA concatenates only 2 maps, the untouched half and the attended half; C2f concatenates 2 + n</li>
+      <li>Limitation: convolution is strong at local feature extraction but weak at global context</li>
       <li>Attention treats each spatial position as a token, which adds context reasoning without losing YOLO speed</li>
     </ul>
   </div>
@@ -276,7 +277,7 @@
     <ul class="rubric">
       <li>The dense detector predicts at dense locations, so many candidate boxes land on each object</li>
       <li>NMS keeps the highest-score box and suppresses boxes that overlap it above an IoU threshold</li>
-      <li>In DETR a duplicate was penalised during training, so each object is output once</li>
+      <li>DETR was trained with one-to-one matching, which penalises a second box on the same object, so it learns not to output duplicates</li>
       <li>NMS is geometric post-processing with thresholds to tune; DETR has no such step</li>
     </ul>
   </div>
@@ -308,8 +309,8 @@
     <p class="pp">(c) Name two properties of the resulting point cloud that make it hard for a neural network.</p>
     <textarea></textarea>
     <ul class="rubric">
-      <li>It is sparse and irregular, not a grid</li>
-      <li>Density falls with distance (or: occlusion hides surfaces)</li>
+      <li>First valid property (sparse and irregular, not a grid / density falls with distance / occlusion hides surfaces / scan patterns differ between sensors / weather and reflectivity)</li>
+      <li>Second valid property from that list</li>
     </ul>
   </div>
   <div class="explain"><span class="tag">Module 2</span> The thread: the physics of the sensor decides what the network is given. → <a href="m2/1-time-of-flight.html">2.1</a>, <a href="m2/2-wavelength-hardware.html">2.2</a></div>
@@ -341,10 +342,9 @@
       <li>mAP only says whether objects were found; NDS also scores how good the matched boxes are</li>
       <li>Five true-positive errors: translation, scale, orientation, velocity, attribute</li>
       <li>NDS = (1/10) · (5·mAP + Σ (1 − min(1, error)))</li>
-      <li>Each error is clamped at 1, so one very bad term contributes 0 and no less</li>
     </ul>
   </div>
-  <div class="explain"><span class="tag">Module 3</span> A score means nothing until you know which matching rule produced it. → <a href="m3/1-benchmarks-metrics.html">3.1</a></div>
+  <div class="explain"><span class="tag">Module 3</span> In the formula each error is clamped at 1, so one very bad term contributes 0 and no less. A score means nothing until you know which matching rule produced it. → <a href="m3/1-benchmarks-metrics.html">3.1</a></div>
 </div>
 
 <div class="q written" data-id="1c96e64">
@@ -352,7 +352,7 @@
   <div class="part">
     <p class="pp">(a) Compare how each decides which locations are positive during training.</p>
     <textarea></textarea>
-    <ul class="rubric">
+    <ul class="rubric" data-need="2">
       <li>Anchor-based: an anchor is positive if its IoU with a ground-truth box reaches τ_pos, negative if at most τ_neg, ignored in between</li>
       <li>Anchor-free: each object's centre is the peak of a Gaussian on the class heatmap; no IoU test</li>
       <li>The slides call the centre version "simpler label assignment"</li>
@@ -361,7 +361,7 @@
   <div class="part">
     <p class="pp">(b) Compare what has to be designed by hand.</p>
     <textarea></textarea>
-    <ul class="rubric">
+    <ul class="rubric" data-need="2">
       <li>Anchor-based: anchor sizes and rotations, per dataset and class</li>
       <li>Anchor-free: the Gaussian target radius</li>
       <li>CenterPoint "avoids large anchor design space"</li>
@@ -370,7 +370,7 @@
   <div class="part">
     <p class="pp">(c) Compare the post-processing.</p>
     <textarea></textarea>
-    <ul class="rubric">
+    <ul class="rubric" data-need="2">
       <li>Anchor-based: every anchor is a candidate (321,408 in the slides' example); score threshold and NMS remove the overlaps</li>
       <li>Anchor-free: take the top-K peaks; a light NMS or max pooling filters adjacent duplicates</li>
       <li>Points overlap less than boxes, so far less NMS is needed</li>
@@ -402,13 +402,14 @@
   <div class="part">
     <p class="pp">(c) Name two pitfalls the slides list for this pipeline.</p>
     <textarea></textarea>
-    <ul class="rubric">
+    <ul class="rubric" data-need="2">
       <li>Use the correct rectified camera matrix</li>
       <li>Keep only points with z &gt; 0 (in front of the camera)</li>
-      <li>Clip to the image bounds; handle point collisions</li>
+      <li>Clip to the image bounds</li>
+      <li>Handle point collisions (several points on one pixel)</li>
     </ul>
   </div>
-  <div class="explain"><span class="tag">Module 4</span> Tick any two in (c). → <a href="m4/2-depth-types-gt-metrics.html">4.2</a> and <a href="m4/1-projective-geometry.html">4.1</a></div>
+  <div class="explain"><span class="tag">Module 4</span> →<a href="m4/2-depth-types-gt-metrics.html">4.2</a> and <a href="m4/1-projective-geometry.html">4.1</a></div>
 </div>
 
 <div class="q written" data-id="40ad57c">
@@ -435,23 +436,22 @@
     <p class="pp">(c) Give the strength and the risk that the slides attach to this depth-lifted family.</p>
     <textarea></textarea>
     <ul class="rubric">
-      <li>Geometry: an explicit depth distribution</li>
       <li>Strength: efficient, modular (interpretable geometry also accepted)</li>
       <li>Risk: depth discretization; if depth is wrong, features are splatted into the wrong cells</li>
     </ul>
   </div>
-  <div class="explain"><span class="tag">Module 5</span> LiDAR here is a teacher for the depth guess, not a sensor of the deployed model. → <a href="m5/2-bevdet-bevdepth.html">5.2</a>, <a href="m5/1-lss.html">5.1</a></div>
+  <div class="explain"><span class="tag">Module 5</span> LiDAR here is a teacher for the depth guess, not a sensor of the deployed model. The same slide row gives the family's geometry: an "explicit depth distribution". → <a href="m5/2-bevdet-bevdepth.html">5.2</a>, <a href="m5/1-lss.html">5.1</a></div>
 </div>
 
 <div class="q written" data-id="3370b89">
   <p class="prompt">A camera occupancy network needs dense 3D labels. A dataset provides LiDAR sweeps with semantic labels and the ego pose of every sweep.</p>
   <div class="part">
-    <p class="pp">(a) Describe, in order, how dense occupancy labels are built from these sweeps.</p>
+    <p class="pp">(a) Describe, in order, the steps of the slides' ground-truth generation pipeline (the SurroundOcc one) that turn these sweeps into dense occupancy labels.</p>
     <textarea></textarea>
     <ul class="rubric">
-      <li>Each sweep is split into static scene points and points on moving objects</li>
-      <li>Sweeps are aligned into one reference frame with the ego-motion transforms and concatenated; scene and objects are reassembled (sparse occupancy labels)</li>
-      <li>Poisson surface reconstruction wraps a watertight mesh over the points: it fills the gaps between beams and gives objects volume</li>
+      <li>Temporal separation: each sweep is split into static scene points and points on objects (static vs dynamic)</li>
+      <li>The ego-motion transform aligns only the static points into one reference frame, where they are concatenated; each object's points are gathered separately, then scene and objects are reassembled (sparse occupancy labels)</li>
+      <li>Poisson surface reconstruction wraps a watertight mesh over the points: it fills the gaps between beams and makes the inside of a car solid, though no beam measured it</li>
       <li>Voxelization: a voxel inside the mesh is occupied, with the class of the nearest labelled points</li>
     </ul>
   </div>
@@ -473,7 +473,7 @@
       <li>Learned occupancy networks "complete the hidden geometry"; the baseline is "weak by design"</li>
     </ul>
   </div>
-  <div class="explain"><span class="tag">Module 5</span> Labels are created, not measured, and what was never observed stays out of both the labels and the loss. → <a href="m5/5-occupancy-basics.html">5.5</a>, <a href="m5/6-occupancy-architectures.html">5.6</a></div>
+  <div class="explain"><span class="tag">Module 5</span> Labels are created, not measured: the mesh even fills interiors that no beam reached. The visibility rule in (b) is a separate matter: it says which voxels the loss may judge. In (a), the stages of the general recipe (ego alignment, semantic painting, visibility, voxelization) earn the matching lines too. → <a href="m5/5-occupancy-basics.html">5.5</a>, <a href="m5/6-occupancy-architectures.html">5.6</a></div>
 </div>
 
 <div class="q written" data-id="4670c92">
@@ -482,8 +482,8 @@
     <p class="pp">(a) Explain what MapFormer's thing queries and stuff queries represent, and why the planner needs the map.</p>
     <textarea></textarea>
     <ul class="rubric">
-      <li>MapFormer does panoptic map segmentation</li>
-      <li>Thing queries represent lanes, dividers and crossings; stuff queries represent drivable regions</li>
+      <li>Thing queries represent lanes, dividers and crossings</li>
+      <li>Stuff queries represent drivable regions</li>
       <li>Map features constrain plausible agent motion, such as following a lane or crossing at a marked crossing</li>
     </ul>
   </div>
@@ -505,7 +505,7 @@
       <li>Monolithic: one network from pixels to trajectory; auxiliary heads only regularise</li>
     </ul>
   </div>
-  <div class="explain"><span class="tag">Module 6</span> → <a href="m6/1-uniad.html">6.1</a></div>
+  <div class="explain"><span class="tag">Module 6</span> Not asked in (a): the task MapFormer performs is panoptic map segmentation. → <a href="m6/1-uniad.html">6.1</a></div>
 </div>
 
 <div class="q written" data-id="ac18805">
@@ -526,19 +526,18 @@
       <li>VADv2: scores are conditioned on scene tokens and learned from demonstrations and scene constraints</li>
       <li>Hydra-MDP: candidates are evaluated with privileged scene information</li>
       <li>Metric-specific score heads are trained from these labels</li>
-      <li>At deployment Hydra-MDP ranks candidates from sensor features only</li>
     </ul>
   </div>
   <div class="part">
     <p class="pp">(c) Name the three parts of Hydra-MDP listed on the slides.</p>
     <textarea></textarea>
     <ul class="rubric">
-      <li>Perception network (Transfuser baseline): an image backbone, a LiDAR backbone, and heads for 3D object detection and BEV segmentation</li>
+      <li>Perception network (Transfuser baseline)</li>
       <li>Trajectory decoder, following VADv2</li>
       <li>Multi-target Hydra-distillation</li>
     </ul>
   </div>
-  <div class="explain"><span class="tag">Module 6</span> → <a href="m6/2-planning-after-uniad.html">6.2</a></div>
+  <div class="explain"><span class="tag">Module 6</span> Not asked: at deployment Hydra-MDP ranks candidates from sensor features only (b); the perception network has an image backbone, a LiDAR backbone, and heads for 3D object detection and BEV segmentation (c). → <a href="m6/2-planning-after-uniad.html">6.2</a></div>
 </div>
 
 <p class="score"></p>

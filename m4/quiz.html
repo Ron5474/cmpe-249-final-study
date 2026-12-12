@@ -44,12 +44,6 @@
   <div class="explain">False. That is the Velodyne convention. The camera frame is x right, y down, z forward, which is why a transform is needed before projecting. → <a href="1-projective-geometry.html">4.1</a></div>
 </div>
 
-<div class="q" data-correct="t" data-id="b846cc7">
-  <p class="prompt">δ1 is the fraction of valid pixels whose ratio between predicted and true depth, taken in whichever direction is larger, is below 1.25. Higher is better.</p>
-  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
-  <div class="explain">True. δ1 counts pixels with max(d̂/d, d/d̂) &lt; 1.25: "How many pixels are basically correct?" → <a href="2-depth-types-gt-metrics.html">4.2</a></div>
-</div>
-
 <div class="q" data-correct="f" data-id="c538f8a">
   <p class="prompt">AbsRel treats a 1 m error on an object 10 m away the same as a 1 m error on an object 100 m away.</p>
   <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
@@ -60,6 +54,12 @@
   <p class="prompt">SILog is the slides' loss for training relative depth: it first aligns the prediction to the ground truth with a least-squares scale and shift.</p>
   <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
   <div class="explain">False. The least-squares alignment belongs to the scale-and-shift-invariant loss (relative depth). SILog is the slides' standard for metric depth and works on log-depth differences. → <a href="2-depth-types-gt-metrics.html">4.2</a></div>
+</div>
+
+<div class="q" data-correct="t" data-id="b846cc7">
+  <p class="prompt">δ1 is the fraction of valid pixels whose ratio between predicted and true depth, taken in whichever direction is larger, is below 1.25. Higher is better.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. δ1 counts pixels with max(d̂/d, d/d̂) &lt; 1.25: "How many pixels are basically correct?" → <a href="2-depth-types-gt-metrics.html">4.2</a></div>
 </div>
 
 <div class="q" data-correct="t" data-id="16f1094">
@@ -80,16 +80,16 @@
   <div class="explain">True. I_s→t(p_t) = I_s⟨p_s⟩, where ⟨ ⟩ is bilinear sampling. → <a href="3-monodepth2.html">4.3</a></div>
 </div>
 
-<div class="q" data-correct="f" data-id="c290d9e">
-  <p class="prompt">In DINOv2, sharpening means giving the teacher a higher softmax temperature than the student.</p>
-  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
-  <div class="explain">False. The teacher's temperature is lower (the slide's example: τ_s = 0.1, τ_t = 0.04). A low temperature makes the distribution "peakier". → <a href="4-foundation-depth.html">4.4</a></div>
-</div>
-
 <div class="q" data-correct="t" data-id="675cd13">
   <p class="prompt">Depth Anything V2 combines a DINOv2-style encoder with a DPT-style decoder.</p>
   <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
   <div class="explain">True. The encoder "supplies strong generic features"; the DPT-style dense head "fuses multi-scale features back to pixels". → <a href="4-foundation-depth.html">4.4</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="c290d9e">
+  <p class="prompt">In DINOv2, sharpening means giving the teacher a higher softmax temperature than the student.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. The teacher's temperature is lower (the slide's example: τ_s = 0.1, τ_t = 0.04). A low temperature makes the distribution "peakier". → <a href="4-foundation-depth.html">4.4</a></div>
 </div>
 
 <div class="q" data-correct="f" data-id="de07667">
@@ -104,11 +104,11 @@
   <p class="prompt">The nuScenes LiDAR-to-camera chain goes LiDAR → ego → global → ego → camera. Why does it pass through the global frame?</p>
   <div class="opts">
     <button data-opt="a">nuScenes provides no calibration between its sensors</button>
-    <button data-opt="b">The LiDAR and the camera fire at different times, and the car's motion in between must be undone</button>
+    <button data-opt="b">The two sensors fire at different times, and the car moves in between</button>
     <button data-opt="c">The global frame removes lens distortion</button>
     <button data-opt="d">The global frame is where the camera intrinsics are stored</button>
   </div>
-  <div class="explain">The two ego poses are at different timestamps: "Camera fired 37 ms before this LiDAR keyframe: skip the ego-pose step and points smear by metres at speed." → <a href="1-projective-geometry.html">4.1</a></div>
+  <div class="explain">The two ego poses are at different timestamps, and the chain undoes the car's motion between them: "Camera fired 37 ms before this LiDAR keyframe: skip the ego-pose step and points smear by metres at speed." → <a href="1-projective-geometry.html">4.1</a></div>
 </div>
 
 <div class="q" data-correct="c" data-id="6676f8f">
@@ -116,10 +116,10 @@
   <div class="opts">
     <button data-opt="a">Occlusion; the hidden car must be tracked over time</button>
     <button data-opt="b">Rectification; the two images must be aligned row by row</button>
-    <button data-opt="c">Scale ambiguity; single-image metric depth requires learned priors and calibration</button>
+    <button data-opt="c">Scale ambiguity; metric depth needs learned priors and calibration</button>
     <button data-opt="d">Collapse; the network outputs the same depth for every image</button>
   </div>
-  <div class="explain">"A small nearby object can match a large distant one." The image alone cannot tell them apart. → <a href="1-projective-geometry.html">4.1</a></div>
+  <div class="explain">"A small nearby object can match a large distant one." The image alone cannot tell them apart, so "single-image metric depth requires learned priors and calibration". → <a href="1-projective-geometry.html">4.1</a></div>
 </div>
 
 <div class="q" data-correct="a" data-id="f68e656">
@@ -150,7 +150,7 @@
     <button data-opt="a">It sharpens depth at object edges</button>
     <button data-opt="b">It removes pixels with no LiDAR return</button>
     <button data-opt="c">It gives far pixels a larger weight than near ones</button>
-    <button data-opt="d">It offsets global scale errors: the scale-invariant penalty</button>
+    <button data-opt="d">It offsets global scale errors</button>
   </div>
   <div class="explain">The first term is the mean squared log difference. The second is the "scale-invariant penalty that offsets the global scale errors"; α is usually 0.5 to 1.0. Edge sharpness is the gradient term of the relative loss. → <a href="2-depth-types-gt-metrics.html">4.2</a></div>
 </div>
@@ -158,7 +158,7 @@
 <div class="q" data-correct="a" data-id="97ccd22">
   <p class="prompt">A metric depth model built for one camera gives a much larger error on a different camera, and most of that error disappears after one median scale correction. Which cause do the slides give?</p>
   <div class="opts">
-    <button data-opt="a">The model has no focal-length input, and the two cameras' focal lengths differ</button>
+    <button data-opt="a">The model has no focal-length input</button>
     <button data-opt="b">The second dataset's LiDAR has fewer beams</button>
     <button data-opt="c">The Garg crop was not applied</button>
     <button data-opt="d">The model was trained with a photometric loss</button>
@@ -181,11 +181,11 @@
   <p class="prompt">A car drives steadily ahead at exactly the camera's speed. What goes wrong in Monodepth2 training, and which mechanism handles it?</p>
   <div class="opts">
     <button data-opt="a">It is hidden in one source frame; the minimum over sources picks the other</button>
-    <button data-opt="b">Its pixels do not move between frames, which would corrupt depth learning; auto-masking drops them</button>
+    <button data-opt="b">Its pixels do not move between frames; auto-masking drops them</button>
     <button data-opt="c">Its depth is noisy; the smoothness term averages it</button>
     <button data-opt="d">Its brightness changes; the SSIM term ignores it</button>
   </div>
-  <div class="explain">The auto-mask keeps a pixel only if the warped source beats the unwarped source. For a same-speed car the unwarped frame already matches, so the pixel is dropped. → <a href="3-monodepth2.html">4.3</a></div>
+  <div class="explain">The auto-mask keeps a pixel only if the warped source beats the unwarped source. For a same-speed car the unwarped frame already matches, so the pixel is dropped; left in, it would corrupt depth learning. → <a href="3-monodepth2.html">4.3</a></div>
 </div>
 
 <div class="q" data-correct="a" data-id="aa01f51">
@@ -214,7 +214,7 @@
   <p class="prompt">What is the job of DPT's Reassemble operation?</p>
   <div class="opts">
     <button data-opt="a">It updates the teacher's weights from the student's</button>
-    <button data-opt="b">It converts the transformer's tokens back into an image-like 2D feature map at a chosen resolution</button>
+    <button data-opt="b">It turns tokens back into an image-like 2D feature map</button>
     <button data-opt="c">It generates pseudo labels for unlabeled images</button>
     <button data-opt="d">It predicts the relative camera pose between two frames</button>
   </div>
@@ -243,7 +243,6 @@
       <li>Tr_velo_to_cam: the extrinsic (rotation + translation) from the LiDAR frame to the reference camera frame</li>
       <li>R0_rect: the rectification rotation</li>
       <li>P2: the projection matrix holding the intrinsics (focal lengths, principal point)</li>
-      <li>Then divide by the third coordinate (depth) to get the pixel</li>
     </ul>
   </div>
   <div class="part">
@@ -255,7 +254,7 @@
       <li>Debug strategy: project 3D boxes and LiDAR points onto images before training</li>
     </ul>
   </div>
-  <div class="explain">→ <a href="1-projective-geometry.html">4.1</a></div>
+  <div class="explain">In (a), after P2 the result is divided by its third coordinate (the depth) to get the pixel. → <a href="1-projective-geometry.html">4.1</a></div>
 </div>
 
 <div class="q written" data-id="e301447">
@@ -272,7 +271,7 @@
   <div class="part">
     <p class="pp">(b) Give two further reasons from the slides why a camera is a weak depth sensor.</p>
     <textarea></textarea>
-    <ul class="rubric">
+    <ul class="rubric" data-need="2">
       <li>Occlusion: the visible surface says little about hidden volume</li>
       <li>Texture and lighting alter appearance without changing geometry</li>
       <li>Multi-camera overlap is limited: most rays have no stereo pair</li>
@@ -287,7 +286,7 @@
       <li>Needed for distance, voxel lifting, collision checking, planning (or BEV, occupancy)</li>
     </ul>
   </div>
-  <div class="explain">Tick any two of the three points in (b). → <a href="1-projective-geometry.html">4.1</a> and <a href="2-depth-types-gt-metrics.html">4.2</a></div>
+  <div class="explain">→<a href="1-projective-geometry.html">4.1</a> and <a href="2-depth-types-gt-metrics.html">4.2</a></div>
 </div>
 
 <div class="q written" data-id="0218b2c">
@@ -387,7 +386,7 @@
     <ul class="rubric">
       <li>Scale-shift-invariant loss: train relative depth on datasets whose units disagree</li>
       <li>Feature alignment with a frozen DINOv2: keep the semantics of the frozen encoder</li>
-      <li>Metric scale from the focal length: d_metric = d_canonical · f / f_canonical</li>
+      <li>Metric scale from the focal length: d_metric = d_canonical · f / f_canonical, for a depth predicted for a canonical camera</li>
     </ul>
   </div>
   <div class="explain">→ <a href="4-foundation-depth.html">4.4</a></div>

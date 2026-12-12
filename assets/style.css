@@ -271,6 +271,16 @@ svg.map a:hover .d-box { stroke: var(--accent); }
 .clock.low .time { color: var(--bad); font-weight: 600; }
 .missed .where { font-size: .8rem; color: var(--muted); margin: 0 0 .3rem; }
 
+/* short answers: note above a rubric that lists alternatives */
+.q .need { font-size: .85rem; font-style: italic; color: var(--muted); margin: .5rem 0 0; }
+/* review page: the options of a missed multiple-choice question, unmarked */
+.q .mopts { list-style: none; padding-left: 0; margin: .3rem 0 .6rem; font-size: .95rem; }
+.q .mopts li { padding: .15rem 0; }
+/* optional reading inside a layer: closed by default, safe to skip */
+details.more { border-left: 2px solid var(--rule); padding: .1rem 0 .1rem .9rem; margin: 1rem 0; }
+details.more > summary { cursor: pointer; font-size: .9rem; color: var(--muted); }
+details.more > summary b { font-weight: 600; color: var(--fg); }
+
 @media print {
   details.layer > summary .hint, .demo .ctl, .stepper .rail, .stepper .nav, .tools { display: none !important; }
   .q .rubric { display: block; }

@@ -213,12 +213,12 @@
   <tr><th></th><th>Bottom-up</th><th>Top-down</th></tr>
   <tr><td><strong>Starts from</strong></td><td>"every single 2D pixel"</td><td>queries placed in 3D: objects, or BEV cells</td></tr>
   <tr><td><strong>Direction</strong></td><td>2D → 3D: "Forward Projection"</td><td>3D → 2D: "3D-to-2D Queries"</td></tr>
-  <tr><td><strong>Depth</strong></td><td>"explicit depth distribution" per pixel</td><td>"avoids explicit dense depth bins but still relies on geometric reference points"</td></tr>
+  <tr><td><strong>Depth</strong></td><td>"explicit depth distribution" per pixel</td><td>No per-pixel depth distribution. DETR3D and BEVFormer sample at projected reference points: BEVFormer "avoids explicit dense depth bins but still relies on geometric reference points". PETR: depth hypotheses inside its position embedding, plain attention</td></tr>
   <tr><td><strong>Strength</strong></td><td>"efficient, modular"; "interpretable geometry"</td><td>"multi-task BEV memory" (BEVFormer); "streaming and scalable" (object queries)</td></tr>
   <tr><td><strong>Risk</strong></td><td>"depth discretization"; "if depth is wrong, image features are splatted into the wrong voxels"</td><td>"dense query cost" (BEVFormer); "query initialization" (object queries)</td></tr>
   <tr><td><strong>Models</strong></td><td>LSS, BEVDet, BEVDepth</td><td>DETR3D, PETR, StreamPETR, BEVFormer</td></tr>
 </table></div>
-<p><span class="tag">L20 p14</span> <span class="tag">L21 p31, p38</span> <span class="tag">L22 p14, p17, p31</span> "No family eliminates projective ambiguity; each chooses where to represent and resolve it."</p>
+<p><span class="tag">L20 p14</span> <span class="tag">L21 p31, p38</span> <span class="tag">L22 p14, p17, p24, p31</span> "No family eliminates projective ambiguity; each chooses where to represent and resolve it."</p>
 <p><span class="tag add">my reading</span> The slides say "bottom-up" once, for LSS, and never name the opposite. "Top-down" is the outline's word; here it means the query models. One slide splits them into two families: "BEV query transformer" (BEVFormer) and "Object-centric queries" (DETR3D, PETR, StreamPETR). <span class="tag">L22 p14</span> The grouping itself is on the slides: all four are "query-based camera detectors" that "let 3D queries fetch image evidence instead of lifting every pixel" <span class="tag">L22 p10</span>, and an overview puts LSS, BEVDet and BEVDepth under "Lift-splat" and DETR3D, PETR and BEVFormer under "3D queries" <span class="tag">L21 p26</span>.</p>
 
 <h3>All seven models</h3>
@@ -244,7 +244,7 @@
   <div class="part">
     <p class="pp">(a) Explain how BEVFormer builds its BEV map.</p>
     <textarea></textarea>
-    <ul class="rubric">
+    <ul class="rubric" data-need="3">
       <li>Grid-shaped learnable BEV queries, one per BEV cell (a place, not an object)</li>
       <li>Temporal self-attention: each query attends to the previous BEV, warped by ego motion</li>
       <li>Spatial cross-attention: reference points on a pillar above the cell are projected into the cameras that see them (hit views), and features are sampled there (deformable attention)</li>
@@ -257,21 +257,21 @@
     <ul class="rubric">
       <li>Bottom-up (LSS, BEVDet, BEVDepth): start from every pixel, predict a depth distribution, lift and splat into BEV</li>
       <li>Top-down (DETR3D, PETR, BEVFormer): start from queries in 3D and pull image features to them by projection or attention</li>
-      <li>Bottom-up: efficient, modular, interpretable geometry; risk is depth error or discretization putting features in the wrong cells</li>
-      <li>Top-down: no explicit depth bins, multi-task BEV memory or scalable sparse queries; risk is dense query (attention) cost, or dependence on reference points and query initialization</li>
+      <li>Bottom-up: one strength (efficient / modular / interpretable geometry) and one risk (depth discretization / wrong depth puts features in the wrong cells)</li>
+      <li>Top-down: one strength (multi-task BEV memory / streaming and scalable sparse queries / no per-pixel depth distribution to predict) and one risk (dense query or attention cost / query initialization / reference-point quality)</li>
     </ul>
   </div>
   <div class="part">
     <p class="pp">(c) Explain why temporal fusion helps a camera model, and why moving objects remain a problem.</p>
     <textarea></textarea>
-    <ul class="rubric">
+    <ul class="rubric" data-need="3">
       <li>The previous BEV is warped by ego motion and fused with the current evidence</li>
       <li>It helps velocity estimation and heavily occluded objects; static surfaces accumulate evidence across time</li>
       <li>Ego-motion compensation aligns only the static world; moving objects remain misaligned</li>
       <li>They need object-centric memory, tracking, or learned motion compensation</li>
     </ul>
   </div>
-  <div class="explain">Neither paradigm removes the missing depth. Bottom-up writes it down as a distribution per pixel. Top-down leaves it to attention at projected points.</div>
+  <div class="explain">Neither paradigm removes the missing depth. Bottom-up writes it down as a distribution per pixel. Top-down predicts no such distribution: DETR3D and BEVFormer sample at projected reference points, and PETR writes depth hypotheses into its position embedding.</div>
 </div>
 </details>
 

@@ -20,7 +20,7 @@
   <div class="flow"><span>Image</span><i>→</i><span>Backbone</span><i>→</i><span>Encoder</span><i>→</i><span>Head: object queries</span><i>→</i><span class="here">Training: matching + denoising</span><i>→</i><span>Boxes, no NMS</span></div>
   <dl>
     <dt>Builds on</dt><dd><a href="4-detr-hungarian.html">DETR</a>: one-to-one Hungarian matching, and the fact that it is unstable early in training.</dd>
-    <dt>Feeds</dt><dd><a href="6-rt-detr.html">RT-DETR</a> keeps every fix on this page. Camera 3D detectors in Module 5 reuse "denoising training".</dd>
+    <dt>Feeds</dt><dd><a href="6-rt-detr.html">RT-DETR</a> keeps anchor-box queries, denoising queries and top-K query initialisation, and picks its top-K its own way. Camera 3D detectors in Module 5 reuse "denoising training".</dd>
     <dt>Why driving needs it</dt><dd>A detector that needs 500 epochs is too costly to retrain on new driving data. <span class="tag add">added for intuition</span> DINO reaches 49.0 AP in 12. <span class="tag">L15 p5</span></dd>
   </dl>
 </div>
@@ -28,15 +28,7 @@
 <details class="layer" open>
 <summary><span class="ln">1</span>Big picture</summary>
 
-<p><strong>The problem.</strong> DETR needs about 500 epochs. The slides split the cause into four problems, each with the model that fixed it: <span class="tag">L15 p5</span></p>
-<div class="scroll"><table>
-  <tr><th>Problem</th><th>Fix</th><th>Introduced by</th><th>Kept in</th></tr>
-  <tr><td>Global attention: O(HW²), single scale</td><td>Deformable attention: few sampled points, multi-scale</td><td>Deformable DETR (2021)</td><td>RT-DETR, G-DINO</td></tr>
-  <tr><td>Queries carry no geometry</td><td>Queries = 4-D anchor boxes, refined per layer</td><td>DAB-DETR (2022)</td><td>DINO, RT-DETR</td></tr>
-  <tr><td>Hungarian assignment unstable early</td><td>Denoising queries: reconstruct noised GT boxes</td><td>DN-DETR (2022)</td><td>DINO, RT-DETR</td></tr>
-  <tr><td>Random query initialisation</td><td>Initialise queries from top-K encoder features</td><td>Deformable DETR two-stage, DINO</td><td>RT-DETR, G-DINO</td></tr>
-</table></div>
-<p>Row 1 was the <a href="4-detr-hungarian.html">last page</a>. This page is rows 2 to 4, starting with row 3. (GT = ground truth; G-DINO = Grounding DINO; read HW² as the square of the number of positions.)</p>
+<p><strong>The problem.</strong> DETR needs about 500 epochs. One cause: early in training, Hungarian matching gives each query an unstable, moving target. <span class="tag">L15 p5, p11</span></p>
 
 <div class="demo">
   <b class="hd">Demo: a moving target</b>
@@ -50,8 +42,18 @@
   <p class="note"><span class="tag add">toy</span> Five queries; predictions are random boxes blended toward fixed positions as progress grows; cost is box distance only.</p>
 </div>
 
-<p><strong>The idea: denoising.</strong> Take the labelled boxes, shift and resize them a little, and feed them to the decoder as extra queries. Each must be turned back into the exact box it came from. Its target is known in advance, so no matching is needed. <span class="tag">L15 p11</span></p>
+<p><strong>The idea: denoising (DN-DETR).</strong> Take the labelled boxes, shift and resize them a little, and feed them to the decoder as extra queries. Each must be turned back into the exact box it came from. Its target is known in advance, so no matching is needed. <span class="tag">L15 p11</span></p>
 <div class="win"><strong>Remember:</strong> "Matching gives a moving target early in training; denoising gives a fixed one." <span class="tag">L15 p11</span></div>
+
+<p><strong>All four causes.</strong> The slides split the slow training into four problems, each with the model that fixed it: <span class="tag">L15 p5</span></p>
+<div class="scroll"><table>
+  <tr><th>Problem</th><th>Fix</th><th>Introduced by</th><th>Kept in</th></tr>
+  <tr><td>Global attention: O(HW²), single scale</td><td>Deformable attention: few sampled points, multi-scale</td><td>Deformable DETR (2021)</td><td>RT-DETR, G-DINO</td></tr>
+  <tr><td>Queries carry no geometry</td><td>Queries = 4-D anchor boxes, refined per layer</td><td>DAB-DETR (2022)</td><td>DINO, RT-DETR</td></tr>
+  <tr><td>Hungarian assignment unstable early</td><td>Denoising queries: reconstruct noised GT boxes</td><td>DN-DETR (2022)</td><td>DINO, RT-DETR</td></tr>
+  <tr><td>Random query initialisation</td><td>Initialise queries from top-K encoder features</td><td>Deformable DETR two-stage, DINO</td><td>RT-DETR, G-DINO</td></tr>
+</table></div>
+<p>Row 1 was the <a href="4-detr-hungarian.html">last page</a>. Row 3 is the moving target above. This page covers rows 2 to 4. (GT = ground truth; G-DINO = Grounding DINO; read HW² as the square of the number of positions.)</p>
 
 <div class="q" data-correct="f" data-id="af3bf88">
   <p class="prompt">Denoising queries add computation at inference; that is the price of the faster training.</p>
@@ -60,9 +62,9 @@
 </div>
 
 <div class="q" data-correct="t" data-id="aa0d105">
-  <p class="prompt">A denoising query needs no Hungarian matching, because it is built from one specific ground-truth box and is trained to reconstruct that box.</p>
+  <p class="prompt">In DN-DETR, a denoising query needs no Hungarian matching, because it is built from one specific ground-truth box and is trained to reconstruct that box.</p>
   <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
-  <div class="explain">True. "Reconstruct the exact GT — no matching." The normal queries are still matched as in DETR.</div>
+  <div class="explain">True. "Reconstruct the exact GT — no matching." The normal queries are still matched as in DETR. DINO later adds larger-noise copies whose fixed target is "no object" (layer 3).</div>
 </div>
 </details>
 
@@ -244,7 +246,7 @@
 <div class="q written" data-id="920b3a6">
   <p class="prompt">A teammate wants to train the original DETR on your driving data. You propose DINO.</p>
   <div class="part">
-    <p class="pp">(a) Explain why Hungarian matching is unstable early in training, and what denoising queries are.</p>
+    <p class="pp">(a) Explain why Hungarian matching is unstable early in training, and what DN-DETR's denoising queries are.</p>
     <textarea></textarea>
     <ul class="rubric">
       <li>Early predictions are near random (queries start without spatial meaning), so the lowest-cost pairing keeps changing: a moving target</li>
@@ -279,7 +281,7 @@
 <div class="dots">
   <b class="hd">Connect the dots</b>
   <ul>
-    <li><strong>RT-DETR keeps all of it.</strong> Anchor-box queries, 200 denoising queries and top-K query selection are parts of <a href="6-rt-detr.html">the next page's</a> model.</li>
+    <li><strong>What RT-DETR keeps.</strong> The slides' table lists four fixes as kept in <a href="6-rt-detr.html">RT-DETR</a>: deformable attention, anchor-box queries, denoising queries (200, training only) and queries initialised from top-K encoder features. <span class="tag">L15 p5 · L16 p15</span> <strong>Where it differs from DINO:</strong> its top-300 tokens give "positions + content" and are "chosen by uncertainty"; DINO's mixed query selection takes only the positions and keeps the content learned. <span class="tag">L16 p12, p15</span> The slides do not say that RT-DETR uses contrastive denoising or look forward twice.</li>
     <li><strong>Denoising moves into 3D.</strong> The slide on 3D assignment lists "denoising training" among the traits of hybrid query systems. <span class="tag">L22 p12</span> See <a href="../m5/3-detr3d-petr.html">DETR3D and PETR</a>.</li>
     <li><strong>Who is responsible for this object?</strong> <a href="3-label-assignment.html">Label assignment</a> picks the responsible predictions by a rule; Hungarian matching picks one by cost. A denoising query skips the question: it was born from its object.</li>
     <li><strong>Top-K queries travel through time.</strong> StreamPETR carries its top-K object queries from frame to frame. <span class="tag">L22 p10</span> See <a href="../m5/3-detr3d-petr.html">Module 5</a>.</li>
@@ -438,19 +440,19 @@ document.addEventListener("DOMContentLoaded", function () {
       }
       GT.forEach(function (g, i) {
         var pos = noised(g.b, U[i], 0, lam), col = mode === "dn" ? ac : ok;
-        if (mode === "cdn") {
+        if (mode === "cdn" && lam) {      // at zero noise a "larger-noise" copy would sit exactly on its box, so none is drawn
           var neg = noised(g.b, U[i].slice(4), lam, 2 * lam);
           rect(ctx, neg, X, Y, bad, 1.5, [2, 3]);
           label(ctx, "− " + g.n + " → ∅", X(neg[2]) - ctx.measureText("− " + g.n + " → ∅").width - 4, Y(neg[3]) - 4, bad, bg);
         }
         rect(ctx, pos, X, Y, col, 1.8, [5, 3]);
         arrow(mid(pos), mid(g.b), col);
-        label(ctx, (mode === "dn" ? "noised " : "+ ") + g.n + (i === 1 ? ", label flipped" : ""), X(pos[0]) + 2, Y(pos[1]) - 4, col, bg);
+        label(ctx, (mode === "dn" ? (lam ? "noised " : "copy of ") : "+ ") + g.n + (lam && i === 1 ? ", label flipped" : ""), X(pos[0]) + 2, Y(pos[1]) - 4, col, bg);
       });
       leg.innerHTML = mode === "dn"
         ? '<span><i style="background:' + fg + '"></i>solid: ground-truth box</span><span><i style="background:' + ac + '"></i>dashed: noised copy, to be put back</span>'
         : '<span><i style="background:' + fg + '"></i>solid: ground-truth box</span><span><i style="background:' + ok + '"></i>+ small noise: reconstruct the box</span><span><i style="background:' + bad + '"></i>− larger noise: answer ∅</span>';
-      read.textContent = !lam ? "Noise 0: every copy already equals its ground-truth box, so there is nothing to learn. Add noise."
+      read.textContent = !lam ? "Noise 0: every copy already equals its ground-truth box, so there is nothing to learn" + (mode === "cdn" ? ", and no − copy is drawn" : "") + ". Add noise."
         : mode === "dn"
           ? "Noise " + ns.value + "%. Targets: noised A → A, noised B → B (and its label back to pedestrian), noised C → C.\nEach copy knows the box it came from, so nothing is matched and the target never changes."
           : "DINO, noise " + ns.value + "%. + copies (small noise) must return their box. − copies (larger noise) must answer \"no object\".\nEach − copy is a near-duplicate. Rejecting it is what the decoder practises.";

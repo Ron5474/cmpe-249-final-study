@@ -205,7 +205,7 @@ d_metric = d_canonical · f / f_canonical</div>
 <ul>
   <li><strong>Scale-shift-invariant loss</strong> (relative depth): "lets you train on any dataset (stereo, SfM, LiDAR, synthetic) whose depth units disagree." Here d* is the label.</li>
   <li><strong>Feature alignment</strong> with a frozen DINOv2: "keep the semantics of a frozen encoder". cos is cosine similarity between the model's feature fᵢ and DINOv2's.</li>
-  <li><strong>Metric scale from the focal length</strong> f: "focal length resolves scale". "Relative depth needs a scale: from intrinsics, a few LiDAR points, or multi-view geometry." <span class="tag">L21 p13</span></li>
+  <li><strong>Metric scale from the focal length</strong> f: "focal length resolves scale". <span class="tag add">added precision</span> It rescales a depth predicted for a canonical camera (the "metric fine-tune" step); the focal length alone cannot recover both scale and shift from an arbitrary relative output. "Relative depth needs a scale: from intrinsics, a few LiDAR points, or multi-view geometry." <span class="tag">L21 p13</span></li>
   <li>The student trains under "strong perturbations (like color jitter, blur, and CutMix)". <span class="tag">L21 p12</span></li>
 </ul>
 <p class="aside"><span class="tag add">added precision</span> Two slides give different teacher data: "Labelled mix, 1.5 M images" for "models like Depth Anything" (L21 p12) and "~595K" synthetic labels for V2 (L21 p14). The 62 M pseudo-labelled images appear on both. If asked about V2, use the synthetic figure.</p>
@@ -262,7 +262,7 @@ ZoeDepth:  D(u, v) = Σᵢ pᵢ(u, v) · cᵢ      cᵢ = learned metric depth c
   <div class="part">
     <p class="pp">(c) Why is the result not yet enough for driving, and what closes the gap?</p>
     <textarea></textarea>
-    <ul class="rubric">
+    <ul class="rubric" data-need="2">
       <li>The output is relative depth: sharp and robust, but not metres</li>
       <li>It needs a scale: from intrinsics (focal length), a few LiDAR points, or multi-view geometry</li>
       <li>Or a metric head / fine-tune (ZoeDepth bins, DA-V2-Metric-Outdoor), which is domain- and camera-dependent</li>

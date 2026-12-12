@@ -70,7 +70,7 @@
     <button data-opt="a">geo-IoU</button>
     <button data-opt="b">tail-IoU</button>
     <button data-opt="c">RayIoU</button>
-    <button data-opt="d">Voxel mIoU over all classes</button>
+    <button data-opt="d">Voxel mIoU</button>
   </div>
   <div class="explain">tail-IoU: "rare/thin class macro average", so those classes are not "drowned out by roads and buildings". Its weak spot: "high variance; class definition matters". → <a href="5-occupancy-basics.html">5.5</a></div>
 </div>
@@ -80,17 +80,17 @@
   <div class="opts">
     <button data-opt="a">Aligning every sweep to the reference frame</button>
     <button data-opt="b">Separating static points from points on moving objects</button>
-    <button data-opt="c">Giving each occupied voxel the semantic class of the closest labelled points</button>
+    <button data-opt="c">Giving each occupied voxel a semantic class</button>
     <button data-opt="d">Deciding which voxels were never observed</button>
   </div>
-  <div class="explain">Step 5: a voxel inside the mesh is occupied, and its class comes from "the closest labeled points". Alignment uses the ego-motion transform; visibility is a separate step. → <a href="5-occupancy-basics.html">5.5</a></div>
+  <div class="explain">Step 5: a voxel inside the mesh is occupied, and its class comes from "the closest labeled points". Aligning the static scene uses the ego-motion transform; visibility is a separate rule. → <a href="5-occupancy-basics.html">5.5</a></div>
 </div>
 
 <div class="q" data-correct="a" data-id="57b933c">
   <p class="prompt">Why do the slides split the occupancy loss into a geometry term and a semantic term?</p>
   <div class="opts">
-    <button data-opt="a">So that being unsure of the class does not erase the fact that something is there</button>
-    <button data-opt="b">So that no visibility mask is needed</button>
+    <button data-opt="a">So that an uncertain class does not erase occupancy</button>
+    <button data-opt="b">So that no visibility mask is needed in training</button>
     <button data-opt="c">So that the 3D loss can be computed on the 2D BEV map</button>
     <button data-opt="d">So that the network can train without semantic labels</button>
   </div>
@@ -103,20 +103,20 @@
     <button data-opt="a">All points at the same height</button>
     <button data-opt="b">All points on the same camera ray</button>
     <button data-opt="c">No two points: every point has its own</button>
-    <button data-opt="d">All points in the vertical column above one ground cell</button>
+    <button data-opt="d">All points above the same ground cell</button>
   </div>
-  <div class="explain">F_xy(x, y) does not depend on z, so every point above ground cell (x, y) reads the same top-plane feature. The side and front planes, F_xz and F_yz, tell the heights apart. → <a href="6-occupancy-architectures.html">5.6</a></div>
+  <div class="explain">F_xy(x, y) does not depend on z, so every point in the vertical column above ground cell (x, y) reads the same top-plane feature. The side and front planes, F_xz and F_yz, tell the heights apart. → <a href="6-occupancy-architectures.html">5.6</a></div>
 </div>
 
 <div class="q" data-correct="b" data-id="d8b740b">
   <p class="prompt">Which pair of substitutions describes FlashOcc?</p>
   <div class="opts">
     <button data-opt="a">Depth lift → voxel queries; 2D convolutions → 3D deconvolution</button>
-    <button data-opt="b">3D convolutions → 2D convolutions; 3D-Conv occupancy head → channel-to-height</button>
+    <button data-opt="b">3D convolutions → 2D convolutions; 3D head → channel-to-height</button>
     <button data-opt="c">Dense voxels → three planes; attention → a sum of plane features</button>
     <button data-opt="d">CNN backbone → transformer; depth bins → reference points</button>
   </div>
-  <div class="explain">"Wherever a contemporary architecture would use a heavy 3D-Conv layer, the FlashOcc paradigm forces a standard, highly optimized 2D-Conv layer", and the head is replaced by the channel-to-height operator. Option c is TPVFormer. → <a href="7-efficient-panoptic-occupancy.html">5.7</a></div>
+  <div class="explain">"Wherever a contemporary architecture would use a heavy 3D-Conv layer, the FlashOcc paradigm forces a standard, highly optimized 2D-Conv layer", and the 3D-Conv occupancy head is replaced by the channel-to-height operator. Option c is TPVFormer. → <a href="7-efficient-panoptic-occupancy.html">5.7</a></div>
 </div>
 
 <div class="q" data-correct="c" data-id="9fce66a">
@@ -140,16 +140,15 @@
     <ul class="rubric">
       <li>geo-IoU treats all objects as one "occupied" class against free space: pure geometry</li>
       <li>High geo-IoU: it knows where something is, which is what basic collision avoidance needs</li>
-      <li>Low mIoU: the classes are wrong; mIoU is the per-class IoU, counted voxel by voxel, averaged over classes</li>
+      <li>Low mIoU: mIoU is the per-class IoU, counted voxel by voxel, averaged with every class weighing the same. Either reading earns the point: occupied voxels get the wrong class, or small or rare classes are missed, and one missed class drags the average down</li>
     </ul>
   </div>
   <div class="part">
     <p class="pp">(b) Give two explanations for Model B's scores that the slides support.</p>
     <textarea></textarea>
     <ul class="rubric">
-      <li>RayIoU checks only the first visible surface along simulated LiDAR rays: right class, depth within 1, 2 or 4 m</li>
-      <li>Surfaces slightly misplaced: voxel mIoU punishes small boundary shifts heavily (dense grid artifacts), RayIoU forgives them</li>
-      <li>Hidden volume wrong (inside objects, behind walls): RayIoU ignores it, voxel mIoU counts it</li>
+      <li>Surfaces slightly misplaced: voxel mIoU punishes small boundary shifts heavily (dense grid artifacts); RayIoU forgives them, because its depth only has to be within 1, 2 or 4 m</li>
+      <li>Hidden volume wrong (inside objects, behind walls): RayIoU stops at the first visible surface and ignores it; voxel mIoU counts it</li>
     </ul>
   </div>
   <div class="part">
@@ -158,10 +157,10 @@
     <ul class="rubric">
       <li>It is a macro average over rare, thin or small classes (traffic cones, debris, bicycles)</li>
       <li>In the overall numbers these are drowned out by roads and buildings</li>
-      <li>Caution: high variance, and the result depends on how the classes are defined</li>
+      <li>One caution (high variance / the result depends on how the classes are defined)</li>
     </ul>
   </div>
-  <div class="explain">"Voxel IoU and RayIoU answer different questions": one number never describes an occupancy network. → <a href="5-occupancy-basics.html">5.5</a></div>
+  <div class="explain">"Voxel IoU and RayIoU answer different questions": one number never describes an occupancy network. RayIoU checks only the first visible surface along simulated LiDAR rays: right class, right depth. → <a href="5-occupancy-basics.html">5.5</a></div>
 </div>
 
 <div class="q written" data-id="075b548">
@@ -224,11 +223,10 @@
     <ul class="rubric">
       <li>Most voxels, often more than 90%, are empty air</li>
       <li>So computation is focused where objects likely are instead of on every voxel</li>
-      <li>Example: PanoOcc's sparse instance path selects and pools only the active voxels (or: its sparse refinement)</li>
-      <li>Related: the SparseOcc RayIoU protocol scores visible surfaces instead of all volume</li>
+      <li>One example: PanoOcc's sparse instance path selects and pools only the active voxels (or: its sparse refinement; SparseOcc, which the slides only name, also counts)</li>
     </ul>
   </div>
-  <div class="explain">Two routes to affordable occupancy: reuse the 2D pipeline (BEVDet-Occ, FlashOcc), or work in 3D only where it pays (PanoOcc, sparse designs). → <a href="7-efficient-panoptic-occupancy.html">5.7</a></div>
+  <div class="explain">Two routes to affordable occupancy: reuse the 2D pipeline (BEVDet-Occ, FlashOcc), or work in 3D only where it pays (PanoOcc, sparse designs). Related: the SparseOcc RayIoU protocol scores visible surfaces instead of all volume. → <a href="7-efficient-panoptic-occupancy.html">5.7</a></div>
 </div>
 
 <p class="score"></p>

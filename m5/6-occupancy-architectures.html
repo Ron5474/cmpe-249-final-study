@@ -45,7 +45,7 @@
 </ul>
 
 <h3>The problem is the 3D grid itself</h3>
-<p>"A high-resolution grid (e.g., 200×200×16) creates millions of voxels. Applying attention or 3D convolutions across this volume incurs O(N³) cost." <span class="tag">L23 p33</span> In words: every voxel holds a feature vector, and the number of voxels is the <em>product</em> of the three sides.</p>
+<p>"A high-resolution grid (e.g., 200×200×16) creates millions of voxels. Applying attention or 3D convolutions across this volume incurs O(N³) cost." <span class="tag">L23 p33</span> <span class="tag add">added precision</span> 200 × 200 × 16 is 640,000 voxels, not millions; the slide's 8,000,000 below is for a cube, 200 × 200 × 200. In words: every voxel holds a feature vector, and the number of voxels is the <em>product</em> of the three sides.</p>
 <p><strong>TPVFormer's answer:</strong> do not store the grid. Store "three orthogonal 2D planes: Top (XY), Side (XZ), and Front (YZ)", the Tri-Perspective View (TPV). <span class="tag">L23 p33</span> The cost becomes a <em>sum</em> of three areas.</p>
 
 <div class="demo">
@@ -184,7 +184,7 @@
   <tr><td>Three planes</td><td>3 × 200² = 120,000</td></tr>
 </table></div>
 <p>"That is about 67 times fewer feature locations, assuming the same feature width. Actual total memory savings depend on the rest of the network." <span class="tag">L23 p33</span> "This reduced memory complexity from O(X·Y·Z) to O(X·Y + X·Z + Y·Z)." <span class="tag">L23 p35</span></p>
-<p class="aside"><span class="tag add">added precision</span> The table assumes a cube, 200 cells in height too. The slide's own example grid, 200 × 200 × 16, has 640,000 voxels (not millions) and its three planes have 40,000 + 3,200 + 3,200 = 46,400 cells: about 14 times fewer. Quote the slide's 8,000,000, 120,000 and 67; know that the saving depends on the grid's shape.</p>
+<p class="aside"><span class="tag add">added precision</span> The table assumes a cube, 200 cells in height too. For the slide's own example grid, 200 × 200 × 16, the three planes have 40,000 + 3,200 + 3,200 = 46,400 cells against 640,000 voxels: about 14 times fewer. Quote the slide's 8,000,000, 120,000 and 67; know that the saving depends on the grid's shape.</p>
 
 <h3>TPVFormer among its neighbours</h3>
 <p>The slides place it between two dense designs. Before it, MonoScene, whose "fatal flaw" was "memory complexity". <span class="tag">L23 p33</span> After it, SurroundOcc and OccNet, which "proved that with clever engineering, full 3D volumetric attention was achievable. These became the foundational baselines for multi-camera occupancy." <span class="tag">L23 p37</span></p>

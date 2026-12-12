@@ -264,7 +264,6 @@
     <p class="pp">(a) Explain how a 3D point in the camera frame becomes a pixel, and why depth is lost on the way.</p>
     <textarea></textarea>
     <ul class="rubric">
-      <li>Camera frame: x right, y down, z forward; Z is the depth</li>
       <li>Multiply by the projection matrix, then divide by depth: u = fx·X/Z + cx, v = fy·Y/Z + cy</li>
       <li>Because of the division, every point on the same ray lands on the same pixel ("one image point corresponds to an entire 3D ray")</li>
       <li>So a small near object and a large far one can look the same: scale ambiguity</li>
@@ -290,7 +289,7 @@
       <li>Projection does not solve occlusion: visibility and depth ordering are not handled</li>
     </ul>
   </div>
-  <div class="explain">For the scenario, the slides give three suspects: a sign error, a missing rectification step, and a skipped ego-pose correction between the two sensors' timestamps.</div>
+  <div class="explain">For the scenario, the slides give three suspects: a sign error, a missing rectification step, and a skipped ego-pose correction between the two sensors' timestamps. In (a), the camera frame is x right, y down, z forward, so Z is the depth.</div>
 </div>
 </details>
 

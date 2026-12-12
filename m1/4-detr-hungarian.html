@@ -237,7 +237,7 @@ L<sub>box</sub> = λ<sub>L1</sub> · ‖b − b̂‖<sub>1</sub> + λ<sub>giou</
       <li>One of a fixed set of N = 100 learned embeddings; each becomes one (class, box) or "no object"</li>
       <li>During training, Hungarian (bipartite) matching assigns each ground-truth box to exactly one query</li>
       <li>All other queries are trained toward "no object", so a second box on the same object is penalised</li>
-      <li>So each object is output once: no anchors, and no NMS step or threshold at test time</li>
+      <li>So the model learns to output each object once: no anchors, and no NMS step or threshold at test time</li>
     </ul>
   </div>
   <div class="part">
@@ -254,13 +254,12 @@ L<sub>box</sub> = λ<sub>L1</sub> · ‖b − b̂‖<sub>1</sub> + λ<sub>giou</
     <p class="pp">(c) Explain why the original DETR trains slowly, and how Deformable DETR reduces the problem.</p>
     <textarea></textarea>
     <ul class="rubric">
-      <li>It needed about 300–500 epochs on COCO</li>
       <li>Queries start unstructured, with no spatial meaning, so the Hungarian matching is unstable early in training</li>
       <li>Attention starts nearly uniform over all pixels and needs long training to focus</li>
       <li>Deformable attention: each query samples a few learned points around a reference point; linear cost, multi-scale, about 50 epochs instead of 500</li>
     </ul>
   </div>
-  <div class="explain">Both detectors must decide who is responsible for each object. The dense one decides loosely and cleans up afterwards; DETR decides strictly and pays with slow training.</div>
+  <div class="explain">Both detectors must decide who is responsible for each object. The dense one decides loosely and cleans up afterwards; DETR decides strictly and pays with slow training: about 300–500 epochs on COCO.</div>
 </div>
 </details>
 

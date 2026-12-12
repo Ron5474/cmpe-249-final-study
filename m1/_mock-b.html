@@ -1,7 +1,7 @@
 <!-- Module 1 part B (transformer detectors) questions for the two cross-module mock exams. Links are relative to m1/. -->
 <!-- TF -->
 <div class="q" data-correct="t">
-  <p class="prompt">In DETR's training, a query that predicts a good box on an object already matched to another query is trained toward "no object".</p>
+  <p class="prompt">In DETR's training, a query that predicts a good box on an object, but is itself left unmatched by the Hungarian assignment because another query got that object, is trained toward "no object".</p>
   <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
   <div class="explain">True. "Hungarian algorithm assigns each GT box to exactly one query — duplicates are penalised." Every unmatched query has ∅ as its target, wherever its box is. This is what makes NMS unnecessary. → <a href="4-detr-hungarian.html">1.4</a></div>
 </div>
@@ -16,19 +16,19 @@
 <div class="q" data-correct="c">
   <p class="prompt">Which pairing of a model with its contribution is correct?</p>
   <div class="opts">
-    <button data-opt="a">Deformable DETR: denoising queries</button>
-    <button data-opt="b">DAB-DETR: contrastive denoising</button>
-    <button data-opt="c">DN-DETR: extra queries made from noised ground-truth boxes, which must be reconstructed</button>
+    <button data-opt="a">Deformable DETR: denoising queries, used only in training</button>
+    <button data-opt="b">DAB-DETR: contrastive denoising with negative copies</button>
+    <button data-opt="c">DN-DETR: queries made from noised ground-truth boxes</button>
     <button data-opt="d">DINO: transformer attention on the S5 feature map only</button>
   </div>
-  <div class="explain">DN-DETR introduced denoising queries. Deformable DETR's contribution is deformable attention, DAB-DETR's is anchor-box queries, contrastive denoising is DINO's, and attention on S5 only is RT-DETR's hybrid encoder. → <a href="5-dn-detr-dino.html">1.5</a></div>
+  <div class="explain">DN-DETR introduced denoising queries: extra training queries that must reconstruct the box they were copied from. Deformable DETR's contribution is deformable attention, DAB-DETR's is anchor-box queries, contrastive denoising is DINO's, and attention on S5 only is RT-DETR's hybrid encoder. → <a href="5-dn-detr-dino.html">1.5</a></div>
 </div>
 
 <div class="q" data-correct="d">
   <p class="prompt">A camera detector must run above 100 FPS on a T4 GPU, with no NMS step to tune. Which result on the slides fits?</p>
   <div class="opts">
-    <button data-opt="a">DETR with ResNet-50: 42.0 AP</button>
-    <button data-opt="b">DINO with Swin-L: 63.3 AP</button>
+    <button data-opt="a">DETR with ResNet-50: 42.0 AP after 500 epochs</button>
+    <button data-opt="b">DINO with Swin-L: 63.3 AP on COCO test-dev</button>
     <button data-opt="c">RT-DETR with ResNet-101: 54.3 AP at 74 FPS</button>
     <button data-opt="d">RT-DETR with ResNet-50: 53.1 AP at 108 FPS</button>
   </div>
@@ -54,7 +54,7 @@
     <ul class="rubric">
       <li>The dense detector predicts at dense locations, so many candidate boxes land on each object</li>
       <li>NMS keeps the highest-score box and suppresses boxes that overlap it above an IoU threshold</li>
-      <li>In DETR a duplicate was penalised during training, so each object is output once</li>
+      <li>DETR was trained with one-to-one matching, which penalises a second box on the same object, so it learns not to output duplicates</li>
       <li>NMS is geometric post-processing with thresholds to tune; DETR has no such step</li>
     </ul>
   </div>
@@ -64,7 +64,7 @@
 <div class="q written">
   <p class="prompt">Faster training, then faster inference.</p>
   <div class="part">
-    <p class="pp">(a) Explain what denoising queries are, why they help training, and why they cost nothing at inference.</p>
+    <p class="pp">(a) Explain what DN-DETR's denoising queries are, why they help training, and why they cost nothing at inference.</p>
     <textarea></textarea>
     <ul class="rubric">
       <li>Copies of the ground-truth boxes with noise on centre and size (and some labels flipped), fed to the decoder as extra queries</li>

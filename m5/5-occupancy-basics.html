@@ -133,17 +133,17 @@
     <path class="d-line" d="M106 62L136 34M106 88L136 118M272 30h30M272 120h30M438 30L462 67M438 120L462 83M481 75h29M594 97v47M510 166h-40"/>
   </svg>
   <div class="step" data-label="Separate"><h4>Step 1: temporal separation (static vs dynamic)</h4><p>Each sweep is split into points on the static scene and points on moving objects. <span class="tag add">my inference</span> The likely reason is in the recipe slide: "Aggregating sweeps densifies static surfaces but can smear moving objects." <span class="tag">L23 p28</span></p></div>
-  <div class="step" data-label="Align"><h4>Step 2: coordinate alignment and concatenation</h4><p class="formula">P_static^aligned = T_ego^(t→0) · P_static^t</p><p>The car moved between sweeps. T is the ego-motion transform that carries the points of sweep t into the frame of the reference sweep (time 0). Then all sweeps are stacked. The figure stacks each object's points too.</p></div>
-  <div class="step" data-label="Reassemble"><h4>Step 3: scene reassembly</h4><p>Static scene and objects are put back together. "The result is the Sparse Occupancy Labels map": far denser than one sweep, but still points on surfaces with holes between them. Each point carries its semantic label.</p></div>
+  <div class="step" data-label="Align"><h4>Step 2: coordinate alignment and concatenation</h4><p class="formula">P_static^aligned = T_ego^(t→0) · P_static^t</p><p>The car moved between sweeps. T, the ego-motion transform, carries the <em>static</em> points of sweep t into the frame of the reference sweep (time 0), where they are stacked. <span class="tag add">added precision</span> It cannot line up an object that itself moved, so the figure stacks the "Object Segments" separately, object by object ("Objects": a car, a truck).</p></div>
+  <div class="step" data-label="Reassemble"><h4>Step 3: scene reassembly</h4><p>The stacked objects are put back into the static scene. "The result is the Sparse Occupancy Labels map": far denser than one sweep, but still points on surfaces with holes between them. Each point carries its semantic label.</p></div>
   <div class="step" data-label="Mesh"><h4>Step 4: Poisson surface reconstruction</h4><p>It "calculates the surface normals of the accumulated point cloud and solves a 3D Poisson equation to wrap a continuous, watertight 3D Mesh over the points". It "fills in the gaps between LiDAR laser beams and gives physical volume to the scene", so the inside of a car is "solid, occupied space, not just a shell".</p></div>
-  <div class="step" data-label="Voxelize"><h4>Step 5: voxelization and semantic assignment</h4><p>For every voxel: is it inside the mesh? If yes it is occupied, and a nearest-neighbour (NN) search copies the class of "the closest labeled points". "Voxels outside the mesh are labeled as 'free space.'" <span class="tag">L23 p42</span> The recipe slide states a separate rule: "Unobserved space should be ignored or modeled as unknown—not labeled free." <span class="tag">L23 p28</span></p></div>
+  <div class="step" data-label="Voxelize"><h4>Step 5: voxelization and semantic assignment</h4><p>For every voxel: is it inside the mesh? If yes it is occupied, and a nearest-neighbour (NN) search copies the class of "the closest labeled points". "Voxels outside the mesh are labeled as 'free space.'" <span class="tag">L23 p42</span></p><p>Keep two things apart. The <em>labels</em> are reconstructed: the mesh makes a car's interior occupied though no beam measured it. <em>Supervision</em> follows a separate visibility rule, on the recipe slide: "Unobserved space should be ignored or modeled as unknown—not labeled free." <span class="tag">L23 p28</span></p></div>
 </div>
 
 <h3>Why these labels are costly and imperfect</h3>
 <ul>
   <li><strong>Costly.</strong> They need a LiDAR vehicle, many sweeps, an ego pose for each, semantic labels on the points, then reconstruction. The slides call such supervision "expensive-label". <span class="tag">L24 p23</span></li>
   <li><strong>Moving objects.</strong> Aggregation "can smear moving objects". <span class="tag">L23 p28</span></li>
-  <li><strong>Unseen space.</strong> "Unobserved space should be ignored or modeled as unknown—not labeled free." <span class="tag">L23 p28</span> Part of the grid has no answer.</li>
+  <li><strong>Unseen space.</strong> By that visibility rule, part of the grid has no answer. <span class="tag">L23 p28</span></li>
   <li><strong>Estimated, not measured.</strong> The mesh and the NN classes are reconstructions. <span class="tag add">my inference</span> And the score later "relies heavily on how the ground-truth visibility mask was generated". <span class="tag">L24 p9</span></li>
 </ul>
 <p class="aside">Two cheaper sources the slides mention. A depth map can fill a grid with no learning (back-project each pixel, move it to the car's frame, drop it in a voxel), a baseline that is "weak by design". <span class="tag">L20 p26</span> And a fleet can auto-label: "Multi-trip reconstruction reduces reliance on human frame-by-frame labels." <span class="tag">L21 p24</span> Depth as a label source is <a href="../m4/2-depth-types-gt-metrics.html">topic 4.2</a>.</p>
@@ -233,7 +233,7 @@ mIoU  = the mean of IoU_c over the occupied classes</div>
 
 <p class="aside"><span class="tag add">added precision</span> The slide says a 10,000-voxel building "will dominate the loss and metric" over a 10-voxel pedestrian. Strictly, mIoU gives every class one vote. What a tiny class does suffer is an unstable IoU (a few wrong voxels swing it), and the loss, which counts voxels, is dominated by the big classes. Either wording is a sound answer.</p>
 
-<p class="aside"><span class="tag">to be added</span> <strong>Panoptic Quality (PQ).</strong> The outline asks for metrics of semantic <em>and panoptic</em> occupancy. The slides name panoptic metrics once: the output table on L24 p36 lists "PQ, SQ, RQ, PAT" for panoptic segmentation ("class + instance per point") and "mIoU, geo-IoU, RayIoU" for occupancy. No formula, no definition of SQ, RQ or PAT, and nothing on how panoptic occupancy is scored. This is parked until confirmed, as on <a href="../m2/5-things-vs-stuff.html">2.5</a>.</p>
+<p class="aside"><strong>Panoptic Quality (PQ).</strong> The outline asks for metrics of semantic <em>and panoptic</em> occupancy. The slides name panoptic metrics once: the output table lists "PQ, SQ, RQ, PAT" for panoptic segmentation ("class + instance per point") and "mIoU, geo-IoU, RayIoU" for occupancy, with no formula and nothing on how panoptic occupancy is scored. <span class="tag">L24 p36</span> <a href="../m2/5-things-vs-stuff.html">2.5</a> has a short definition of PQ from the original paper, marked "not in slides".</p>
 
 <div class="q written" data-id="aa96e59">
   <p class="prompt">A team wants to replace its 3D box detector with a camera occupancy network. It asks you to justify the change, plan the labels and choose a metric.</p>
@@ -251,7 +251,7 @@ mIoU  = the mean of IoU_c over the occupied classes</div>
     <p class="pp">(b) Describe how the ground truth is built, and explain why it is costly and imperfect.</p>
     <textarea></textarea>
     <ul class="rubric">
-      <li>Created, not measured: many LiDAR sweeps are aligned into one frame with ego poses and aggregated (moving objects handled separately)</li>
+      <li>Created, not measured: the static points of many LiDAR sweeps are aligned into one frame with ego poses and aggregated; points on objects are gathered separately, per object, and put back</li>
       <li>Points get semantic labels; gaps are filled (Poisson mesh); the grid is voxelized, with classes by nearest neighbour</li>
       <li>Visibility: free only where a ray verified it; unobserved space is unknown or ignored, not free</li>
       <li>Costly and imperfect: needs LiDAR, poses, labels and heavy processing; aggregation can smear moving objects; the result depends on the visibility mask</li>
@@ -262,7 +262,7 @@ mIoU  = the mean of IoU_c over the occupied classes</div>
     <textarea></textarea>
     <ul class="rubric">
       <li>Voxel mIoU: per-class IoU counted voxel by voxel, then averaged; agreement over the entire 3D volume</li>
-      <li>It misses nothing in volume but punishes small boundary shifts (dense grid artifacts), and is sensitive to class imbalance and the visibility mask</li>
+      <li>Its weak spots: it punishes small boundary shifts (dense grid artifacts), and is sensitive to class imbalance and the visibility mask</li>
       <li>RayIoU: along simulated LiDAR rays, is the first surface the right class at the right depth, within 1, 2 and 4 m</li>
       <li>It ignores hidden volume: the inside of a truck, the space behind a wall</li>
     </ul>

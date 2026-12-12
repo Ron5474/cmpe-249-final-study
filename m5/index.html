@@ -20,9 +20,9 @@
   <b class="hd">Where this module fits in the course</b>
   <div class="flow"><span>Cameras</span><i>→</i><span>Image features</span><i>→</i><span class="here">Lift to 3D</span><i>→</i><span class="here">BEV grid or voxels</span><i>→</i><span>Planning</span></div>
   <dl>
-    <dt>The story</dt><dd>LiDAR hands a network 3D points. Cameras hand it flat images with the depth missing. Part A is about building a bird's-eye-view (BEV) grid from several cameras anyway, in one of two directions: push every pixel up into the grid using a depth guess (bottom-up), or start from 3D positions and pull image features to them (top-down). Part B swaps the output: instead of boxes, predict what fills every voxel.</dd>
+    <dt>The story</dt><dd>LiDAR hands a network 3D points. Cameras hand it flat images with the depth missing. Part A is about getting from several flat images to 3D anyway, in one of two directions: push every pixel up into a bird's-eye-view (BEV) grid using a depth guess (bottom-up), or start from 3D positions and pull image features to them (top-down). Those 3D positions can be the cells of a BEV grid (BEVFormer) or a sparse set of object queries with no grid at all (DETR3D, PETR). Part B swaps the output: instead of boxes, predict what fills every voxel.</dd>
     <dt>Builds on</dt><dd>Projection and depth (<a href="../m4/index.html">Module 4</a>), object queries (<a href="../m1/4-detr-hungarian.html">1.4</a>), the BEV and voxel grids that LiDAR gets for free (<a href="../m2/3-representations.html">2.3</a>), and things vs stuff (<a href="../m2/5-things-vs-stuff.html">2.5</a>).</dd>
-    <dt>What it sets up</dt><dd>End-to-end driving (<a href="../m6/index.html">Module 6</a>) runs all of its tasks on BEV features built this way.</dd>
+    <dt>What it sets up</dt><dd>UniAD and the planners that follow it in <a href="../m6/index.html">Module 6</a> run their tasks on BEV features built this way; UniAD starts from BEVFormer. MindVLA, at the end of Module 6, drops the grid: features are attached to 3D Gaussians "instead of rasterizing into voxels/BEV". <span class="tag">L26 p21</span></dd>
   </dl>
 </div>
 

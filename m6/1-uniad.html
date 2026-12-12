@@ -20,7 +20,7 @@
   <div class="flow"><span>Cameras</span><i>→</i><span>BEV features</span><i>→</i><span class="here">Track + map</span><i>→</i><span class="here">Motion + occupancy</span><i>→</i><span class="here">Plan</span></div>
   <dl>
     <dt>Builds on</dt><dd>The BEV grid from <a href="../m5/4-bevformer.html">BEVFormer</a>, object queries from <a href="../m1/4-detr-hungarian.html">DETR</a>, <a href="../m2/5-things-vs-stuff.html">things vs stuff</a>, and <a href="../m5/5-occupancy-basics.html">occupancy</a>. UniAD reuses all four.</dd>
-    <dt>Feeds</dt><dd>Every later planner in this module is a reaction to UniAD's design or its cost.</dd>
+    <dt>Feeds</dt><dd>Its cost is "the motivation for VAD, SparseDrive and PARA-Drive". <span class="tag">L25 p15</span> <a href="2-planning-after-uniad.html">Topic 2</a> covers PARA-Drive.</dd>
     <dt>Why driving needs it</dt><dd>The car is judged on how it drives, not on how well it draws boxes.</dd>
   </dl>
 </div>
@@ -201,7 +201,7 @@ L_plan = λ_imi ‖τ̂ − τ*‖₂
   <li>"Cost: 1.8 FPS (A100) — the motivation for VAD, SparseDrive and PARA-Drive." Under two frames per second on a data-centre GPU. <span class="tag">L25 p15</span></li>
   <li><span class="tag add">my inference</span> Where the slides let you point: five transformer decoders chained (track and map side by side, then motion, occupancy, planner), so the planner waits for all of them; a dense 200 × 200 grid that every module reads; OccFormer runs one block per future step; refinement adds a step at inference.</li>
 </ul>
-<p class="aside"><span class="tag">to be added</span> The outline says "efficiency bottlenecks". The slides give only the 1.8 FPS line and name the follow-up methods. They do not time the modules one by one.</p>
+<p class="aside"><strong>Efficiency bottlenecks: all the slides give.</strong> The outline says "efficiency bottlenecks". The slides give only the 1.8 FPS line and name the follow-up methods; they do not time the modules one by one. For a short answer, argue from the design above and say that you are doing so.</p>
 
 <h3>What it is compared against</h3>
 <div class="compare" data-title="Pick two ways to build a driving stack" data-a="Modular (classical)" data-b="Differentiable modular">
@@ -246,10 +246,9 @@ L_plan = λ_imi ‖τ̂ − τ*‖₂
       <li>Stage 1: perception (track + map) for 6 epochs, to establish stable agent and map representations</li>
       <li>Stage 2: all five modules jointly for 20 epochs, initialised from stage 1; the BEV encoder is frozen in the slide's diagram</li>
       <li>Cost: 1.8 FPS on an A100, far from real time</li>
-      <li>That cost motivated VAD, SparseDrive and PARA-Drive</li>
     </ul>
   </div>
-  <div class="explain">One thread through all three parts: the planner is the customer. The interfaces, the order of the modules and the order of training are all chosen for what the planner needs.</div>
+  <div class="explain">One thread through all three parts: the planner is the customer. The interfaces, the order of the modules and the order of training are all chosen for what the planner needs. Not asked in (c): the 1.8 FPS cost motivated VAD, SparseDrive and PARA-Drive.</div>
 </div>
 </details>
 

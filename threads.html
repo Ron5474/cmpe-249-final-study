@@ -34,7 +34,7 @@
 </ul>
 
 <h2 id="t2">2. The bird's-eye-view grid</h2>
-<p>A top-down map is the planner's own frame, so every sensor eventually gets converted into one.</p>
+<p>A top-down map is the planner's own frame, so most methods in the course convert their sensor data into one. Two exceptions are worth knowing: DETR3D works from sparse object queries with no grid, and MindVLA attaches features to 3D Gaussians.</p>
 <ul>
   <li><a href="m2/3-representations.html"><strong>From LiDAR, by collapsing height.</strong></a> Pillars and BEV grids. <span class="tag">2.3</span></li>
   <li><a href="m3/2-pointpillars.html"><strong>As a detector's input.</strong></a> PointPillars scatters pillar features into a pseudo-image for a 2D CNN. <span class="tag">3.2</span></li>
@@ -88,10 +88,10 @@
   <li><a href="m3/1-benchmarks-metrics.html"><strong>3D boxes</strong></a>: KITTI and Waymo match by IoU; nuScenes matches by centre distance instead. <span class="tag">3.1</span></li>
   <li><a href="m5/5-occupancy-basics.html"><strong>Voxels and rays</strong></a>: voxel mIoU, then RayIoU. <span class="tag">5.5</span></li>
 </ul>
-<p>Always overlap divided by union; only the thing being overlapped changes.</p>
+<p>For boxes and voxels it is overlap divided by union. Two entries bend that: nuScenes drops IoU for centre distance when matching, and RayIoU counts a ray as a hit when its class is right and its depth is within a tolerance.</p>
 
 <h2 id="t8">8. Time as a cue</h2>
-<p>One frame is ambiguous. Two frames give motion, and motion gives depth, velocity and identity.</p>
+<p>One frame is ambiguous. A second frame adds motion, and motion is a cue for depth, velocity and identity. It is a cue, not a guarantee: each method below still has to align or learn something.</p>
 <ul>
   <li><a href="m4/3-monodepth2.html"><strong>Depth from neighbouring frames.</strong></a> Monodepth2's training signal. <span class="tag">4.3</span></li>
   <li><a href="m5/2-bevdet-bevdepth.html"><strong>Velocity from two BEV maps.</strong></a> BEVDet4D aligns the previous BEV by ego motion and concatenates it. <span class="tag">5.2</span></li>
@@ -115,7 +115,7 @@
 <ul>
   <li><a href="m5/1-lss.html"><strong>Depth.</strong></a> LSS keeps a distribution over depth bins per pixel instead of committing to one depth. <span class="tag">5.1</span></li>
   <li><a href="m3/3-centerpoint.html"><strong>Position.</strong></a> A heatmap is a score for every cell, not one regressed location. <span class="tag">3.3</span></li>
-  <li><a href="m6/2-planning-after-uniad.html"><strong>Trajectories.</strong></a> Regressing one path averages two valid futures into an invalid one. VADv2 and Hydra-MDP score a vocabulary of paths; DiffusionDrive samples them. <span class="tag">6.2</span></li>
+  <li><a href="m6/2-planning-after-uniad.html"><strong>Trajectories.</strong></a> When drivers in the same situation split between two valid paths, one regressed path lands between them, where it can be invalid. VADv2 and Hydra-MDP score a vocabulary of paths; DiffusionDrive samples them. <span class="tag">6.2</span></li>
 </ul>
 
 <nav class="lessons"><a href="index.html">← Guide home</a><a href="compare.html">Compare any two methods →</a></nav>

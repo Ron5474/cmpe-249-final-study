@@ -232,13 +232,13 @@
     </ul>
   </div>
   <div class="part">
-    <p class="pp">(c) Explain what the regression head outputs at a peak, and why CenterPoint became the common choice.</p>
+    <p class="pp">(c) Explain what the regression head outputs at a peak, and give three of the slides' reasons why CenterPoint became the common choice.</p>
     <textarea></textarea>
     <ul class="rubric">
       <li>Sub-pixel centre offset and height, size (w, l, h), yaw, and velocity (v_x, v_y)</li>
-      <li>Avoids a large anchor design space; simpler label assignment; easier to tune</li>
-      <li>Velocity output: strong on nuScenes velocity metrics and natural for tracking-by-detection</li>
-      <li>Combines naturally with BEV fusion</li>
+      <li>First valid reason (avoids a large anchor design space / simpler label assignment / easier to tune than anchor grids / often improves the recall/precision trade-off / strong on nuScenes velocity metrics / natural for tracking-by-detection / combines naturally with BEV fusion)</li>
+      <li>Second valid reason from that list</li>
+      <li>Third valid reason from that list</li>
     </ul>
   </div>
   <div class="explain">A good comparison names the same four axes for both sides. The slide table gives three of them word for word: many boxes per cell against one centre heatmap per class; anchor sizes and rotations against a Gaussian radius; SSD-style against modern BEV detectors.</div>

@@ -208,19 +208,7 @@ H_c(x, y) = max_n exp( −‖[x, y] − μ_n‖² / (2 σ_n²) )       CenterHea
   <li>"Explicit depth helps, but performance can still be dominated by image backbone and temporal cues."</li>
   <li>"A single-frame model cannot determine if an object is moving or estimate its velocity, regardless of how accurate the spatial depth is." <span class="tag">L21 p35</span></li>
   <li>The answer is time. <strong>BEVDet4D</strong>: "Concatenate previous BEV (ego-motion aligned) with current. Velocity = position difference → large mAVE drop." mAVE is the nuScenes velocity error (<a href="../m3/1-benchmarks-metrics.html">Module 3</a>). <span class="tag">L21 p32</span></li>
-</ul>
-
-<h3>The lift-splat family after BEVDet</h3>
-<div class="scroll"><table>
-  <tr><th>Model</th><th>What it adds</th><th>nuScenes test</th></tr>
-  <tr><td><strong>BEVDet4D</strong></td><td>The previous BEV, ego-motion aligned, concatenated with the current one; velocity from position difference</td><td>45.1 / 56.9 (Swin-B, TTA)</td></tr>
-  <tr><td><strong>BEVDepth</strong></td><td>Explicit depth loss from projected LiDAR points; camera-aware DepthNet</td><td>52.0 / 60.9 (ConvNeXt-B)</td></tr>
-  <tr><td>BEVStereo</td><td>Temporal multi-view stereo: "the moving camera forms a stereo pair"</td><td>52.5 / 61.0 (V2-99)</td></tr>
-  <tr><td>SOLOFusion</td><td>"Depth resolution depends on the temporal baseline": about 16 past frames at low resolution plus 2-frame high-resolution stereo</td><td>54.0 / 61.9 (ConvNeXt-B)</td></tr>
-</table></div>
-<p><span class="tag">L21 p32</span> <span class="tag add">my reading</span> Each pair is mAP / NDS, the order used on L21 p28. Backbones differ, so the numbers do not rank the ideas. The last two rows are context.</p>
-<ul>
-  <li><strong>The slide's lesson:</strong> "Without depth supervision, lift-splat learns a blurred BEV." And: "Depth from geometry (stereo in time) beats depth from appearance."</li>
+  <li><strong>The slide's lesson:</strong> "Without depth supervision, lift-splat learns a blurred BEV." And: "Depth from geometry (stereo in time) beats depth from appearance." <span class="tag">L21 p32</span></li>
 </ul>
 
 <h3>Why BEVDet became the workhorse</h3>
@@ -253,7 +241,7 @@ H_c(x, y) = max_n exp( −‖[x, y] − μ_n‖² / (2 σ_n²) )       CenterHea
   <div class="part">
     <p class="pp">(c) Compare BEVDet and BEVDepth on depth supervision and on architectural focus. Then explain why perfect depth would still not give velocity.</p>
     <textarea></textarea>
-    <ul class="rubric">
+    <ul class="rubric" data-need="3">
       <li>Depth supervision: implicit in early BEVDet (only the detection loss), explicit in BEVDepth (dedicated depth loss)</li>
       <li>Focus: BEVDet optimized the splat (BEVPool); BEVDepth optimized the lift (camera-aware DepthNet)</li>
       <li>A single-frame model cannot tell whether an object is moving, however accurate its depth</li>
@@ -262,6 +250,17 @@ H_c(x, y) = max_n exp( −‖[x, y] − μ_n‖² / (2 σ_n²) )       CenterHea
   </div>
   <div class="explain">Both keep the bottom-up design of LSS. One sped up what follows the depth guess; the other fixed the guess. Neither sees motion in one frame.</div>
 </div>
+
+<details class="more"><summary><b>Optional:</b> the lift-splat family after BEVDet, with benchmarks</summary>
+<div class="scroll"><table>
+  <tr><th>Model</th><th>What it adds</th><th>nuScenes test</th></tr>
+  <tr><td><strong>BEVDet4D</strong></td><td>The previous BEV, ego-motion aligned, concatenated with the current one; velocity from position difference</td><td>45.1 / 56.9 (Swin-B, TTA)</td></tr>
+  <tr><td><strong>BEVDepth</strong></td><td>Explicit depth loss from projected LiDAR points; camera-aware DepthNet</td><td>52.0 / 60.9 (ConvNeXt-B)</td></tr>
+  <tr><td>BEVStereo</td><td>Temporal multi-view stereo: "the moving camera forms a stereo pair"</td><td>52.5 / 61.0 (V2-99)</td></tr>
+  <tr><td>SOLOFusion</td><td>"Depth resolution depends on the temporal baseline": about 16 past frames at low resolution plus 2-frame high-resolution stereo</td><td>54.0 / 61.9 (ConvNeXt-B)</td></tr>
+</table></div>
+<p><span class="tag">L21 p32</span> <span class="tag add">my reading</span> Each pair is mAP / NDS, the order used on L21 p28. Backbones differ, so the numbers do not rank the ideas. The last two rows are context.</p>
+</details>
 </details>
 
 <div class="dots">

@@ -217,7 +217,7 @@
 <div class="dots">
   <b class="hd">Connect the dots</b>
   <ul>
-    <li><strong>Pillars</strong> are the whole idea behind PointPillars; <strong>voxels plus sparse convolution</strong> are VoxelNet, SECOND and CenterPoint. Module 3 is this page turned into detectors. See <a href="../m3/2-pointpillars.html">Module 3</a>.</li>
+    <li><strong>Pillars</strong> are the whole idea behind PointPillars; <strong>voxels</strong> are VoxelNet, SECOND and CenterPoint, and the slides credit SECOND with making them cheap through sparse convolution. Module 3 is this page turned into detectors. See <a href="../m3/2-pointpillars.html">Module 3</a>.</li>
     <li><strong>The BEV grid</strong> is the most reused idea in the course. LiDAR gets there by collapsing height. Cameras get there the hard way, by guessing depth first (LSS) or by asking each BEV cell to look into the images (BEVFormer). See <a href="../m5/1-lss.html">Module 5</a>.</li>
     <li><strong>A voxel grid with a class in every cell</strong>, including the empty ones, is an occupancy map. Same grid, different question. See <a href="../m5/5-occupancy-basics.html">Module 5</a>.</li>
     <li><strong>The slide's rule of thumb:</strong> "LiDAR gives geometry for free, cameras give semantics for free — fusion combines them." A camera's own representation is a frustum of pixel rays with unknown depth, which is why Module 4 is about depth. See <a href="../m4/1-projective-geometry.html">Module 4</a>.</li>

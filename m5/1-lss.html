@@ -82,18 +82,18 @@
 
 <div class="stepper">
   <svg class="diagram" viewBox="0 0 680 84" role="img" aria-label="Lift-Splat-Shoot pipeline: image encoder, lift, place in the ego frame, splat, shoot">
-    <g data-s="1"><rect class="d-box" x="2" y="6" width="118" height="46" rx="4"/><text class="d-text" x="61" y="26" text-anchor="middle">Image encoder</text><text class="d-small" x="61" y="42" text-anchor="middle">each camera alone</text><text class="d-small" x="61" y="72" text-anchor="middle">8 × 22 feature pixels</text></g>
+    <g data-s="1"><rect class="d-box" x="2" y="6" width="118" height="46" rx="4"/><text class="d-text" x="61" y="26" text-anchor="middle">Image encoder</text><text class="d-small" x="61" y="42" text-anchor="middle">each camera alone</text><text class="d-small" x="61" y="72" text-anchor="middle">feature pixels</text></g>
     <path class="d-line" d="M120 29h22"/>
-    <g data-s="2"><rect class="d-box" x="142" y="6" width="118" height="46" rx="4"/><text class="d-text" x="201" y="26" text-anchor="middle">Lift</text><text class="d-small" x="201" y="42" text-anchor="middle">depth × feature</text><text class="d-small" x="201" y="72" text-anchor="middle">41 depths each</text></g>
+    <g data-s="2"><rect class="d-box" x="142" y="6" width="118" height="46" rx="4"/><text class="d-text" x="201" y="26" text-anchor="middle">Lift</text><text class="d-small" x="201" y="42" text-anchor="middle">depth × feature</text><text class="d-small" x="201" y="72" text-anchor="middle">a feature per depth</text></g>
     <path class="d-line" d="M260 29h22"/>
     <g data-s="3"><rect class="d-box" x="282" y="6" width="118" height="46" rx="4"/><text class="d-text" x="341" y="26" text-anchor="middle">Place in 3D</text><text class="d-small" x="341" y="42" text-anchor="middle">camera → ego frame</text><text class="d-small" x="341" y="72" text-anchor="middle">x, y, z per point</text></g>
     <path class="d-line" d="M400 29h22"/>
-    <g data-s="4"><rect class="d-box" x="422" y="6" width="118" height="46" rx="4"/><text class="d-text" x="481" y="26" text-anchor="middle">Splat</text><text class="d-small" x="481" y="42" text-anchor="middle">sum into pillars</text><text class="d-small" x="481" y="72" text-anchor="middle">200 × 200 BEV cells</text></g>
+    <g data-s="4"><rect class="d-box" x="422" y="6" width="118" height="46" rx="4"/><text class="d-text" x="481" y="26" text-anchor="middle">Splat</text><text class="d-small" x="481" y="42" text-anchor="middle">sum into pillars</text><text class="d-small" x="481" y="72" text-anchor="middle">one BEV map</text></g>
     <path class="d-line" d="M540 29h22"/>
     <g data-s="5"><rect class="d-box" x="562" y="6" width="116" height="46" rx="4"/><text class="d-text" x="620" y="26" text-anchor="middle">Shoot</text><text class="d-small" x="620" y="42" text-anchor="middle">BEV CNN + head</text><text class="d-small" x="620" y="72" text-anchor="middle">one score per cell</text></g>
   </svg>
-  <div class="step" data-label="Encoder"><h4>Image encoder</h4><p>Every camera image goes through the same CNN and is downsampled 16 times: a 128 × 352 image becomes an 8 × 22 grid of feature pixels. <span class="tag">L20 p7, p10</span></p></div>
-  <div class="step" data-label="Lift"><h4>Lift: depth distribution × context feature</h4><p>For every feature pixel the network outputs 41 depth scores (one per bin, 4 m to 45 m in 1 m steps; softmax makes them the distribution α) and a 64-number <em>context feature</em> c: what the pixel looks like.</p><p class="formula">F_frustum(u, v, k) = f(u, v) · p(d_k | u, v)</p><p>The feature at pixel (u, v), depth bin k, is the pixel's feature scaled by that bin's probability. Every depth times every channel is an <em>outer product</em>: it "creates a feature volume along each camera ray". <span class="tag">L19 p43</span> <span class="tag">L20 p10, p14</span></p></div>
+  <div class="step" data-label="Encoder"><h4>Image encoder</h4><p>Every camera image goes through the same CNN and is downsampled 16 times, to a small grid of feature pixels. <span class="tag">L20 p7, p10</span></p></div>
+  <div class="step" data-label="Lift"><h4>Lift: depth distribution × context feature</h4><p>For every feature pixel the network outputs one score per depth bin (softmax makes them the distribution α) and a <em>context feature</em> c: what the pixel looks like.</p><p class="formula">F_frustum(u, v, k) = f(u, v) · p(d_k | u, v)</p><p>The feature at pixel (u, v), depth bin k, is the pixel's feature scaled by that bin's probability. Every depth times every channel is an <em>outer product</em>: it "creates a feature volume along each camera ray". <span class="tag">L19 p43</span> <span class="tag">L20 p10, p14</span></p></div>
   <div class="step" data-label="Place in 3D"><h4>Geometry: one frame for all cameras</h4><p>A point is still "pixel (u, v) at depth d" inside its own camera. Intrinsics and extrinsics convert it to x, y, z in the ego frame, a "3-dimensional frame that is shared across all cameras". Fixed geometry: nothing is learned here. <span class="tag">L19 p43</span> <span class="tag">L20 p9</span></p></div>
   <div class="step" data-label="Splat"><h4>Splat: pillar pooling</h4><p>"'Pillars' are voxels with infinite height": columns on the ground grid, as in <a href="../m3/2-pointpillars.html">PointPillars</a>. "Assign every point to its nearest pillar and perform sum pooling to create a C × H × W tensor."</p><p class="formula">F_BEV(i, j) = Σ F_frustum(u, v, k)</p><p>The sum runs over every frustum point that lands in BEV cell (i, j), from any camera. Six images become one map. <span class="tag">L19 p44</span> <span class="tag">L20 p11, p14</span></p></div>
   <div class="step" data-label="Shoot"><h4>Shoot: use the map</h4><p>A BEV CNN reads the map like an image and outputs one score per cell ("1 means binary classification in BEV grid"): BEV segmentation. In the paper, "shoot" is planning: "'shooting' different trajectories, scoring their cost, then acting according to lowest cost trajectory", a "classification over a set of K template trajectories". The summary slide just says "task head on BEV". <span class="tag">L19 p44</span> <span class="tag">L20 p12, p14</span></p></div>
@@ -101,7 +101,7 @@
 
 <h3>The outer product in a picture</h3>
 <svg class="diagram" viewBox="0 0 680 196" role="img" aria-label="Outer product of a depth distribution and a context feature gives a grid of depth bins by feature channels">
-  <text class="d-small" x="190" y="14">α: one probability per depth bin (D = 41 bins; 6 drawn)</text>
+  <text class="d-small" x="190" y="14">α: one probability per depth bin (D bins; 6 drawn)</text>
   <g>
     <rect class="d-box" x="190" y="22" width="44" height="24" style="fill:var(--accent);fill-opacity:.05"/><text class="d-small" x="212" y="38" text-anchor="middle">.05</text>
     <rect class="d-box" x="234" y="22" width="44" height="24" style="fill:var(--accent);fill-opacity:.15"/><text class="d-small" x="256" y="38" text-anchor="middle">.15</text>
@@ -112,7 +112,7 @@
   </g>
   <text class="d-small" x="20" y="74">c: the pixel's</text>
   <text class="d-small" x="20" y="88">context feature</text>
-  <text class="d-small" x="20" y="102">(C = 64 channels;</text>
+  <text class="d-small" x="20" y="102">(C channels;</text>
   <text class="d-small" x="20" y="116">4 drawn)</text>
   <g>
     <rect class="d-box" x="134" y="58" width="44" height="26"/><text class="d-small" x="156" y="75" text-anchor="middle">c₁</text>
@@ -140,11 +140,11 @@
 <p class="caption">One pixel after the lift: D copies of its feature, one per depth bin, each scaled by that bin's probability. The slide writes it c<sub>d</sub> = α<sub>d</sub> c. <span class="tag">L19 p43</span></p>
 
 <h3>The shapes on the code slides, in words</h3>
-<p>A shape lists axis lengths. Read each axis as "how many of what". <span class="tag">L20 p8–12</span></p>
+<p>A shape lists axis lengths. Read each axis as "how many of what". The numbers of LSS are stated here, once. <span class="tag">L19 p43</span> <span class="tag">L20 p7–12</span></p>
 <div class="scroll"><table>
   <tr><th>Stage</th><th>Shape</th><th>What each axis is</th></tr>
   <tr><td>Input images</td><td>[4, 6, 3, 128, 352]</td><td>4 scenes in the batch, 6 cameras each, 3 colours, 128 rows, 352 columns</td></tr>
-  <tr><td>Geometry</td><td>[4, 6, 41, 8, 22, 3]</td><td>for every scene and camera: 41 depths × 8 × 22 feature pixels, each point's x, y, z in the ego frame</td></tr>
+  <tr><td>Geometry</td><td>[4, 6, 41, 8, 22, 3]</td><td>for every scene and camera: 41 depth bins ("4m ~ 45m, 1m grid") × 8 × 22 feature pixels (the image downsampled 16 times), each point's x, y, z in the ego frame</td></tr>
   <tr><td>Lifted features</td><td>[4, 6, 41, 8, 22, 64]</td><td>the same points, each carrying a 64-number feature</td></tr>
   <tr><td>After the splat</td><td>[4, 64, 200, 200]</td><td>64 features for each of 200 × 200 BEV cells; the camera and depth axes are gone</td></tr>
   <tr><td>After the BEV CNN</td><td>[4, 1, 200, 200]</td><td>one score for each BEV cell</td></tr>
@@ -183,7 +183,7 @@
     <button data-opt="c">The number of depth bins and the number of cameras</button>
     <button data-opt="d">The number of object queries and their feature size</button>
   </div>
-  <div class="explain">200 × 200 ground cells. Image rows and columns (8 × 22), depth bins (41) and cameras (6) were all summed away by the pooling.</div>
+  <div class="explain">200 × 200 ground cells. Image rows and columns, depth bins and cameras were all summed away by the pooling.</div>
 </div>
 </details>
 
@@ -195,7 +195,7 @@
 c_d = α_d · c                                          lift, per pixel   L19 p43
 F_frustum(u, v, k) = f(u, v) · p(d_k | u, v)           lift              L20 p14
 F_BEV(i, j) = Σ F_frustum(u, v, k)                     splat             L20 p14</div>
-<p>Numbers: "4m ~ 45m, 1m grid, total 41 discrete depths"; 128 × 352 images downsampled 16 times to 8 × 22; 64 feature channels; a 200 × 200 BEV grid; "an arbitrary number of cameras". <span class="tag">L19 p42–43</span> <span class="tag">L20 p7–11</span></p>
+<p>The numbers (image size, depth bins, feature channels, BEV grid) are in the shapes table of layer 2. LSS takes "an arbitrary number of cameras". <span class="tag">L19 p42</span></p>
 
 <h3>Where does the depth come from?</h3>
 <p>The slide's heading for the lift is "Latent Depth Distribution". <span class="tag">L19 p43</span> <em>Latent</em> means hidden inside the network: nobody hands LSS a depth label. <span class="tag add">my inference</span> The depth scores are trained only through the final task loss, as the slides say of early BEVDet. <span class="tag">L21 p36</span> The price: "Without depth supervision, lift-splat learns a blurred BEV." <span class="tag">L21 p32</span></p>
@@ -242,9 +242,8 @@ F_ij = Pool{ w_n f_n : q(X_n) = (i, j) }</div>
     <p class="pp">(a) Explain why the cameras are fused in a bird's-eye-view grid, and why that is hard to do from images alone.</p>
     <textarea></textarea>
     <ul class="rubric">
-      <li>Front-view images suffer from perspective distortion, occlusion and scale variation, which make planning hard</li>
-      <li>In BEV, objects, lanes, free space, maps and trajectories live in one coordinate system (driving decisions are made in the ground plane)</li>
-      <li>BEV also makes fusion with LiDAR possible before the task heads</li>
+      <li>A first reason for BEV (front-view images: perspective distortion, occlusion and scale variation make planning hard / objects, lanes, free space, maps and trajectories live in one coordinate system, the ground plane where driving decisions are made / fusion with LiDAR becomes possible before the task heads)</li>
+      <li>A second reason from that list</li>
       <li>Hard because a pixel is a ray with unknown depth: the image does not say how far away the content is, so depth must be inferred</li>
     </ul>
   </div>
@@ -261,14 +260,13 @@ F_ij = Pool{ w_n f_n : q(X_n) = (i, j) }</div>
   <div class="part">
     <p class="pp">(c) Give the strengths of this design and its main weakness.</p>
     <textarea></textarea>
-    <ul class="rubric">
+    <ul class="rubric" data-need="2">
       <li>Strengths: interpretable geometry, efficient pooling, easy multi-task heads (any one)</li>
-      <li>Depth-bin discretization and pooling can blur thin or distant structures</li>
       <li>Main weakness: if the depth is wrong, image features are splatted into the wrong cells</li>
-      <li>Which motivates depth supervision (BEVDepth)</li>
+      <li>The slide's other con: depth-bin discretization and pooling can blur thin or distant structures</li>
     </ul>
   </div>
-  <div class="explain">The thread is the missing distance: BEV needs it, LSS guesses it as a distribution, and its errors trace back to that guess.</div>
+  <div class="explain">The thread is the missing distance: BEV needs it, LSS guesses it as a distribution, and its errors trace back to that guess, which is what motivates depth supervision (BEVDepth).</div>
 </div>
 </details>
 

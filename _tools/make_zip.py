@@ -18,7 +18,7 @@ out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT.parent / f"{NAME}.zip"
 files = []
 for p in sorted(ROOT.rglob("*")):
     rel = p.relative_to(ROOT)
-    if not p.is_file() or any(part.startswith((".", "_")) for part in rel.parts):
+    if not p.is_file() or any(part.startswith((".", "_")) for part in rel.parts) or p.suffix == ".md":
         continue
     if p.suffix not in (".html", ".css", ".js"):
         sys.exit(f"unexpected file type, not packed: {rel}")

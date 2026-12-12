@@ -9,7 +9,7 @@
   ],
   "items": {
    "UniAD": [
-    "Query features from TrackFormer, MapFormer, MotionFormer and OccFormer, all reading shared BEV features (200 × 200)",
+    "The ego query (tracking and motion context for the ego vehicle), the navigation command and the shared BEV features (200 × 200). Predicted occupancy is not a planner input: it is used afterwards, in the inference-only refinement",
     "The ego query and navigation command produce waypoints; inference-only Newton refinement pushes them out of predicted occupied cells",
     "L = L_track + L_map + L_motion + L_occ + L_plan. Planning loss: imitation (L2) plus collision (IoU), λ_imi = 1, λ_col = 2.5. Stage 1: track + map, 6 epochs; stage 2: all five modules, 20 epochs",
     "The canonical 'modular but end-to-end differentiable' stack. Cost: 1.8 FPS (A100)"
@@ -50,7 +50,7 @@
   "items": {
    "Regression": [
     "One trajectory, trained with squared error",
-    "Prefers their mean: targets at −2 m and +2 m give 0 m",
+    "Prefers their mean: targets at −2 m and +2 m give 0 m when both are equally common",
     "'The mean can fall inside an obstacle.' 'Commands remove some ambiguity, but not all.'"
    ],
    "Vocabulary scoring": [

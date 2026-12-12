@@ -154,7 +154,18 @@
 </table></div>
 
 <h3>Panoptic Quality (PQ)</h3>
-<p class="aside"><span class="tag">to be added</span> PQ is on the exam outline, but the shared slides name it only once, in the output table on <span class="tag">L24 p36</span>: the row "Panoptic segmentation · class + instance per point · instance-aware scene parsing" lists its metrics as "PQ, SQ, RQ, PAT". No slide gives a formula or defines SQ, RQ or PAT. What you can safely say from the slides: panoptic segmentation is scored with PQ, semantic segmentation with mIoU (<a href="4-segmentation-metrics-losses.html">2.4</a>), occupancy with "mIoU, geo-IoU, RayIoU" (<a href="../m5/5-occupancy-basics.html">5.5</a>). The formula is not filled in from outside the slides.</p>
+<p>The slides name PQ once, in the output table on <span class="tag">L24 p36</span>: panoptic segmentation is scored with "PQ, SQ, RQ, PAT". No slide defines them. The rest of this section is <span class="tag add">not in slides</span>, from the paper that introduced the metric (Kirillov et al., "Panoptic Segmentation", 2019). Use the professor's wording if you have it from class.</p>
+<div class="formula">PQ = SQ × RQ
+SQ = average IoU of the matched segments
+RQ = TP / (TP + ½ FP + ½ FN)</div>
+<ul>
+  <li><strong>Matching.</strong> A predicted segment and a ground-truth segment match when their IoU is above 0.5. Above one half, a segment can match at most one partner, so no assignment step is needed. Matched pairs are true positives (TP); unmatched predictions are false positives (FP); unmatched ground-truth segments are false negatives (FN).</li>
+  <li><strong>SQ, segmentation quality:</strong> how well the matched segments overlap. It says nothing about the segments that were missed.</li>
+  <li><strong>RQ, recognition quality:</strong> how many segments were found at all, with misses and extras penalised. It is the F1 score of detection.</li>
+  <li><strong>Why a product.</strong> A model must both find the objects and outline them well. Tight masks on half the cars, or all the cars with sloppy masks, both score low.</li>
+  <li><strong>Things and stuff in one number.</strong> PQ is computed per class and averaged. A stuff class has no instances, so it counts as one segment. That is the gain over mIoU (<a href="4-segmentation-metrics-losses.html">2.4</a>), which cannot tell two merged cars from two separate ones, and over detection AP, which ignores stuff.</li>
+  <li><strong>PAT</strong> is the tracking version from the nuScenes panoptic benchmark: it also asks that an instance keeps its ID over time.</li>
+</ul>
 
 <div class="q written" data-id="bd4c26b">
   <p class="prompt">A planning engineer asks what perception output they should request from the LiDAR team.</p>

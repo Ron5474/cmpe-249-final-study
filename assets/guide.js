@@ -173,7 +173,7 @@
       put(id, ok ? { ok: 1 } : {
         ok: 0, path: path, title: document.title, n: qs.indexOf(q) + 1, a: q.id,
         x: body.hasAttribute("data-exam") ? 1 : 0,
-        prompt: miss.prompt, explain: rebase(miss.explain)
+        prompt: miss.prompt, explain: rebase(miss.explain), o: miss.opts || undefined
       });
     }
     updateScore();
@@ -211,6 +211,17 @@
       var parts = list(".part", q);
       var tas = list("textarea", q);
       var items = list(".rubric li", q);
+      var rubrics = list(".rubric", q);
+      // <ul class="rubric" data-need="2"> lists alternatives ("name two ..."): the part is worth
+      // 2 points, any 2 ticks are full marks, and further ticks add nothing. Without data-need
+      // every line is a point.
+      var worth = function (r) {
+        var n = r.children.length, need = parseInt(r.dataset.need, 10);
+        return need > 0 && need < n ? need : n;
+      };
+      var anyOf = function (r) {
+        return r && worth(r) < r.children.length ? "Any " + worth(r) + " of these " + r.children.length + " earn full marks for this part." : "";
+      };
       var nagged = false;
       var show = el("button", "", "Reveal rubric and score myself");
       var saveBtn = el("button", "", "Save my score");
@@ -220,7 +231,7 @@
         prompt: promptText + " " + parts.map(function (p) { var pp = p.querySelector(".pp"); return pp ? pp.textContent.trim() : ""; }).join(" "),
         explain: parts.map(function (p) {
           var pp = p.querySelector(".pp"), r = p.querySelector(".rubric");
-          return "<p><b>" + esc(pp ? pp.textContent.trim() : "") + "</b></p><ul>" +
+          return "<p><b>" + esc(pp ? pp.textContent.trim() : "") + "</b>" + (anyOf(r) ? " <i>" + anyOf(r) + "</i>" : "") + "</p><ul>" +
             Array.prototype.map.call(r ? r.children : [], function (li) { return "<li>" + li.innerHTML + "</li>"; }).join("") + "</ul>";
         }).join("") + (explain ? explain.innerHTML : "")
       };
@@ -248,18 +259,27 @@
           li.innerHTML = "";
           li.appendChild(label);
         });
+        rubrics.forEach(function (r) { if (anyOf(r)) r.before(el("p", "need", anyOf(r))); });
         show.remove();
         saveBtn.hidden = false;
       });
       saveBtn.addEventListener("click", function () {
-        var got = list(".rubric input:checked", q).length;
-        var ok = items.length > 0 && got / items.length >= 0.7;
-        record(q, ok, missInfo);
+        var got = 0, max = 0, ticks = 0;
+        rubrics.forEach(function (r) {
+          var c = list("input:checked", r).length, w = worth(r);
+          ticks += c; got += Math.min(c, w); max += w;
+        });
+        // Nothing written and nothing ticked says nothing about what you know: count it for this
+        // visit but do not let it overwrite an earlier saved result.
+        var blank = !ticks && tas.every(function (t) { return !t.value.trim(); });
+        var ok = max > 0 && got / max >= 0.7;
+        record(q, ok, missInfo, blank);
         list(".rubric input", q).forEach(function (c) { c.disabled = true; });
         saveBtn.disabled = true;
         fb.className = "fb " + (ok ? "ok" : "no");
-        fb.textContent = got + " of " + items.length + " rubric points. " +
-          (ok ? "Counted as right." : "Counted as a miss (under 70%). It will wait for you on the review page.");
+        fb.textContent = blank ? "Left blank, so nothing was saved for it."
+          : got + " of " + max + " rubric points. " +
+            (ok ? "Counted as right." : "Counted as a miss (under 70%). It will wait for you on the review page.");
       });
       (explain || q.lastElementChild).after(show);
       show.after(saveBtn);
@@ -271,8 +291,11 @@
     } else if (q.dataset.correct !== undefined) {
       var isTF = !!q.querySelector(".opts.tf");
       var wrongs = 0;
-      var missMC = { prompt: promptText, explain: explain ? explain.innerHTML : "" };
       var opts = list("[data-opt]", q);
+      var missMC = {
+        prompt: promptText, explain: explain ? explain.innerHTML : "",
+        opts: isTF ? ["True or false?"] : opts.map(function (o) { return o.dataset.opt + ") " + o.textContent.trim(); })
+      };
       var markAnswer = function () {
         opts.forEach(function (o) { if (o.dataset.opt === q.dataset.correct) o.classList.add("right"); });
         q.classList.add("done");
@@ -602,7 +625,9 @@
         var card = el("div", "q");
         // Retrying one question must not start a whole exam, so exam pages open in instant-feedback mode.
         card.innerHTML = '<p class="where"><a href="' + esc(root + m.path) + (m.x ? "?practice" : "") + "#" + esc(m.a || "") + '">' + esc(m.title) + " · Q" + m.n +
-          '</a></p><p class="prompt">' + esc(m.prompt) + '</p><div class="explain">' + m.explain + "</div>";
+          '</a></p><p class="prompt">' + esc(m.prompt) + "</p>" +
+          (m.o && m.o.length ? '<ul class="mopts">' + m.o.map(function (o) { return "<li>" + esc(o) + "</li>"; }).join("") + "</ul>" : "") +
+          '<div class="explain">' + m.explain + "</div>";
         list("a[data-rr]", card).forEach(function (a) { a.setAttribute("href", root + a.getAttribute("href")); });
         var showBtn = el("button", "", "I have answered it in my head. Show the explanation");
         showBtn.addEventListener("click", function () { card.classList.add("open"); showBtn.remove(); });

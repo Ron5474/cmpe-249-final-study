@@ -144,90 +144,90 @@
   <div class="explain">Spinning mechanical: the early Velodyne units and robotaxi roof sensors. → <a href="2-wavelength-hardware.html">2.2</a></div>
 </div>
 
-<div class="q" data-correct="b" data-id="ffa306d">
+<div class="q" data-correct="d" data-id="ffa306d">
   <p class="prompt">How does a SPAD operate, and what does that give it?</p>
   <div class="opts">
     <button data-opt="a">Linear avalanche mode; mature and good for 905 nm scanning units</button>
-    <button data-opt="b">Geiger mode, firing on a single photon; very high sensitivity and precise timing</button>
-    <button data-opt="c">As a short-wave infrared photodiode; works at 1550 nm</button>
-    <button data-opt="d">As a coherent mixer; measures velocity directly</button>
+    <button data-opt="b">As a short-wave infrared photodiode; works at 1550 nm</button>
+    <button data-opt="c">As a coherent mixer; measures velocity directly</button>
+    <button data-opt="d">Geiger mode, firing on a single photon; very high sensitivity</button>
   </div>
-  <div class="explain">SPAD = single-photon avalanche diode in Geiger mode. Option a describes an APD, c describes InGaAs. → <a href="2-wavelength-hardware.html">2.2</a></div>
+  <div class="explain">SPAD = single-photon avalanche diode in Geiger mode. It also gives precise timing. Option a describes an APD, b describes InGaAs. → <a href="2-wavelength-hardware.html">2.2</a></div>
 </div>
 
-<div class="q" data-correct="d" data-id="034fe1f">
+<div class="q" data-correct="b" data-id="034fe1f">
   <p class="prompt">According to the slides, what is often the hardest part of building a LiDAR?</p>
   <div class="opts">
-    <button data-opt="a">Measuring the round-trip delay precisely enough</button>
-    <button data-opt="b">Converting spherical coordinates to Cartesian</button>
-    <button data-opt="c">Storing the point cloud fast enough</button>
-    <button data-opt="d">Steering enough optical power over enough angles at enough speed</button>
+    <button data-opt="a">Timing the round-trip delay precisely enough to resolve centimetres</button>
+    <button data-opt="b">Steering enough optical power over enough angles, fast enough</button>
+    <button data-opt="c">Converting spherical coordinates to Cartesian</button>
+    <button data-opt="d">Storing the point cloud fast enough</button>
   </div>
   <div class="explain">"Beam steering: the hidden bottleneck." The hardest part is often not measuring distance. → <a href="2-wavelength-hardware.html">2.2</a></div>
 </div>
 
-<div class="q" data-correct="a" data-id="3bfd7dc">
+<div class="q" data-correct="c" data-id="3bfd7dc">
   <p class="prompt">"Fast with a 2D CNN and preserves scan topology, but suffers projection artifacts and density distortion." Which representation?</p>
   <div class="opts">
-    <button data-opt="a">Range image</button>
-    <button data-opt="b">Voxel grid</button>
-    <button data-opt="c">Pillars</button>
+    <button data-opt="a">Voxel grid</button>
+    <button data-opt="b">Pillars</button>
+    <button data-opt="c">Range image</button>
     <button data-opt="d">Raw points</button>
   </div>
   <div class="explain">Range image. Pillars also use a 2D CNN, but their weakness is lost vertical detail, not projection artifacts. → <a href="3-representations.html">2.3</a></div>
 </div>
 
-<div class="q" data-correct="c" data-id="718f4ba">
+<div class="q" data-correct="a" data-id="718f4ba">
   <p class="prompt">Why does PolarNet use a polar grid instead of a square bird's-eye-view grid?</p>
   <div class="opts">
-    <button data-opt="a">Polar grids need no learned features</button>
-    <button data-opt="b">Polar grids keep full height resolution in every cell</button>
-    <button data-opt="c">LiDAR samples by angle, so polar cells are filled more evenly and far range is used better</button>
+    <button data-opt="a">LiDAR samples by angle, so polar cells fill more evenly</button>
+    <button data-opt="b">Polar grids need no learned features</button>
+    <button data-opt="c">Polar grids keep full height resolution in every cell</button>
     <button data-opt="d">Polar grids let the network skip the projection back to points</button>
   </div>
-  <div class="explain">More uniform occupancy under angular scanning and better far-range allocation than Cartesian BEV. It still learns each cell's feature (a small PointNet), and it does not quantize along z. → <a href="3-representations.html">2.3</a></div>
+  <div class="explain">More uniform occupancy under angular scanning, and better far-range allocation than Cartesian BEV. It still learns each cell's feature (a small PointNet), and it does not quantize along z. → <a href="3-representations.html">2.3</a></div>
 </div>
 
-<div class="q" data-correct="b" data-id="6e642ab">
+<div class="q" data-correct="c" data-id="6e642ab">
   <p class="prompt">SqueezeSeg's input is an H × W × C range image. What are the C = 5 channels?</p>
   <div class="opts">
     <button data-opt="a">Red, green, blue, depth, intensity</button>
-    <button data-opt="b">x, y, z, intensity, range</button>
-    <button data-opt="c">Azimuth, elevation, range, timestamp, return index</button>
+    <button data-opt="b">Azimuth, elevation, range, timestamp, return index</button>
+    <button data-opt="c">x, y, z, intensity, range</button>
     <button data-opt="d">x, y, z, velocity, class</button>
   </div>
   <div class="explain">Three Cartesian coordinates, an intensity measurement and range. H = 64 beams and W = 512 columns over the front 90°. → <a href="3-representations.html">2.3</a></div>
 </div>
 
-<div class="q" data-correct="d" data-id="05b1136">
+<div class="q" data-correct="a" data-id="05b1136">
   <p class="prompt">A model labels every point as road, building or vegetation and never predicts "pedestrian". Which headline number exposes that most clearly?</p>
   <div class="opts">
-    <button data-opt="a">Point accuracy</button>
-    <button data-opt="b">Frequency-weighted IoU</button>
-    <button data-opt="c">Frames per second</button>
-    <button data-opt="d">mIoU</button>
+    <button data-opt="a">mIoU</button>
+    <button data-opt="b">Point accuracy</button>
+    <button data-opt="c">Frequency-weighted IoU</button>
+    <button data-opt="d">Frames per second</button>
   </div>
   <div class="explain">mIoU averages per-class IoU, so a pedestrian IoU of zero drags the mean down no matter how few pedestrian points exist. → <a href="4-segmentation-metrics-losses.html">2.4</a></div>
 </div>
 
-<div class="q" data-correct="a" data-id="f896d3d">
+<div class="q" data-correct="b" data-id="f896d3d">
   <p class="prompt">What does weighted cross-entropy do about class imbalance?</p>
   <div class="opts">
-    <button data-opt="a">Raises rare-class gradients with a fixed weight per class</button>
-    <button data-opt="b">Scales each point's loss by the model's confidence on that point</button>
+    <button data-opt="a">Scales each point's loss by the model's confidence on that point</button>
+    <button data-opt="b">Raises rare-class gradients with a fixed weight per class</button>
     <button data-opt="c">Replaces the loss with a surrogate for IoU</button>
     <button data-opt="d">Removes majority-class points from the batch</button>
   </div>
-  <div class="explain">Static, per-class weights. Option b is focal loss; option c is Lovász-Softmax. → <a href="4-segmentation-metrics-losses.html">2.4</a></div>
+  <div class="explain">Static, per-class weights. Option a is focal loss; option c is Lovász-Softmax. → <a href="4-segmentation-metrics-losses.html">2.4</a></div>
 </div>
 
-<div class="q" data-correct="c" data-id="6cad9aa">
+<div class="q" data-correct="d" data-id="6cad9aa">
   <p class="prompt">Which output type is described as best for "planning, unknown shapes, occlusion-aware scene completion"?</p>
   <div class="opts">
     <button data-opt="a">3D detection</button>
     <button data-opt="b">Panoptic segmentation</button>
-    <button data-opt="c">Occupancy prediction</button>
-    <button data-opt="d">Semantic segmentation</button>
+    <button data-opt="c">Semantic segmentation</button>
+    <button data-opt="d">Occupancy prediction</button>
   </div>
   <div class="explain">Occupancy: every voxel is free, occupied or semantic. → <a href="5-things-vs-stuff.html">2.5</a></div>
 </div>

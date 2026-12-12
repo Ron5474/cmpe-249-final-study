@@ -11,6 +11,7 @@ The mock questions come from every mN/_mock*.html fragment. These three pages ar
 edit the fragments, not the pages.
 """
 import html
+import random
 import json
 import posixpath
 import re
@@ -76,15 +77,48 @@ def pick(items, which, n):
     return items[start::2][:n]
 
 
+def key_of(block):
+    return re.search(r'data-correct="(\w)"', block).group(1)
+
+
+def pick_tf(items, which):
+    """Two true/false statements per module and mock, one true and one false where the module allows it.
+
+    Items 0, 1 come from a split module's first half and 2, 3 from its second, so both splits tried
+    here give each mock one statement from each half."""
+    for a, b in (((0, 2), (1, 3)), ((0, 3), (1, 2))):
+        if len(items) >= 4 and all(len({key_of(items[i]) for i in pair}) == 2 for pair in (a, b)):
+            return [items[i] for i in (a if which == "a" else b)]
+    return pick(items, which, 2)
+
+
+def arrange(blocks, max_run, seed):
+    """Mix the modules within a part, in a fixed order whose keys never repeat more than max_run times."""
+    for attempt in range(500):
+        order = blocks[:]
+        random.Random(seed * 1000 + attempt).shuffle(order)
+        keys_ = [key_of(b) for b in order]
+        runs_ok = all(len(set(keys_[i:i + max_run + 1])) > 1 for i in range(len(keys_) - max_run))
+        # no five answers in a row that strictly alternate (t f t f t), which is as guessable as a run
+        zigzag = any(all(keys_[i + j] != keys_[i + j + 1] for j in range(4)) and len(set(keys_[i:i + 5])) == 2
+                     for i in range(len(keys_) - 4))
+        if runs_ok and not zigzag:
+            return order
+    return blocks
+
+
 def build_mock(which, pool):
     tf, mc, sa, short = [], [], [], []
     for folder, label, _ in MODULES:
         k = pool[folder]
-        got = (pick(k["TF"], which, 2), pick(k["MCQ"], which, 2), pick(k["SA"], which, SA_PLAN[which][folder]))
+        got = (pick_tf(k["TF"], which), pick(k["MCQ"], which, 2), pick(k["SA"], which, SA_PLAN[which][folder]))
         want = (2, 2, SA_PLAN[which][folder])
         if tuple(len(g) for g in got) != want:
             short.append(f"{label}: has {tuple(len(g) for g in got)} of {want} (true/false, multiple choice, short answer)")
         tf += got[0]; mc += got[1]; sa += got[2]
+    # Parts A and B mix the modules so that neither the topic nor the key follows a pattern.
+    tf = arrange(tf, 3, 1 if which == "a" else 2)
+    mc = arrange(mc, 2, 3 if which == "a" else 4)
     name = which.upper()
     other = "b" if which == "a" else "a"
     page = f'''<!doctype html>
@@ -180,6 +214,7 @@ def build_compare():
 <strong>How to use it:</strong> pick two methods in a table. Turn on <em>recall mode</em>, say each cell aloud or write it down, then tap the cell to check. If you can fill a row from memory for both methods, you can write that paragraph on the exam.
 </div>
 <p class="note">Jump to: {jump}</p>
+<p class="note">A cell marked ★ is this guide's inference from the other rows, not the slide's wording.</p>
 
 {chr(10).join(sections)}
 

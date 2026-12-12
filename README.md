@@ -19,7 +19,7 @@ Scores are saved only in your own browser. From an unzipped folder, Chrome and E
 
 ## Accuracy
 
-This is an unofficial, student-made guide. It is built from the lecture slides and cites the lecture and page for each claim (for example "L19 p7"). Anything added for intuition is tagged as added. The slides themselves are not included. A few topics on the exam outline are only named on the slides; those are marked "to be added" instead of being filled in from elsewhere. If the guide and the slides disagree, trust the slides, and please open an issue.
+This is an unofficial, student-made guide. It is built from the lecture slides and cites the lecture and page for each claim (for example "L19 p7"). Anything added for intuition is tagged as added. The slides themselves are not included. A few topics on the exam outline are only named on the slides (Panoptic Quality, fully sparse and state-space 3D backbones, Sparse Occupancy). Those have a short section taken from the original papers, marked "not in slides", and no scored question depends on them. If the guide and the slides disagree, trust the slides, and please open an issue.
 
 ## Editing
 

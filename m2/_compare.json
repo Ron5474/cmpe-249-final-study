@@ -252,7 +252,7 @@
    "3D detection": [
     "A sparse set of boxes: class, centre, size, yaw, score",
     "Tracking and behaviour prediction",
-    "Only the classes it was trained on, each reduced to a box, so true shape is lost; says nothing about road or free space"
+    "★ Only the classes it was trained on, each reduced to a box, so true shape is lost; says nothing about road or free space"
    ],
    "Semantic segmentation": [
     "A semantic class for every LiDAR point",
@@ -262,12 +262,12 @@
    "Panoptic segmentation": [
     "Semantic classes for all points, plus instance IDs for countable objects",
     "Object-level scene parsing without fixed boxes",
-    "Still labels only the points that were observed; hidden space stays unknown"
+    "★ Still labels only the points that were observed; hidden space stays unknown"
    ],
    "Occupancy prediction": [
     "Every voxel is free, occupied, or a semantic class",
     "Planning, unknown shapes, occlusion-aware scene completion",
-    "Dense and heavy: every voxel needs an answer, and the ground truth is costly to build"
+    "★ Dense and heavy: every voxel needs an answer, and the ground truth is costly to build"
    ]
   }
  }

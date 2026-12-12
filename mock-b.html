@@ -25,58 +25,10 @@
 
 <h2>Part A: True / False</h2>
 
-<div class="q" data-correct="f" data-id="34c0be0">
-  <p class="prompt">An anchor-free detector no longer needs label assignment, because there are no anchors left to match to the ground truth.</p>
-  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
-  <div class="explain"><span class="tag">Module 1</span> False. "The model still needs a principled way to decide which feature cells become positives." YOLOv8 is anchor-free and uses the Task-Aligned Assigner for exactly that. → <a href="m1/3-label-assignment.html">1.3</a></div>
-</div>
-
-<div class="q" data-correct="f" data-id="cf1ee41">
-  <p class="prompt">The models that followed DETR (Deformable DETR, DN-DETR, DINO, RT-DETR) trained faster mainly because they replaced the set-prediction loss with a dense, one-to-many loss.</p>
-  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
-  <div class="explain"><span class="tag">Module 1</span> False. "Everything after DETR keeps the set-prediction loss and attacks its cost": cheaper attention, queries with geometry, denoising queries, better query initialisation. RT-DETR still uses the "same one-to-one assignment as DETR". → <a href="m1/5-dn-detr-dino.html">1.5</a></div>
-</div>
-
 <div class="q" data-correct="t" data-id="f162b5e">
   <p class="prompt">Pillars and a bird's-eye-view grid both give up vertical detail in exchange for a 2D layout that an ordinary 2D CNN can process.</p>
   <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
   <div class="explain"><span class="tag">Module 2</span> True. Pillars have no height bins ("less vertical detail"), and in a BEV grid height is squashed. Both are processed by a 2D CNN. → <a href="m2/3-representations.html">2.3</a></div>
-</div>
-
-<div class="q" data-correct="t" data-id="35714e1">
-  <p class="prompt">Occupancy prediction gives an answer for every voxel, while semantic segmentation gives a class only to the LiDAR returns.</p>
-  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
-  <div class="explain"><span class="tag">Module 2</span> True. Occupancy: "every voxel is free / occupied / semantic". Semantic segmentation predicts "a semantic class for every LiDAR return" and does not fill in occluded space. → <a href="m2/5-things-vs-stuff.html">2.5</a></div>
-</div>
-
-<div class="q" data-correct="t" data-id="437171c">
-  <p class="prompt">PointPillars' direction classifier exists because regressing the box angle alone leaves the heading ambiguous around π.</p>
-  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
-  <div class="explain"><span class="tag">Module 3</span> True. "Direction classification resolves heading ambiguity, especially when regressing orientation around π." The idea comes from SECOND, whose sine loss cannot tell front from back. → <a href="m3/2-pointpillars.html">3.2</a></div>
-</div>
-
-<div class="q" data-correct="t" data-id="e6cca57">
-  <p class="prompt">An anchor head and a centre-heatmap head are both dense: each makes predictions at every location of the BEV feature map.</p>
-  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
-  <div class="explain"><span class="tag">Module 3</span> True. The anchor head scores several anchors per location ("every anchor is a candidate 3D box"); the heatmap head outputs a centre score per location and class. The slides list CenterPoint as a dense BEV detector with "many spatial candidates". → <a href="m3/3-centerpoint.html">3.3</a></div>
-</div>
-
-<div class="q" data-correct="t" data-id="64a5f6c">
-  <p class="prompt">LiDAR depth ground truth covers only about 4–5% of the image pixels, and KITTI depth metrics are computed only on those pixels.</p>
-  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
-  <div class="explain"><span class="tag">Module 4</span> True. The pipeline outputs a sparse metric depth map plus a valid mask, and "evaluation only uses M=1". → <a href="m4/2-depth-types-gt-metrics.html">4.2</a></div>
-</div>
-
-<div class="q" data-correct="t" data-id="8322066">
-  <p class="prompt">In Depth Anything V2, the teacher is trained on synthetic images, and the students learn from the teacher's predictions on real unlabeled images.</p>
-  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
-  <div class="explain"><span class="tag">Module 4</span> True. About 595K synthetic images with clean dense depth train a large teacher; it pseudo-labels 62M+ real images for the student models. → <a href="m4/4-foundation-depth.html">4.4</a></div>
-</div>
-
-<div class="q" data-correct="t" data-id="a64693d">
-  <p class="prompt">DETR3D never builds a dense BEV grid: each query samples image features at the projection of its own 3D reference point.</p>
-  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
-  <div class="explain"><span class="tag">Module 5</span> True. It "entirely removes the need for dense Bird's-Eye View (BEV) grids, bounding box anchors, and Non-Maximum Suppression (NMS)". → <a href="m5/3-detr3d-petr.html">5.3</a></div>
 </div>
 
 <div class="q" data-correct="f" data-id="0fa2d2e">
@@ -85,128 +37,99 @@
   <div class="explain"><span class="tag">Module 5</span> False. FlashOcc holds no voxel-level features at all. It is fast because it stays in 2D: ordinary 2D convolutions on the BEV map, then channel-to-height, a reshape with no parameters. Selecting only the active voxels is PanoOcc's sparse instance path. → <a href="m5/7-efficient-panoptic-occupancy.html">5.7</a></div>
 </div>
 
+<div class="q" data-correct="t" data-id="437171c">
+  <p class="prompt">PointPillars' direction classifier exists because regressing the box angle alone leaves the heading ambiguous around π.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain"><span class="tag">Module 3</span> True. "Direction classification resolves heading ambiguity, especially when regressing orientation around π." The idea comes from SECOND, whose sine loss cannot tell front from back. → <a href="m3/2-pointpillars.html">3.2</a></div>
+</div>
+
 <div class="q" data-correct="t" data-id="b32e535">
   <p class="prompt">A planner trained with squared error on two equally common valid paths can output a path that no demonstration drove.</p>
   <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
   <div class="explain"><span class="tag">Module 6</span> True. With targets at −2 m and +2 m, "squared-error regression prefers their mean, 0 m", and "the mean can fall inside an obstacle". → <a href="m6/2-planning-after-uniad.html">6.2</a></div>
 </div>
 
-<div class="q" data-correct="t" data-id="f47b89c">
-  <p class="prompt">In the slides' EMMA figure, the model writes a driving rationale (critical objects, a behaviour description, a driving decision) before it outputs the future waypoints.</p>
+<div class="q" data-correct="t" data-id="64a5f6c">
+  <p class="prompt">LiDAR depth ground truth covers only about 4–5% of the image pixels, and KITTI depth metrics are computed only on those pixels.</p>
   <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
-  <div class="explain"><span class="tag">Module 6</span> True. In the figure, chain-of-thought reasoning produces the rationale as text, and an arrow leads from the rationale to the planning output (ego future waypoints). Everything is generated as tokens. → <a href="m6/3-vla-driving.html">6.3</a></div>
+  <div class="explain"><span class="tag">Module 4</span> True. The pipeline outputs a sparse metric depth map plus a valid mask, and "evaluation only uses M=1". → <a href="m4/2-depth-types-gt-metrics.html">4.2</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="320e9b7">
+  <p class="prompt">Under Waymo's mAPH, a box that overlaps the ground truth perfectly but points the opposite way earns full credit.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain"><span class="tag">Module 3</span> False. Full credit is what a traditional mAP gives. Under mAPH the weight "drops to 0. It is treated as if the model missed the object entirely." → <a href="m3/1-benchmarks-metrics.html">3.1</a></div>
+</div>
+
+<div class="q" data-correct="t" data-id="a64693d">
+  <p class="prompt">DETR3D never builds a dense BEV grid: each query samples image features at the projection of its own 3D reference point.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain"><span class="tag">Module 5</span> True. It "entirely removes the need for dense Bird's-Eye View (BEV) grids, bounding box anchors, and Non-Maximum Suppression (NMS)". → <a href="m5/3-detr3d-petr.html">5.3</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="fd000a6">
+  <p class="prompt">Lovász-Softmax is a per-point loss like cross-entropy; the only difference is that it gives rare classes a larger fixed weight.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain"><span class="tag">Module 2</span> False. A larger fixed weight per class describes weighted cross-entropy. Lovász-Softmax is a surrogate for IoU itself, which is why it "optimizes closer to mIoU". → <a href="m2/4-segmentation-metrics-losses.html">2.4</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="d2a2272">
+  <p class="prompt">When a diffusion planner is trained, the scene and navigation features are what gets corrupted with Gaussian noise.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain"><span class="tag">Module 6</span> False. The expert trajectory x is corrupted: z_k = √ᾱ_k x + √(1 − ᾱ_k) ε. The scene and navigation features c are the condition the denoiser reads. → <a href="m6/2-planning-after-uniad.html">6.2</a></div>
+</div>
+
+<div class="q" data-correct="t" data-id="1c8d196">
+  <p class="prompt">In DETR's training, a query that predicts a good box on an object, but is itself left unmatched by the Hungarian assignment because another query got that object, is trained toward "no object".</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain"><span class="tag">Module 1</span> True. "Hungarian algorithm assigns each GT box to exactly one query — duplicates are penalised." Every unmatched query has ∅ as its target, wherever its box is. This is what makes NMS unnecessary. → <a href="m1/4-detr-hungarian.html">1.4</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="34c0be0">
+  <p class="prompt">An anchor-free detector no longer needs label assignment, because there are no anchors left to match to the ground truth.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain"><span class="tag">Module 1</span> False. "The model still needs a principled way to decide which feature cells become positives." YOLOv8 is anchor-free and uses the Task-Aligned Assigner for exactly that. → <a href="m1/3-label-assignment.html">1.3</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="f37e0f1">
+  <p class="prompt">In Monodepth2, the minimum over sources and auto-masking fix the same failure: pixels that are hidden in one of the source frames.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain"><span class="tag">Module 4</span> False. Only the minimum handles occlusion. Auto-masking drops pixels that do not move between frames: a static camera, or an object moving at the camera's speed. → <a href="m4/3-monodepth2.html">4.3</a></div>
 </div>
 
 <h2>Part B: Multiple choice</h2>
 
-<div class="q" data-correct="d" data-id="db31a30">
-  <p class="prompt">Which of these assignment rules needs the network's current predictions?</p>
+<div class="q" data-correct="d" data-id="1cb6ed0">
+  <p class="prompt">Which is the order of PointPillars' forward pass?</p>
   <div class="opts">
-    <button data-opt="a">An anchor is foreground if its IoU with a ground-truth box is above 0.5</button>
-    <button data-opt="b">An anchor is positive if its width and height ratios to the ground-truth box are below τ</button>
-    <button data-opt="c">Nearby grid cells are also assigned when the ground-truth centre is close to a grid boundary</button>
-    <button data-opt="d">The top-k candidates by t = s<sup>α</sup> · u<sup>β</sup> are positive</button>
+    <button data-opt="a">Scatter → pillars → Pillar Feature Net → 2D backbone → NMS → anchor head</button>
+    <button data-opt="b">Pillar Feature Net → pillars → scatter → anchor head → 2D backbone → NMS</button>
+    <button data-opt="c">Pillars → 2D backbone → Pillar Feature Net → scatter → anchor head → NMS</button>
+    <button data-opt="d">Pillars → Pillar Feature Net → scatter → 2D backbone → anchor head → NMS</button>
   </div>
-  <div class="explain"><span class="tag">Module 1</span> s is the predicted score for the ground-truth class and u is the CIoU of the predicted box. The other three compare ground-truth boxes with fixed anchors or grid cells, so they are static. → <a href="m1/3-label-assignment.html">1.3</a></div>
+  <div class="explain"><span class="tag">Module 3</span> Points are grouped into pillars, each pillar becomes one vector, the vectors are scattered into a BEV pseudo-image, a 2D CNN processes it, the head scores anchors, and NMS removes duplicates. → <a href="m3/2-pointpillars.html">3.2</a></div>
+</div>
+
+<div class="q" data-correct="b" data-id="25fc41c">
+  <p class="prompt">You swap PointPillars' anchor head for a CenterPoint-style head and keep everything before it. What changes?</p>
+  <div class="opts">
+    <button data-opt="a">The pillar grid is split into height bins before the scatter step</button>
+    <button data-opt="b">The per-anchor maps are replaced by per-class centre heatmaps</button>
+    <button data-opt="c">The 2D backbone is replaced by a sparse 3D CNN over voxels</button>
+    <button data-opt="d">NMS is replaced by Hungarian matching of queries to objects</button>
+  </div>
+  <div class="explain"><span class="tag">Module 3</span> The head is the only part that differs. Per-class centre heatmaps, with the box regressed at each peak, replace the per-anchor class, box and direction maps: no anchor sizes or rotations to design, a Gaussian target instead of IoU-threshold labels, and top-K peaks with a light NMS or max pooling. → <a href="m3/3-centerpoint.html">3.3</a></div>
 </div>
 
 <div class="q" data-correct="d" data-id="d8145b2">
   <p class="prompt">A camera detector must run above 100 FPS on a T4 GPU, with no NMS step to tune. Which result on the slides fits?</p>
   <div class="opts">
-    <button data-opt="a">DETR with ResNet-50: 42.0 AP</button>
-    <button data-opt="b">DINO with Swin-L: 63.3 AP</button>
+    <button data-opt="a">DETR with ResNet-50: 42.0 AP after 500 epochs</button>
+    <button data-opt="b">DINO with Swin-L: 63.3 AP on COCO test-dev</button>
     <button data-opt="c">RT-DETR with ResNet-101: 54.3 AP at 74 FPS</button>
     <button data-opt="d">RT-DETR with ResNet-50: 53.1 AP at 108 FPS</button>
   </div>
   <div class="explain"><span class="tag">Module 1</span> "R50: 53.1 AP at 108 FPS on a T4 (TensorRT FP16) — and no NMS step to tune." The ResNet-101 model is more accurate but runs at 74 FPS. The slides give no real-time speed for DETR or DINO. → <a href="m1/6-rt-detr.html">1.6</a></div>
-</div>
-
-<div class="q" data-correct="b" data-id="38f2784">
-  <p class="prompt">A long-range highway LiDAR should also sense velocity. Which design do the slides associate with that?</p>
-  <div class="opts">
-    <button data-opt="a">905 nm with a silicon SiPM receiver</button>
-    <button data-opt="b">1550 nm with an InGaAs or coherent receiver, compatible with FMCW</button>
-    <button data-opt="c">905 nm flash illumination with no scanner</button>
-    <button data-opt="d">Any wavelength, as long as the steering is mechanical</button>
-  </div>
-  <div class="explain"><span class="tag">Module 2</span> 1550 nm allows higher eye-safe transmit power, so longer range, and is compatible with FMCW. The slides place it with robotaxis and long-range highway systems, which accept the cost for range, redundancy and velocity sensing. → <a href="m2/2-wavelength-hardware.html">2.2</a></div>
-</div>
-
-<div class="q" data-correct="b" data-id="32d9f2f">
-  <p class="prompt">Which statement about "things" and "stuff" matches the slides?</p>
-  <div class="opts">
-    <button data-opt="a">Buildings are things, because buildings can be counted</button>
-    <button data-opt="b">Things get an instance ID for each object; stuff gets a class only</button>
-    <button data-opt="c">Panoptic segmentation leaves stuff points unlabelled</button>
-    <button data-opt="d">Things are whatever is static; stuff is whatever moves</button>
-  </div>
-  <div class="explain"><span class="tag">Module 2</span> Things (vehicles, pedestrians, cyclists) get instance IDs; stuff (road, sidewalk, vegetation, building) gets a class only. Building is on the stuff list, and panoptic segmentation still gives every point a class. → <a href="m2/5-things-vs-stuff.html">2.5</a></div>
-</div>
-
-<div class="q" data-correct="b" data-id="1cb6ed0">
-  <p class="prompt">Which is the order of PointPillars' forward pass?</p>
-  <div class="opts">
-    <button data-opt="a">Scatter → pillars → Pillar Feature Net → 2D backbone → NMS → anchor head</button>
-    <button data-opt="b">Pillars → Pillar Feature Net → scatter → 2D backbone → anchor head → NMS</button>
-    <button data-opt="c">Pillars → 2D backbone → Pillar Feature Net → scatter → anchor head → NMS</button>
-    <button data-opt="d">Pillar Feature Net → pillars → scatter → anchor head → 2D backbone → NMS</button>
-  </div>
-  <div class="explain"><span class="tag">Module 3</span> Points are grouped into pillars, each pillar becomes one vector, the vectors are scattered into a BEV pseudo-image, a 2D CNN processes it, the head scores anchors, and NMS removes duplicates. → <a href="m3/2-pointpillars.html">3.2</a></div>
-</div>
-
-<div class="q" data-correct="d" data-id="25fc41c">
-  <p class="prompt">You swap PointPillars' anchor head for a CenterPoint-style head and keep everything before it. What changes?</p>
-  <div class="opts">
-    <button data-opt="a">The pillar grid gets height bins</button>
-    <button data-opt="b">The 2D backbone is replaced by a sparse 3D CNN</button>
-    <button data-opt="c">NMS is replaced by Hungarian matching</button>
-    <button data-opt="d">Per-anchor class, box and direction maps are replaced by per-class centre heatmaps plus regression at the peaks</button>
-  </div>
-  <div class="explain"><span class="tag">Module 3</span> The head is the only part that differs: no anchor sizes or rotations to design, a Gaussian target instead of IoU-threshold labels, and top-K peaks with a light NMS or max pooling. → <a href="m3/3-centerpoint.html">3.3</a></div>
-</div>
-
-<div class="q" data-correct="b" data-id="c5d9d48">
-  <p class="prompt">Three methods avoid real depth labels in three different ways. Which line is correct?</p>
-  <div class="opts">
-    <button data-opt="a">Monodepth2 matches crops of one image; DINOv2 rebuilds video frames; Depth Anything V2 students copy a teacher</button>
-    <button data-opt="b">Monodepth2 rebuilds video frames; DINOv2 matches crops of one image; Depth Anything V2 students learn from a teacher's pseudo labels</button>
-    <button data-opt="c">Monodepth2 learns from pseudo labels; DINOv2 learns from projected LiDAR; Depth Anything V2 rebuilds video frames</button>
-    <button data-opt="d">All three minimize a photometric loss between neighbouring video frames</button>
-  </div>
-  <div class="explain"><span class="tag">Module 4</span> Monodepth2: view synthesis with a photometric loss. DINOv2: the student matches an EMA teacher's output on a different crop. Depth Anything V2: a synthetic-trained teacher labels real images. → <a href="m4/3-monodepth2.html">4.3</a> and <a href="m4/4-foundation-depth.html">4.4</a></div>
-</div>
-
-<div class="q" data-correct="d" data-id="10db030">
-  <p class="prompt">In DINOv2 the student sees a small local crop and must match the teacher's output for a global crop of the same image. What does this matching teach?</p>
-  <div class="opts">
-    <button data-opt="a">Metric scale from the focal length</button>
-    <button data-opt="b">Robustness to colour shifts and flips</button>
-    <button data-opt="c">Which source frame is unoccluded</button>
-    <button data-opt="d">Part-to-whole reasoning</button>
-  </div>
-  <div class="explain"><span class="tag">Module 4</span> Local-to-global matching: "seeing a tire and outputting the features of a whole car". Robustness to colour shifts or flips is the global-to-global matching. → <a href="m4/4-foundation-depth.html">4.4</a></div>
-</div>
-
-<div class="q" data-correct="a" data-id="39f6e8c">
-  <p class="prompt">StreamPETR and BEVFormer both use earlier frames. What does each one carry forward?</p>
-  <div class="opts">
-    <button data-opt="a">StreamPETR: top-K object queries in a memory queue. BEVFormer: the previous BEV map, warped by ego motion</button>
-    <button data-opt="b">StreamPETR: the previous BEV map. BEVFormer: top-K object queries</button>
-    <button data-opt="c">Both: the raw images of the previous frames, encoded again</button>
-    <button data-opt="d">Both: LiDAR sweeps of the previous frames</button>
-  </div>
-  <div class="explain"><span class="tag">Module 5</span> StreamPETR is object-centric: "propagate top-K object queries frame to frame (memory queue)", with "temporal alignment without BEV projection". BEVFormer uses "temporal self-attention to the previous BEV". → <a href="m5/3-detr3d-petr.html">5.3</a>, <a href="m5/4-bevformer.html">5.4</a></div>
-</div>
-
-<div class="q" data-correct="b" data-id="06c0350">
-  <p class="prompt">Which statement correctly contrasts TPVFormer and FlashOcc?</p>
-  <div class="opts">
-    <button data-opt="a">TPVFormer uses 2D convolutions only; FlashOcc uses deformable attention on voxel queries</button>
-    <button data-opt="b">TPVFormer keeps three feature planes and sums them for each point; FlashOcc keeps one BEV map and reshapes its channels into height</button>
-    <button data-opt="c">Both store a dense voxel feature grid and differ only in the loss</button>
-    <button data-opt="d">TPVFormer finds instances with a centre heatmap; FlashOcc finds them with DETR object queries</button>
-  </div>
-  <div class="explain"><span class="tag">Module 5</span> TPVFormer: f_3D(x, y, z) = F_xy(x, y) + F_xz(x, z) + F_yz(y, z). FlashOcc: F_2D with C·Z channels is reshaped into C × X × Y × Z. Neither stores a dense voxel feature grid, and neither predicts instances. → <a href="m5/6-occupancy-architectures.html">5.6</a>, <a href="m5/7-efficient-panoptic-occupancy.html">5.7</a></div>
 </div>
 
 <div class="q" data-correct="b" data-id="ac5cb54">
@@ -220,15 +143,92 @@
   <div class="explain"><span class="tag">Module 6</span> τ* = Select({τ_i}, {score_θ(τ_i, observations)}). "A trajectory vocabulary turns continuous planning into candidate evaluation." Hydra-MDP's decoder follows VADv2. → <a href="m6/2-planning-after-uniad.html">6.2</a></div>
 </div>
 
+<div class="q" data-correct="b" data-id="db31a30">
+  <p class="prompt">Which of these assignment rules needs the network's current predictions?</p>
+  <div class="opts">
+    <button data-opt="a">An anchor is foreground if its IoU with a ground-truth box is above 0.5</button>
+    <button data-opt="b">A candidate is positive if it is among the top-k by t = s<sup>α</sup> · u<sup>β</sup></button>
+    <button data-opt="c">An anchor is positive if its width and height ratios to the ground-truth box are below τ</button>
+    <button data-opt="d">A nearby grid cell is also assigned if the ground-truth centre is close to a grid boundary</button>
+  </div>
+  <div class="explain"><span class="tag">Module 1</span> s is the predicted score for the ground-truth class and u is the CIoU of the predicted box. The other three compare ground-truth boxes with fixed anchors or grid cells, so they are static. → <a href="m1/3-label-assignment.html">1.3</a></div>
+</div>
+
+<div class="q" data-correct="c" data-id="39f6e8c">
+  <p class="prompt">StreamPETR and BEVFormer both use earlier frames. What does each one carry forward?</p>
+  <div class="opts">
+    <button data-opt="a">StreamPETR: the previous BEV map. BEVFormer: top-K object queries</button>
+    <button data-opt="b">Both: the raw images of the previous frames, encoded again</button>
+    <button data-opt="c">StreamPETR: top-K object queries. BEVFormer: the previous BEV map</button>
+    <button data-opt="d">Both: LiDAR sweeps of the previous frames</button>
+  </div>
+  <div class="explain"><span class="tag">Module 5</span> StreamPETR is object-centric: "propagate top-K object queries frame to frame (memory queue)", with "temporal alignment without BEV projection". BEVFormer uses "temporal self-attention to the previous BEV", warped by ego motion first. → <a href="m5/3-detr3d-petr.html">5.3</a>, <a href="m5/4-bevformer.html">5.4</a></div>
+</div>
+
+<div class="q" data-correct="c" data-id="38f2784">
+  <p class="prompt">A long-range highway LiDAR should also sense velocity. Which design do the slides associate with that?</p>
+  <div class="opts">
+    <button data-opt="a">905 nm with a silicon SiPM receiver</button>
+    <button data-opt="b">905 nm flash illumination with no scanner</button>
+    <button data-opt="c">1550 nm with an InGaAs or coherent receiver</button>
+    <button data-opt="d">Any wavelength, as long as the steering is mechanical</button>
+  </div>
+  <div class="explain"><span class="tag">Module 2</span> 1550 nm allows higher eye-safe transmit power, so longer range, and is compatible with FMCW. The slides place it with robotaxis and long-range highway systems, which accept the cost for range, redundancy and velocity sensing. → <a href="m2/2-wavelength-hardware.html">2.2</a></div>
+</div>
+
+<div class="q" data-correct="d" data-id="06c0350">
+  <p class="prompt">Which statement correctly contrasts TPVFormer and FlashOcc?</p>
+  <div class="opts">
+    <button data-opt="a">TPVFormer uses 2D convolutions only; FlashOcc uses deformable attention on voxel queries</button>
+    <button data-opt="b">TPVFormer finds instances with a centre heatmap; FlashOcc finds them with DETR object queries</button>
+    <button data-opt="c">Both store a dense voxel feature grid and differ only in the loss</button>
+    <button data-opt="d">TPVFormer sums three feature planes; FlashOcc reshapes BEV channels into height</button>
+  </div>
+  <div class="explain"><span class="tag">Module 5</span> TPVFormer keeps three planes and sums them for each point: f_3D(x, y, z) = F_xy(x, y) + F_xz(x, z) + F_yz(y, z). FlashOcc keeps one BEV map: F_2D with C·Z channels is reshaped into C × X × Y × Z. Neither stores a dense voxel feature grid, and neither predicts instances. → <a href="m5/6-occupancy-architectures.html">5.6</a>, <a href="m5/7-efficient-panoptic-occupancy.html">5.7</a></div>
+</div>
+
+<div class="q" data-correct="a" data-id="32d9f2f">
+  <p class="prompt">Which statement about "things" and "stuff" matches the slides?</p>
+  <div class="opts">
+    <button data-opt="a">Things get instance IDs; stuff gets a class only</button>
+    <button data-opt="b">Buildings are things, because buildings can be counted</button>
+    <button data-opt="c">Panoptic segmentation leaves stuff points unlabelled</button>
+    <button data-opt="d">Things are whatever is static; stuff is whatever moves</button>
+  </div>
+  <div class="explain"><span class="tag">Module 2</span> Things (vehicles, pedestrians, cyclists) get instance IDs; stuff (road, sidewalk, vegetation, building) gets a class only. Building is on the stuff list, and panoptic segmentation still gives every point a class. → <a href="m2/5-things-vs-stuff.html">2.5</a></div>
+</div>
+
+<div class="q" data-correct="c" data-id="10db030">
+  <p class="prompt">In DINOv2 the student sees a small local crop and must match the teacher's output for a global crop of the same image. What does this matching teach?</p>
+  <div class="opts">
+    <button data-opt="a">Metric scale from the focal length</button>
+    <button data-opt="b">Robustness to colour shifts and flips</button>
+    <button data-opt="c">Part-to-whole reasoning</button>
+    <button data-opt="d">Which source frame is unoccluded</button>
+  </div>
+  <div class="explain"><span class="tag">Module 4</span> Local-to-global matching: "seeing a tire and outputting the features of a whole car". Robustness to colour shifts or flips is the global-to-global matching. → <a href="m4/4-foundation-depth.html">4.4</a></div>
+</div>
+
 <div class="q" data-correct="a" data-id="cb78ee2">
   <p class="prompt">A team cuts the diffusion steps of its onboard VLA from 10 to 2, and the total latency barely changes. Which explanation fits the slides' latency formula?</p>
   <div class="opts">
-    <button data-opt="a">Action sampling is one of four terms; sensor encoding, context / reasoning and runtime overhead are unchanged</button>
+    <button data-opt="a">Action sampling is only one of the four terms in the sum</button>
     <button data-opt="b">Diffusion steps belong to the sensor-encoding term, which was already small</button>
-    <button data-opt="c">Latency depends only on the number of cameras</button>
+    <button data-opt="c">Latency depends only on the number of cameras, not on the steps</button>
     <button data-opt="d">Fewer diffusion steps make the language model generate more reasoning tokens</button>
   </div>
-  <div class="explain"><span class="tag">Module 6</span> Total latency = sensor encoding + context / reasoning + action sampling + runtime overhead. "Reducing diffusion steps addresses only one part of the deployment cost." → <a href="m6/3-vla-driving.html">6.3</a></div>
+  <div class="explain"><span class="tag">Module 6</span> Total latency = sensor encoding + context / reasoning + action sampling + runtime overhead. The cut touches action sampling only; the other three terms are unchanged. "Reducing diffusion steps addresses only one part of the deployment cost." → <a href="m6/3-vla-driving.html">6.3</a></div>
+</div>
+
+<div class="q" data-correct="a" data-id="c5d9d48">
+  <p class="prompt">Three methods avoid real depth labels in three different ways. Which line is correct?</p>
+  <div class="opts">
+    <button data-opt="a">Monodepth2 rebuilds video frames; DINOv2 matches crops of one image; Depth Anything V2 students learn from a teacher's pseudo labels</button>
+    <button data-opt="b">Monodepth2 matches crops of one image; DINOv2 rebuilds video frames; Depth Anything V2 students learn from a teacher's pseudo labels</button>
+    <button data-opt="c">Monodepth2 learns from pseudo labels; DINOv2 learns from projected LiDAR; Depth Anything V2 rebuilds video frames</button>
+    <button data-opt="d">All three minimize a photometric loss between neighbouring video frames</button>
+  </div>
+  <div class="explain"><span class="tag">Module 4</span> Monodepth2: view synthesis with a photometric loss. DINOv2: the student matches an EMA teacher's output on a different crop. Depth Anything V2: a synthetic-trained teacher labels real images. → <a href="m4/3-monodepth2.html">4.3</a> and <a href="m4/4-foundation-depth.html">4.4</a></div>
 </div>
 
 <h2>Part C: Short answer</h2>
@@ -252,7 +252,7 @@
       <li>Old view, fixed anchors: a box is positive if its anchor IoU crosses a threshold</li>
       <li>It is easy but brittle; example: the RPN's IoU above 0.5, or YOLOv5's anchor-ratio test</li>
       <li>Modern view, dynamic matching: positives are chosen by a cost that combines classification confidence, localization quality and a centre prior</li>
-      <li>Example: the Task-Aligned Assigner in YOLOv8 (also SimOTA in YOLOX)</li>
+      <li>Example: the Task-Aligned Assigner in YOLOv8 (also accepted: SimOTA in YOLOX, Task-Aligned Learning in PP-YOLOE/YOLOv6, consistent dual assignments in YOLOv10)</li>
     </ul>
   </div>
   <div class="part">
@@ -271,7 +271,7 @@
 <div class="q written" data-id="05394e7">
   <p class="prompt">Faster training, then faster inference.</p>
   <div class="part">
-    <p class="pp">(a) Explain what denoising queries are, why they help training, and why they cost nothing at inference.</p>
+    <p class="pp">(a) Explain what DN-DETR's denoising queries are, why they help training, and why they cost nothing at inference.</p>
     <textarea></textarea>
     <ul class="rubric">
       <li>Copies of the ground-truth boxes with noise on centre and size (and some labels flipped), fed to the decoder as extra queries</li>
@@ -352,7 +352,7 @@
   <div class="part">
     <p class="pp">(a) Explain the problem with VoxelNet that SECOND addresses, and how.</p>
     <textarea></textarea>
-    <ul class="rubric">
+    <ul class="rubric" data-need="2">
       <li>VoxelNet runs 3D convolution over a voxel grid in which most voxels are empty: high computational cost</li>
       <li>SECOND replaces it with sparse convolution, computed only at active (occupied) coordinates</li>
       <li>SECOND also fixes the heading loss: sine-based angle loss plus a direction classifier</li>
@@ -368,7 +368,7 @@
     </ul>
   </div>
   <div class="part">
-    <p class="pp">(c) State what PointPillars trades away, and when the slides still recommend it.</p>
+    <p class="pp">(c) State what PointPillars trades away and what it gains, and when the slides still recommend it.</p>
     <textarea></textarea>
     <ul class="rubric">
       <li>Vertical structure is compressed, which hurts tall or complex scenes</li>
@@ -417,8 +417,8 @@
   <div class="part">
     <p class="pp">(b) Give two ways the slides list for getting metric depth from such a model.</p>
     <textarea></textarea>
-    <ul class="rubric">
-      <li>Scale from intrinsics: d_metric = d_canonical · f / f_canonical</li>
+    <ul class="rubric" data-need="2">
+      <li>Scale from intrinsics: d_metric = d_canonical · f / f_canonical, for a depth predicted for a canonical camera</li>
       <li>Scale from a few LiDAR points, or from multi-view geometry</li>
       <li>A metric head or fine-tune: ZoeDepth's metric bins, or DA-V2-Metric-Outdoor's DPT metric head</li>
     </ul>
@@ -432,7 +432,7 @@
       <li>Choose the model that improves BEV, occupancy or detection downstream; or: report error per range bin</li>
     </ul>
   </div>
-  <div class="explain"><span class="tag">Module 4</span> Tick any two in (b). → <a href="m4/4-foundation-depth.html">4.4</a> and <a href="m4/2-depth-types-gt-metrics.html">4.2</a></div>
+  <div class="explain"><span class="tag">Module 4</span> <span class="tag add">added precision</span> In (b), the focal length alone cannot turn an arbitrary relative output into metres: it cannot recover both scale and shift. →<a href="m4/4-foundation-depth.html">4.4</a> and <a href="m4/2-depth-types-gt-metrics.html">4.2</a></div>
 </div>
 
 <div class="q written" data-id="457ae62">
@@ -440,7 +440,7 @@
   <div class="part">
     <p class="pp">(a) Describe the direction in which each one connects the images and the BEV grid.</p>
     <textarea></textarea>
-    <ul class="rubric">
+    <ul class="rubric" data-need="2">
       <li>BEVDepth goes from image to BEV (bottom-up): every pixel's feature is lifted by a depth distribution and splatted into the grid</li>
       <li>BEVFormer goes from BEV to image (top-down): each BEV-cell query projects reference points into the cameras and samples features there</li>
       <li>The slides: LSS-style methods work "bottom-up"; BEVFormer "reverses this paradigm"</li>
@@ -449,7 +449,7 @@
   <div class="part">
     <p class="pp">(b) Explain how each one handles depth.</p>
     <textarea></textarea>
-    <ul class="rubric">
+    <ul class="rubric" data-need="2">
       <li>BEVDepth: an explicit depth distribution per pixel, supervised by projected LiDAR</li>
       <li>BEVFormer: no explicit depth bins; attention samples the images at projected 3D reference points (several heights on a pillar)</li>
       <li>It "still relies on geometric reference points"; no family eliminates projective ambiguity</li>
@@ -462,10 +462,9 @@
       <li>BEVFormer: temporal self-attention with the previous BEV, warped by ego motion</li>
       <li>Lift-splat family: BEVDet4D concatenates the ego-motion-aligned previous BEV with the current one</li>
       <li>Time gives velocity (and depth cues, and help with occluded objects); a single frame cannot give velocity</li>
-      <li>Limit: ego-motion compensation aligns only the static world; moving objects remain misaligned</li>
     </ul>
   </div>
-  <div class="explain"><span class="tag">Module 5</span> The two differ in direction and in where depth is written down. Both add time the same way: align the previous BEV by ego motion, then fuse. → <a href="m5/4-bevformer.html">5.4</a>, <a href="m5/2-bevdet-bevdepth.html">5.2</a></div>
+  <div class="explain"><span class="tag">Module 5</span> The two differ in direction and in where depth is written down. Both add time the same way: align the previous BEV by ego motion, then fuse. The limit of that: ego-motion compensation aligns only the static world; moving objects remain misaligned. → <a href="m5/4-bevformer.html">5.4</a>, <a href="m5/2-bevdet-bevdepth.html">5.2</a></div>
 </div>
 
 <div class="q written" data-id="acc772a">
@@ -486,8 +485,8 @@
     <ul class="rubric">
       <li>Commands remove some ambiguity, but not all: under "go straight", passing left and passing right are both valid</li>
       <li>Squared-error regression prefers the mean of the valid targets, and the mean can fall inside the obstacle</li>
-      <li>A distribution needs mode coverage and good selection</li>
-      <li>More hypotheses help only if the model covers and ranks the relevant alternatives</li>
+      <li>It must cover the relevant alternatives (mode coverage)</li>
+      <li>It must rank them well (good selection); more hypotheses help only if both hold</li>
     </ul>
   </div>
   <div class="explain"><span class="tag">Module 6</span> → <a href="m6/2-planning-after-uniad.html">6.2</a></div>

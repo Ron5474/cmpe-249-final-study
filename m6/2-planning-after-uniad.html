@@ -28,17 +28,8 @@
 <details class="layer" open>
 <summary><span class="ln">1</span>Big picture</summary>
 
-<p>The slides sort the work after UniAD by three design decisions. <span class="tag">L26 p11</span></p>
-<div class="scroll"><table>
-  <tr><th>Design axis</th><th>Question</th><th>Representative directions</th></tr>
-  <tr><td>Scene representation</td><td>Which evidence reaches the planner?</td><td>VAD vectors, SparseDrive instances, shared features</td></tr>
-  <tr><td>Action distribution</td><td>How are valid alternatives represented?</td><td>Regression, vocabulary scoring, diffusion / flow</td></tr>
-  <tr><td>Training and validation</td><td>Where do labels and outcome feedback come from?</td><td>Imitation, privileged scoring, simulation, RL</td></tr>
-</table></div>
-<p>This page takes one method per answer. <strong>PARA-Drive</strong> tests the first axis <span class="tag add">my inference</span>: must planning wait for the other modules? The rest is the second axis, and it starts with a failure.</p>
-
 <h3>The failure: one answer for two valid futures</h3>
-<p>An obstacle blocks the lane. Some drivers pass on the left, some on the right. A <strong>regression</strong> planner outputs one trajectory and is trained to be close, on average, to what drivers did. The closest single path to both groups is the middle. "The mean can fall inside an obstacle." <span class="tag">L26 p13</span></p>
+<p>An obstacle blocks the lane. In the same scene, with the same navigation command, some drivers pass on the left and some on the right. A <strong>regression</strong> planner outputs one trajectory, and squared error pulls it toward the average of what drivers did in that situation. If the two sides are about equally common, the average is the middle: "The mean can fall inside an obstacle." <span class="tag">L26 p13</span> <span class="tag add">added precision</span> An uneven split moves the average toward the larger group.</p>
 
 <div class="demo">
   <b class="hd">Demo: two valid paths, one answer</b>
@@ -46,10 +37,20 @@
   <canvas id="fork"></canvas>
   <div class="ctl"><label>Drivers who pass on the left <input type="range" id="fork-p" min="0" max="100" value="50" step="5"></label></div>
   <p class="read" id="fork-read"></p>
-  <p class="note"><span class="tag add">added for intuition</span> Toy model, not to scale. Valid targets are +2 m (left) and −2 m (right), as on the slide. The obstacle is 2 m wide and the car 1.8 m, so a path is clear beyond ±1.9 m. Vocabulary scores are a hand-written closeness to the demonstrations, not a trained network.</p>
+  <p class="note"><span class="tag add">added for intuition</span> Toy model, not to scale. Thin lines: 20 example drivers. Valid targets are +2 m (left) and −2 m (right), as on the slide. The obstacle is 2 m wide and the car 1.8 m, so a path is clear beyond ±1.9 m. Vocabulary scores are a hand-written closeness to the demonstrations, not a trained network.</p>
 </div>
 
 <p>The fix is to output several candidates and choose. A <strong>trajectory vocabulary</strong> is a fixed list of complete candidate paths that a network scores. <strong>Diffusion</strong> generates candidates by cleaning up noise. Both keep the left pass and the right pass as separate options.</p>
+
+<h3>The three design decisions</h3>
+<p>That failure belongs to the second of three design decisions by which the slides sort the work after UniAD. <span class="tag">L26 p11</span></p>
+<div class="scroll"><table>
+  <tr><th>Design axis</th><th>Question</th><th>Representative directions</th></tr>
+  <tr><td>Scene representation</td><td>Which evidence reaches the planner?</td><td>VAD vectors, SparseDrive instances, shared features</td></tr>
+  <tr><td>Action distribution</td><td>How are valid alternatives represented?</td><td>Regression, vocabulary scoring, diffusion / flow</td></tr>
+  <tr><td>Training and validation</td><td>Where do labels and outcome feedback come from?</td><td>Imitation, privileged scoring, simulation, RL</td></tr>
+</table></div>
+<p>This page takes one method per answer. <strong>PARA-Drive</strong> tests the first axis <span class="tag add">my inference</span>: must planning wait for the other modules? The rest is the second axis: the failure above and its fixes.</p>
 
 <div class="q" data-correct="t" data-id="d8923cb">
   <p class="prompt">If −2 m and +2 m are equally common valid lateral targets, squared-error regression prefers 0 m.</p>
@@ -175,7 +176,7 @@
 
 <h3>Regression averaging, in the slide's numbers</h3>
 <p class="formula">argmin_ŷ  ½(ŷ + 2)² + ½(ŷ − 2)²  =  0</p>
-<p>ŷ is the predicted lateral target. Predicting +2 costs ½·16 = 8. Predicting 0 costs ½·4 + ½·4 = 4, the minimum. So the loss itself prefers the path through the obstacle. <span class="tag">L26 p13</span></p>
+<p>ŷ is the predicted lateral target. The ½ weights say both targets "appear equally often under the available context". Predicting +2 costs ½·16 = 8. Predicting 0 costs ½·4 + ½·4 = 4, the minimum. So the loss itself prefers the path through the obstacle. <span class="tag">L26 p13</span></p>
 <ul>
   <li>"Commands remove some ambiguity, but not all." <span class="tag add">added for intuition</span> "Go straight" does not say which side to pass.</li>
   <li>"A distribution needs mode coverage and good selection." A <em>mode</em> is one cluster of valid answers, such as "pass left". <span class="tag add">added precision</span> This "multimodal" means several valid outputs, not several sensors.</li>
@@ -238,7 +239,6 @@
       <li>Two valid targets (−2 m and +2 m) appear equally often under the same context</li>
       <li>Squared-error regression prefers their mean, 0 m</li>
       <li>The mean can fall inside the obstacle: a path no driver drove</li>
-      <li>Navigation commands remove some ambiguity, but not all</li>
     </ul>
   </div>
   <div class="part">
@@ -251,7 +251,7 @@
       <li>DiffusionDrive: multimodal anchors, a truncated trained schedule, scene-conditioned refinement, then candidate selection</li>
     </ul>
   </div>
-  <div class="explain">Both fixes need the same two things the slide asks of any output distribution: mode coverage and good selection.</div>
+  <div class="explain">Both fixes need the same two things the slide asks of any output distribution: mode coverage and good selection. Not asked in (b): a navigation command does not prevent the failure, because "commands remove some ambiguity, but not all".</div>
 </div>
 </details>
 
@@ -302,9 +302,9 @@ document.addEventListener("DOMContentLoaded", function () {
   var redraw = FG.canvas(cv, function (ctx, w, h) {
     var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), ok = FG.css("--ok"), bad = FG.css("--bad"), rule = FG.css("--rule");
     var p = +ps.value / 100, right = mode === "voc" ? (w < 460 ? 58 : 84) : 0, v = road(ctx, w, h, right);
-    var nL = Math.round(p * 10);
-    for (var i = 0; i < 10; i++) (function (i) {
-      var a = (i < nL ? 2 : -2) + ((i * 7) % 5 - 2) * 0.07;
+    var ND = 20, nL = Math.round(p * ND);   // 20 example drivers: one per 5% step of the slider
+    for (var i = 0; i < ND; i++) (function (i) {
+      var a = (i < nL ? 2 : -2) + ((i * 7) % ND - 9.5) / 9.5 * 0.08;   // jitter of at most 0.08 m keeps every driver outside the ±1.9 m clearance
       curve(ctx, v, function (s) { return a * rise(s); }, mu, 1, 0.55);
     })(i);
     ctx.font = "11px sans-serif"; ctx.textAlign = "left";
@@ -315,7 +315,7 @@ document.addEventListener("DOMContentLoaded", function () {
       ctx.fillText("regressed path: " + fmt(m), v.X(28), v.Y(m) + (m >= 0 ? -8 : 16));
       ctx.fillStyle = mu;
       if (nL > 0) ctx.fillText("drivers, left: +2 m", v.X(7), v.Y(3.4));
-      if (nL < 10) ctx.fillText("drivers, right: −2 m", v.X(7), v.Y(-3.9));
+      if (nL < ND) ctx.fillText("drivers, right: −2 m", v.X(7), v.Y(-3.9));
       read.textContent = "Left " + Math.round(p * 100) + "%, right " + Math.round((1 - p) * 100) + "%. Squared-error regression outputs the average: " + fmt(m) + ".\n" +
         (hit ? "That path hits the obstacle. No driver in the data drove it."
              : "Only one manoeuvre is in the data, so the average is a real path. Regression is fine here.");
