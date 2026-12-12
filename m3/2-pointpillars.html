@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3.2 PointPillars and the voxel detectors before it</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+<script src="../assets/scene.js" defer></script>
+</head>
+<body data-page="m3-2" data-path="m3/2-pointpillars.html" data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 3</a> › Topic 2 of 4</p>
+<p class="kicker">Module 3 · 3D detection · slides L18 p17, p19–29 · L19 p3–20</p>
+<h1>PointPillars and the voxel detectors before it</h1>
+<p class="subtitle">Stand the points up in columns, flatten the columns into an image, then detect with an ordinary 2D network and anchor boxes.</p>
+
+<div class="fit">
+  <b class="hd">Where this fits</b>
+  <div class="flow"><span>LiDAR points</span><i>→</i><span class="here">Voxels or pillars</span><i>→</i><span>Backbone</span><i>→</i><span>Detection head</span><i>→</i><span>3D boxes</span><i>→</i><span>Benchmark score</span></div>
+  <dl>
+    <dt>Builds on</dt><dd><a href="../m2/3-representations.html">Point cloud representations</a>: voxels and pillars. <a href="../m1/3-label-assignment.html">Label assignment</a>: anchors and IoU in 2D.</dd>
+    <dt>Feeds</dt><dd><a href="3-centerpoint.html">CenterPoint</a> keeps the top-view feature map and replaces the anchor head. <a href="4-sparse-and-modern.html">Sparse backbones</a> continue the SECOND line.</dd>
+    <dt>Why driving needs it</dt><dd>"For driving, many objects rest on the ground plane; BEV is a strong inductive bias." <span class="tag">L18 p28</span></dd>
+  </dl>
+</div>
+
+<details class="layer" open>
+<summary><span class="ln">1</span>Big picture</summary>
+
+<p>A LiDAR sweep is an unordered list of points, and a convolutional network needs a grid. <a href="../m2/3-representations.html">Module 2</a> gave two grids: voxels (small 3D boxes) and pillars (tall columns). Three detectors turn them into 3D boxes.</p>
+
+<svg class="diagram" viewBox="0 0 680 112" role="img" aria-label="Family tree of LiDAR detectors from MV3D in 2017 to CenterPoint and BEVFusion">
+  <rect class="d-box" x="1" y="8" width="70" height="44" rx="4"/><text class="d-text" x="36" y="27" text-anchor="middle">MV3D</text><text class="d-small" x="36" y="43" text-anchor="middle">2017</text>
+  <rect class="d-box" x="80" y="8" width="90" height="44" rx="4" style="stroke:var(--accent)"/><text class="d-text" x="125" y="27" text-anchor="middle">VoxelNet</text><text class="d-small" x="125" y="43" text-anchor="middle">2018</text>
+  <rect class="d-box" x="179" y="8" width="90" height="44" rx="4" style="stroke:var(--accent)"/><text class="d-text" x="224" y="27" text-anchor="middle">SECOND</text><text class="d-small" x="224" y="43" text-anchor="middle">2018</text>
+  <rect class="d-box" x="278" y="8" width="98" height="44" rx="4" style="stroke:var(--accent)"/><text class="d-text" x="327" y="27" text-anchor="middle">PointPillars</text><text class="d-small" x="327" y="43" text-anchor="middle">2019</text>
+  <rect class="d-box" x="385" y="8" width="140" height="44" rx="4"/><text class="d-text" x="455" y="27" text-anchor="middle" style="font-size:12px">PointRCNN, PV-RCNN</text><text class="d-small" x="455" y="43" text-anchor="middle">2019–2020</text>
+  <rect class="d-box" x="534" y="8" width="145" height="44" rx="4"/><text class="d-text" x="606" y="27" text-anchor="middle" style="font-size:12px">CenterPoint, BEVFusion</text><text class="d-small" x="606" y="43" text-anchor="middle">2021–2023+</text>
+  <path class="d-line" d="M71 30h9M170 30h9M269 30h9M376 30h9M525 30h9"/>
+  <path class="d-dash" d="M1 64h70M179 64h197M534 64h145"/>
+  <text class="d-small" x="1" y="80">early, now</text><text class="d-small" x="1" y="94">rarely used</text>
+  <text class="d-small" x="277" y="80" text-anchor="middle">still useful baselines:</text><text class="d-small" x="277" y="94" text-anchor="middle">"they are simple and fast"</text>
+  <text class="d-small" x="679" y="80" text-anchor="end">modern practice:</text><text class="d-small" x="679" y="94" text-anchor="end">centre-based BEV, fusion</text>
+</svg>
+<p class="caption">This page covers VoxelNet, SECOND and PointPillars (outlined). <span class="tag">L18 p17</span></p>
+
+<div class="scroll"><table>
+  <tr><th>Detector</th><th>Grid</th><th>What runs on it</th><th>The price (slide)</th></tr>
+  <tr><td><strong>VoxelNet</strong></td><td>3D voxels</td><td>3D convolution</td><td>"inefficient because most voxels are empty" <span class="tag">L18 p20</span></td></tr>
+  <tr><td><strong>SECOND</strong></td><td>3D voxels</td><td>Sparse 3D convolution, "only at occupied voxel locations"</td><td>"sparse-kernel implementation" <span class="tag">L18 p19, p24</span></td></tr>
+  <tr><td><strong>PointPillars</strong></td><td>Pillars: no height slices</td><td>2D convolution only</td><td>"vertical structure is compressed" <span class="tag">L19 p3</span></td></tr>
+</table></div>
+
+<p>"PointPillars collapses the vertical dimension early, enabling fast 2D convolution in BEV." <span class="tag">L19 p3</span> BEV is the bird's-eye view, the scene from above. It takes three moves: group points into pillars, summarize each pillar as a feature vector, and scatter the vectors back onto the ground grid as a "pseudo-image".</p>
+
+<div class="demo">
+  <b class="hd">Demo: from points to a pseudo-image</b>
+  <div class="ctl">
+    <span class="seg" id="pp-mode">
+      <button data-v="points" class="on">1 Points</button>
+      <button data-v="pillars">2 Pillars</button>
+      <button data-v="features">3 Features</button>
+      <button data-v="scatter">4 Scatter</button>
+    </span>
+  </div>
+  <canvas id="pp"></canvas>
+  <div class="ctl">
+    <label>Pillar size <input type="range" id="pp-c" min="0.5" max="2" value="1" step="0.25"></label>
+    <label>Follow pillar <input type="range" id="pp-k" min="0" max="1000" value="500" step="1"></label>
+  </div>
+  <div class="legend" id="pp-leg"></div>
+  <p class="read" id="pp-read"></p>
+  <p class="note">Press the four buttons in order, then move "Follow pillar". The list order means nothing, but each entry remembers its cell, so scatter can put it back.</p>
+  <p class="note"><span class="tag add">how this toy is set up</span> The feature is one hand-picked number, the pillar's highest point. PointPillars learns 64 numbers per pillar. The slide's KITTI grid is 432 × 496 cells with about 14k non-empty pillars.</p>
+</div>
+
+<div class="q" data-correct="f" data-id="9c33f98">
+  <p class="prompt">PointPillars needs sparse 3D convolution to process its pillars.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. It is "end-to-end learning with only 2D convolutional layers". Not slicing height "completely eliminates the need for expensive, complicated 3D sparse convolutions". <span class="tag">L18 p26, p28</span></div>
+</div>
+
+<div class="q" data-correct="t" data-id="7b248ae">
+  <p class="prompt">In a pillar grid, two points above the same ground cell fall in the same pillar, whatever their heights.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. "No 3D voxel height bins; all vertical points in a cell form one pillar." Height survives only as a number inside each point's features.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">2</span>How it works</summary>
+
+<h3>The pipeline, step by step</h3>
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 84" role="img" aria-label="PointPillars pipeline: points, pillars, pillar feature net, scatter, 2D backbone, anchor head, NMS">
+    <g data-s="1"><rect class="d-box" x="1" y="8" width="86" height="40" rx="4"/><text class="d-text" x="44" y="33" text-anchor="middle">Points</text><text class="d-small" x="44" y="66" text-anchor="middle">N × 4</text></g>
+    <g data-s="2"><rect class="d-box" x="100" y="8" width="86" height="40" rx="4"/><text class="d-text" x="143" y="33" text-anchor="middle">Pillars</text><text class="d-small" x="143" y="66" text-anchor="middle">P × N × D</text></g>
+    <g data-s="3"><rect class="d-box" x="199" y="8" width="86" height="40" rx="4"/><text class="d-text" x="242" y="33" text-anchor="middle">Pillar net</text><text class="d-small" x="242" y="66" text-anchor="middle">P × C</text></g>
+    <g data-s="4"><rect class="d-box" x="298" y="8" width="86" height="40" rx="4"/><text class="d-text" x="341" y="33" text-anchor="middle">Scatter</text><text class="d-small" x="341" y="66" text-anchor="middle">C × H × W</text></g>
+    <g data-s="5"><rect class="d-box" x="397" y="8" width="86" height="40" rx="4"/><text class="d-text" x="440" y="33" text-anchor="middle">2D backbone</text><text class="d-small" x="440" y="66" text-anchor="middle">384 × H/2 × W/2</text></g>
+    <g data-s="6"><rect class="d-box" x="496" y="8" width="86" height="40" rx="4"/><text class="d-text" x="539" y="33" text-anchor="middle">Anchor head</text><text class="d-small" x="539" y="66" text-anchor="middle">cls · box · dir</text></g>
+    <g data-s="7"><rect class="d-box" x="595" y="8" width="84" height="40" rx="4"/><text class="d-text" x="637" y="33" text-anchor="middle">NMS</text><text class="d-small" x="637" y="66" text-anchor="middle">final boxes</text></g>
+    <path class="d-line" d="M87 28h13M186 28h13M285 28h13M384 28h13M483 28h13M582 28h13"/>
+  </svg>
+  <div class="step" data-label="Points"><h4>Raw points: N × 4</h4><p>N points, each (x, y, z, r): position and reflectance. Points outside the detection range are dropped first. <span class="tag">L19 p4–5</span></p></div>
+  <div class="step" data-label="Pillars"><h4>Group into pillars: P × N × D</h4><p>Lay a grid on the ground only. All points above one cell form one pillar. Keep the non-empty pillars, at most P of them, with at most N points each, padded with zeros. Each point is extended to D numbers (layer 3). <span class="tag">L18 p29</span></p></div>
+  <div class="step" data-label="Pillar net"><h4>Pillar Feature Net: P × C</h4><p>"Per-point features → shared MLP → max-pool per pillar." An MLP is a small fully connected network; shared means the same weights for every point. The max over a pillar's points leaves one vector of C = 64 numbers. <span class="tag">L19 p3, p8</span></p></div>
+  <div class="step" data-label="Scatter"><h4>Scatter: C × H × W</h4><p>"Scatter pillar embeddings into a dense BEV feature map." Each vector is written into its own grid cell; empty cells stay zero. The result can be treated "exactly like a standard digital photograph (a 'pseudo-image')". <span class="tag">L19 p3, p9</span></p></div>
+  <div class="step" data-label="2D backbone"><h4>2D CNN backbone</h4><p>Three blocks shrink the map step by step. Each output is upsampled to one common size and the three are concatenated: 128 + 128 + 128 = 384 channels. It "combines fine spatial detail with larger receptive fields, similar to an FPN". <span class="tag">L19 p10–11</span></p></div>
+  <div class="step" data-label="Anchor head"><h4>Anchor head: class, box, direction</h4><p>"For each BEV location, multiple oriented anchors are scored and refined." Three outputs per anchor: class scores, 7 box corrections, 2 direction bins. <span class="tag">L19 p12</span></p></div>
+  <div class="step" data-label="NMS"><h4>Score threshold and NMS</h4><p>Non-maximum suppression (NMS) "keeps high-confidence boxes and removes redundant overlaps", because "dense anchors produce many overlapping boxes around the same object". <span class="tag">L19 p19</span></p></div>
+</div>
+
+<div class="drill order" data-answer="Raw points|Pillars|Pillar Feature Net|Scatter to pseudo-image|2D backbone|Anchor head|NMS">
+  <p class="prompt"><strong>Rebuild the pipeline.</strong> Put the stages in order.</p>
+</div>
+
+<h3>Why the max-pool</h3>
+<p>"A single pillar might contain 50 LiDAR points... a neural network needs a single, fixed-size summary." <span class="tag">L18 p27</span> The max does that, and it is symmetric: "the output does not depend on the ordering of points inside a pillar. This is the PointNet idea applied locally." <span class="tag">L19 p8</span></p>
+
+<h3>What an anchor is</h3>
+<p>An <strong>anchor</strong> is a template box of a typical size, placed at every cell of the BEV map. The head does not invent boxes. It scores each anchor and predicts corrections to it. The slide's example has 6 anchors per cell: 3 classes × 2 rotations (0° and 90°).</p>
+<p class="formula">num_anchors = H × W × num_classes × num_rotations = 248 × 216 × 3 × 2 = 321,408</p>
+<p>"Dense prediction: every anchor is a candidate 3D box." <span class="tag">L19 p12, p14</span></p>
+
+<h3>The three detectors side by side</h3>
+<div class="compare" data-title="Pick two detectors" data-a="SECOND" data-b="PointPillars">
+<script type="application/json">
+{"axes":["Grid","Network on the grid","Detection head","Strength (slide)","Weakness (slide)"],
+ "items":{
+  "VoxelNet":["3D voxels; Voxel Feature Encoding (VFE) turns the points in each voxel into one feature","3D convolution middle layers, then height is collapsed to BEV","Region Proposal Network on the BEV map","\"End-to-end trainable\"; \"avoids information bottlenecks introduced by manual feature engineering\"","\"Dense 3D convolution is inefficient because most voxels are empty\""],
+  "SECOND":["3D voxels, as in VoxelNet","Sparse 3D convolution: \"computes only at active coordinates\"","As VoxelNet, plus a direction classifier and focal loss","\"Sparse 3D CNNs preserve height and shape detail\"","\"Memory bandwidth and sparse-kernel implementation dominate runtime\""],
+  "PointPillars":["Pillars: a ground grid with one height bin","2D convolution only, on the pseudo-image","Anchors: class, box and direction maps","\"Extremely simple and fast\"","\"Vertical structure is compressed, hurting tall/complex scenes\""]}}
+</script>
+</div>
+<p><span class="tag">L18 p19–24</span> <span class="tag">L19 p3</span></p>
+
+<div class="q" data-correct="b" data-id="e2e3881">
+  <p class="prompt">What does the scatter step do?</p>
+  <div class="opts">
+    <button data-opt="a">It pools the points of one pillar into a single vector</button>
+    <button data-opt="b">It writes each pillar's feature vector back into its grid cell, giving a dense C × H × W map</button>
+    <button data-opt="c">It removes boxes that overlap a higher-scoring box</button>
+    <button data-opt="d">It spreads the points of a pillar over several height bins</button>
+  </div>
+  <div class="explain">Scatter turns the list of pillar vectors (P × C) into the BEV pseudo-image (C × H × W). Option a is the Pillar Feature Net; option c is NMS.</div>
+</div>
+
+<div class="q" data-correct="c" data-id="7218008">
+  <p class="prompt">Why does the Pillar Feature Net end with a max over the points of each pillar?</p>
+  <div class="opts">
+    <button data-opt="a">To keep only the highest point of the pillar</button>
+    <button data-opt="b">To reduce the number of non-empty pillars</button>
+    <button data-opt="c">To get one fixed-size vector per pillar that does not depend on the order of its points</button>
+    <button data-opt="d">To decide which way each object is heading</button>
+  </div>
+  <div class="explain">A pillar holds a variable number of points; the max gives one C-dimensional vector and is symmetric (permutation invariant). It is taken over learned features, channel by channel, not over raw height.</div>
+</div>
+
+<div class="q" data-correct="a" data-id="807fcbd">
+  <p class="prompt">In the slide's head, each BEV location has 6 anchors. Where does the 6 come from?</p>
+  <div class="opts">
+    <button data-opt="a">3 classes × 2 rotations</button>
+    <button data-opt="b">3 backbone blocks × 2 direction bins</button>
+    <button data-opt="c">7 box values minus the height</button>
+    <button data-opt="d">6 anchor sizes shared by all classes</button>
+  </div>
+  <div class="explain">One anchor size per class (car, pedestrian, cyclist), each at 0° and 90°. That is why the class map has 6 × 3 = 18 channels and the box map 6 × 7 = 42.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">3</span>Exam detail</summary>
+
+<h3>Two sets of numbers on the slides</h3>
+<div class="scroll"><table>
+  <tr><th></th><th>Paper <span class="tag">L18 p29</span></th><th>OpenPCDet on KITTI <span class="tag">L19 p5–9</span></th></tr>
+  <tr><td>D, numbers per point</td><td>9</td><td>10</td></tr>
+  <tr><td>N, points per pillar</td><td>100</td><td>32</td></tr>
+  <tr><td>P, non-empty pillars</td><td>12,000</td><td>14,290 in the example scan</td></tr>
+  <tr><td>Pillar size</td><td></td><td>0.16 × 0.16 × 4 m</td></tr>
+  <tr><td>Pseudo-image</td><td>(C, H, W)</td><td>64 × 496 × 432</td></tr>
+</table></div>
+<p>The grid follows from the range: x cells = (69.12 − 0) / 0.16 = 432, y cells = 496, z cells = (1 − (−3)) / 4 = 1. "Why one z-bin?" Because "the network learns height-related features inside each pillar using point offsets". <span class="tag">L19 p6</span></p>
+
+<h3>Inside the Pillar Feature Net</h3>
+<p class="formula">p = [x, y, z, r, x_c, y_c, z_c, x_p, y_p, z_p]
+h_i = ReLU(BN(W · p_i))        f_p = max_{i = 1..N_p} h_i</p>
+<ul>
+  <li><strong>x_c, y_c, z_c</strong>: offset from the mean of the pillar's points. "Captures object-local shape."</li>
+  <li><strong>x_p, y_p, z_p</strong>: offset from the pillar's centre. "Anchors features to metric grid."</li>
+  <li>"Original paper describes 9D features; OpenPCDet commonly uses 10D by including z-center offset as well." <span class="tag">L19 p7</span></li>
+</ul>
+<p>Shapes: [M, 32, 10] → [M, 32, 64] → max over points → [M, 64]. Scatter then places each pillar at index = x_idx + y_idx · N_x + z_idx · N_x · N_y; with one z-bin, z_idx = 0. <span class="tag">L19 p8–9</span></p>
+
+<h3>Backbone and head shapes</h3>
+<p class="formula">block 1:  64 × 248 × 216  (stride 2)     block 2: 128 × 124 × 108  (stride 4)     block 3: 256 × 62 × 54  (stride 8)
+upsample 1×, 2×, 4×  →  3 maps of 128 × 248 × 216  →  concatenate: 384 × 248 × 216
+cls: 6 × 3 = 18 channels       box: 6 × 7 = 42       dir: 6 × 2 = 12</p>
+<p><span class="tag">L19 p10–12</span></p>
+
+<h3>Training the anchors</h3>
+<p><strong>Which anchors learn what.</strong> "Positive if IoU(anchor, gt) ≥ τ_pos; negative if IoU ≤ τ_neg; ignored otherwise." <span class="tag">L19 p14</span></p>
+<svg class="diagram" viewBox="0 0 680 124" role="img" aria-label="One ground-truth box with a positive, an ignored and a negative anchor">
+  <rect x="60" y="34" width="150" height="56" rx="2" style="fill:var(--accent);opacity:.18"/>
+  <rect class="d-line" x="60" y="34" width="150" height="56" rx="2"/>
+  <text class="d-small" x="60" y="26">ground truth</text>
+  <rect class="d-accent" x="74" y="40" width="136" height="50" rx="2"/>
+  <rect class="d-dash" x="150" y="52" width="136" height="50" rx="2"/>
+  <rect class="d-line" x="330" y="46" width="136" height="50" rx="2" style="opacity:.45"/>
+  <text class="d-acc-text" x="492" y="30">positive: high IoU</text><text class="d-small" x="492" y="45">class label + box targets</text>
+  <text class="d-text" x="492" y="67">ignored (dashed): in between</text><text class="d-small" x="492" y="82">masked out of the loss</text>
+  <text class="d-text" x="492" y="104">negative: low IoU</text><text class="d-small" x="492" y="119">background, class loss only</text>
+</svg>
+<p><strong>What a positive anchor regresses.</strong> Residuals between the ground truth (g) and the anchor (a):</p>
+<p class="formula">d_a = √(l_a² + w_a²)
+t_x = (x_g − x_a) / d_a     t_y = (y_g − y_a) / d_a     t_z = (z_g − z_a) / h_a
+t_l = log(l_g / l_a)        t_w = log(w_g / w_a)        t_h = log(h_g / h_a)        t_θ = θ_g − θ_a</p>
+<p>"Offsets are scale-normalized so cars, pedestrians, and cyclists can share a stable regression target distribution." Decoding reverses it: x = t_x · d_a + x_a, l = exp(t_l) · l_a. <span class="tag">L19 p13</span></p>
+<p class="formula">L = L_cls + β · L_box + γ · L_dir</p>
+<ul>
+  <li><strong>L_cls</strong>, focal loss, FL(p_t) = −α_t (1 − p_t)^γ log(p_t): "Down-weights easy negatives; crucial because most anchors are background."</li>
+  <li><strong>L_box</strong>, SmoothL1(t_pred − t_target): "Applied only to positive anchors."</li>
+  <li><strong>L_dir</strong>, CrossEntropy(dir_bin): "Fixes heading bin ambiguity after continuous angle regression." <span class="tag">L19 p15</span></li>
+</ul>
+
+<h3>The heading problem, from VoxelNet to SECOND</h3>
+<p>VoxelNet put Smooth L1 on θ. A box that fits perfectly but points the opposite way (off by π) got "a massively high loss". SECOND fixed it in two parts. <span class="tag">L18 p25</span></p>
+<p class="formula">L_θ = SmoothL1( sin(θ_p − θ_t) )</p>
+<p>The sine is 0 for a reversed box, so it "treats the front and the back of a car as the exact same thing". A separate <strong>direction classifier</strong> then picks front or back. PointPillars' dir map is that classifier.</p>
+
+<h3>VoxelNet and SECOND in brief</h3>
+<ul>
+  <li><strong>VoxelNet</strong>: f_j = VFE(v_j). The points in voxel j (at most T, by random sampling) get their offset to the voxel's centroid, pass a small network, and are max-pooled. Then 3D convolution, then a Region Proposal Network on BEV. <span class="tag">L18 p20–23</span></li>
+  <li><strong>SECOND</strong>: "use sparse convolution to replace 3D convolution"; "added direction classifier, Focal Loss, data augumentation". The formula is in <a href="4-sparse-and-modern.html">topic 4</a>. <span class="tag">L18 p24</span></li>
+</ul>
+<p class="aside"><span class="tag add">my reading</span> One slide (L18 p21) writes Sparse3DConv under the VoxelNet title. The slides before and after it give dense 3D convolution to VoxelNet and the sparse replacement to SECOND; this page follows those.</p>
+
+<div class="q written" data-id="8321be8">
+  <p class="prompt">You are asked to explain PointPillars at a whiteboard.</p>
+  <div class="part">
+    <p class="pp">(a) List the stages from raw points to final boxes, and say what each one outputs.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Pillars: points grouped by ground cell, no height bins; tensor P × N × D</li>
+      <li>Pillar Feature Net: shared MLP per point, max over each pillar; P × C</li>
+      <li>Scatter: vectors written back to their cells; BEV pseudo-image C × H × W</li>
+      <li>2D CNN backbone: multi-scale blocks, upsampled and concatenated</li>
+      <li>Anchor head (class, box, direction maps), then score threshold and NMS</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Compare PointPillars with SECOND: what does each keep, and what does each pay?</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>SECOND: 3D voxels with sparse 3D convolution, computed only at occupied (active) voxels</li>
+      <li>SECOND keeps height and shape detail; pays in sparse-kernel implementation and memory, and depends on voxel size and active voxel count</li>
+      <li>PointPillars: one height bin, so only 2D convolution; simple and fast</li>
+      <li>PointPillars pays with compressed vertical structure, which hurts tall or complex scenes</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Explain how anchors get their training labels, and why the loss has a focal term and a direction term.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Positive if IoU with a ground-truth box ≥ τ_pos, negative if ≤ τ_neg, ignored in between</li>
+      <li>Positives get a class label and box residual targets; negatives only the background class loss</li>
+      <li>Focal loss: most anchors are background, so easy negatives are down-weighted</li>
+      <li>Direction term: angle regression (or the sine loss) cannot tell front from back, so a classifier picks the heading bin</li>
+    </ul>
+  </div>
+  <div class="explain">The design lesson on the slide: "PointPillars trades some vertical structure for high speed and deployment simplicity." <span class="tag">L18 p28</span></div>
+</div>
+</details>
+
+<div class="dots">
+  <b class="hd">Connect the dots</b>
+  <ul>
+    <li><strong>The BEV grid returns.</strong> <a href="3-centerpoint.html">CenterPoint</a> puts a different head on the same kind of map. Camera models build that map from images (<a href="../m5/1-lss.html">LSS</a>, <a href="../m5/2-bevdet-bevdepth.html">BEVDet</a>).</li>
+    <li><strong>Most of space is empty.</strong> VoxelNet wastes work on empty voxels, SECOND skips them, pillars keep only non-empty columns. More in <a href="4-sparse-and-modern.html">topic 4</a>.</li>
+    <li><strong>Who is responsible for this object?</strong> Here: anchors chosen by IoU thresholds, as in <a href="../m1/3-label-assignment.html">2D detection</a>. Next page: the object's centre. <a href="../m1/4-detr-hungarian.html">DETR</a>: one-to-one matching, no NMS.</li>
+    <li><strong>Class imbalance.</strong> Focal loss here because most anchors are background; the same problem shaped the <a href="../m2/4-segmentation-metrics-losses.html">segmentation losses</a>.</li>
+    <li><strong>Heading.</strong> The direction classifier is what <a href="1-benchmarks-metrics.html">mAPH and mAOE</a> reward.</li>
+  </ul>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="1-benchmarks-metrics.html">← Benchmarks and metrics</a><a href="3-centerpoint.html">Next: CenterPoint →</a></nav>
+
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var cv = document.getElementById("pp"), size = document.getElementById("pp-c"), pick = document.getElementById("pp-k"),
+      read = document.getElementById("pp-read"), leg = document.getElementById("pp-leg"), mode = "points";
+  var P = Scene.points, V = Scene.view;
+  var TITLE = {
+    points: "No list yet: the scan is N unordered points.",
+    pillars: "The non-empty pillars as a list, one square each. The order is arbitrary.",
+    features: "Each list entry now carries its pillar's feature (shade).",
+    scatter: "Each entry is written back into its own cell below."
+  };
+  function build(c) {
+    var nx = Math.ceil((V.x1 - V.x0) / c), ny = Math.ceil((V.y1 - V.y0) / c), map = {}, list = [], full = 0;
+    P.forEach(function (p) {
+      var ix = Math.floor((p.x - V.x0) / c), iy = Math.floor((p.y - V.y0) / c);
+      if (ix < 0 || ix >= nx || iy < 0 || iy >= ny) return;
+      var k = ix + iy * nx, e = map[k];
+      if (!e) { e = map[k] = { ix: ix, iy: iy, n: 0, top: 0 }; list.push(e); }
+      e.n++; if (p.z > e.top) e.top = p.z;
+      if (e.n > full) full = e.n;
+    });
+    return { nx: nx, ny: ny, list: list, full: full };
+  }
+  // start on a pillar that holds part of the near car
+  (function () {
+    var L = build(+size.value).list, best = 0;
+    L.forEach(function (e, i) { var x = V.x0 + e.ix + 0.5, y = V.y0 + e.iy + 0.5; if (x > 10 && x < 14 && y > 2 && y < 4 && e.top > L[best].top) best = i; });
+    pick.value = Math.round(1000 * best / (L.length - 1));
+  })();
+  var redraw = FG.canvas(cv, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule"), bg = FG.css("--bg");
+    var c = +size.value, G = build(c), L = G.list, k = Math.round(+pick.value / 1000 * (L.length - 1)), sel = L[k];
+    var stripH = Math.round(w * 0.15), s = w / (V.x1 - V.x0), y0 = stripH + 8, cs = c * s;
+    var X = function (x) { return (x - V.x0) * s; }, Y = function (y) { return y0 + (V.y1 - y) * s; };
+    function shade(e) { return FG.mix(bg, ac, 0.22 + 0.78 * Math.sqrt(Math.min(1, e.top / 6))); }
+    function cellX(e) { return X(V.x0 + e.ix * c); }
+    function cellY(e) { return Y(V.y0 + (e.iy + 1) * c); }
+    ctx.font = "11px sans-serif"; ctx.textBaseline = "middle"; ctx.textAlign = "left";
+    ctx.fillStyle = mu; ctx.fillText(TITLE[mode], 2, 8);
+    ctx.strokeStyle = rule; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, y0 - 4); ctx.lineTo(w, y0 - 4); ctx.stroke();
+
+    // ---- the ground plane ----
+    if (mode !== "points" && cs >= 5) {
+      ctx.strokeStyle = rule; ctx.globalAlpha = 0.55; ctx.beginPath();
+      for (var i = 0; i <= G.nx; i++) { ctx.moveTo(X(V.x0 + i * c), y0); ctx.lineTo(X(V.x0 + i * c), Y(V.y0)); }
+      for (var j = 0; j <= G.ny; j++) { ctx.moveTo(0, Y(V.y0 + j * c)); ctx.lineTo(w, Y(V.y0 + j * c)); }
+      ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    if (mode === "scatter") {
+      L.forEach(function (e) { ctx.fillStyle = shade(e); ctx.fillRect(cellX(e) + 0.5, cellY(e) + 0.5, cs - 1, cs - 1); });
+    } else {
+      if (mode !== "points") {
+        ctx.fillStyle = mu; ctx.globalAlpha = 0.22;
+        L.forEach(function (e) { ctx.fillRect(cellX(e) + 0.5, cellY(e) + 0.5, cs - 1, cs - 1); });
+        ctx.globalAlpha = 1;
+      }
+      P.forEach(function (p) {
+        var road = p.c === "road", d = road ? 1.6 : 2.6;
+        ctx.fillStyle = road ? mu : ac; ctx.globalAlpha = road ? 0.55 : 0.95;
+        ctx.fillRect(X(p.x) - d / 2, Y(p.y) - d / 2, d, d);
+      });
+      ctx.globalAlpha = 1;
+    }
+    Scene.drawSensor(ctx, { X: X, Y: Y }, fg);
+
+    // ---- the list of non-empty pillars ----
+    if (mode !== "points") {
+      var room = stripH - 20, sq = Math.max(2, Math.min(12, Math.floor(Math.sqrt(w * room / L.length)))), per = Math.floor(w / sq);
+      while (sq > 2 && Math.ceil(L.length / per) * sq > room) { sq--; per = Math.floor(w / sq); }
+      L.forEach(function (e, i) {
+        var x = (i % per) * sq, y = 18 + Math.floor(i / per) * sq;
+        if (mode === "pillars") { ctx.fillStyle = mu; ctx.globalAlpha = 0.45; } else { ctx.fillStyle = shade(e); ctx.globalAlpha = 1; }
+        ctx.fillRect(x, y, sq - 1, sq - 1);
+      });
+      ctx.globalAlpha = 1;
+      var lx = (k % per) * sq + (sq - 1) / 2, ly = 18 + Math.floor(k / per) * sq + (sq - 1) / 2;
+      var gx = cellX(sel) + cs / 2, gy = cellY(sel) + cs / 2;
+      ctx.strokeStyle = fg; ctx.lineWidth = 1.5;
+      if (mode !== "scatter") ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(gx, gy); ctx.stroke(); ctx.setLineDash([]);
+      ctx.lineWidth = 2;
+      ctx.strokeRect(lx - sq / 2 - 1.5, ly - sq / 2 - 1.5, sq + 3, sq + 3);
+      ctx.strokeRect(cellX(sel) - 1, cellY(sel) - 1, cs + 2, cs + 2);
+    }
+
+    var tot = G.nx * G.ny, n = L.length, who = "Pillar " + (k + 1) + " of " + n + ": cell (x_idx " + sel.ix + ", y_idx " + sel.iy + "), " + sel.n + " point" + (sel.n === 1 ? "" : "s");
+    if (mode === "points") {
+      read.textContent = "Raw scan: N × 4 = " + P.length + " points × (x, y, z, r). No grid yet.";
+    } else if (mode === "pillars") {
+      read.textContent = "Grid " + G.nx + " × " + G.ny + " = " + tot.toLocaleString("en-US") + " cells.  Non-empty pillars P = " + n + " (" + (100 * n / tot).toFixed(0) + "%).  Fullest pillar: " + G.full + " points.\n" + who + ".";
+    } else if (mode === "features") {
+      read.textContent = "List shape P × C = " + n + " × 1 here (PointPillars: C = 64).\n" + who + ", toy feature (highest point) = " + sel.top.toFixed(2) + " m.";
+    } else {
+      read.textContent = "Pseudo-image C × H × W = 1 × " + G.ny + " × " + G.nx + ".  " + (tot - n).toLocaleString("en-US") + " cells stay zero.\n" +
+        "Followed pillar: index = x_idx + y_idx × N_x = " + sel.ix + " + " + sel.iy + " × " + G.nx + " = " + (sel.ix + sel.iy * G.nx) + ".";
+    }
+    leg.innerHTML = [["road point", mu], ["other point", ac], ["feature: stronger shade = higher", FG.mix(bg, ac, 0.6)], ["followed pillar (outlined)", fg]]
+      .map(function (it) { return '<span><i style="background:' + it[1] + '"></i>' + it[0] + "</span>"; }).join("");
+  }, function () { return 0.15 + 28 / 38 + 0.03; });
+  [size, pick].forEach(function (x) { x.addEventListener("input", redraw); });
+  FG.seg(document.getElementById("pp-mode"), function (v) { mode = v; redraw(); });
+});
+</script>
+</body>
+</html>

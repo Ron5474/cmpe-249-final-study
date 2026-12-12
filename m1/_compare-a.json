@@ -1,0 +1,93 @@
+[
+ {
+  "family": "CNN backbone blocks",
+  "axes": [
+   "Structure",
+   "How features are merged",
+   "What it gains (slides' words)",
+   "Where it is used"
+  ],
+  "items": {
+   "ResNet bottleneck": [
+    "1×1 conv reduces channels (C → C/4), 3×3 conv processes, 1×1 conv expands back (C/4 → C)",
+    "The shortcut is added: y = F(x) + x, then ReLU",
+    "'The 1×1 convolutions make the expensive 3×3 convolution cheaper'; residual paths 'make very deep CNNs trainable by improving gradient flow'",
+    "ResNet-50, the 'conventional CNN backbone' under DETR"
+   ],
+   "YOLO Bottleneck": [
+    "Two convs, cv1 then cv2, with hidden width c_ = int(c2 · e)",
+    "x + F(x), only if the shortcut is enabled and input and output channels match; otherwise F(x) alone",
+    "The small residual unit that the larger blocks stack",
+    "Darknet-53 in YOLOv3 (Res ×1, ×2, ×8, ×8, ×4); inside C3 and C2f"
+   ],
+   "C3": [
+    "Two 1×1 convs read the input; one path goes through n Bottlenecks, the other skips; a third 1×1 conv fuses",
+    "Concatenation of 2 maps: the Bottleneck path and the skip path",
+    "'CSP bottleneck with three convolutions. Keeps gradient diversity while lowering computation'",
+    "YOLOv5 backbone (×3, ×9, ×9, ×3) and neck"
+   ],
+   "C2f": [
+    "One 1×1 conv to 2 · c channels, a split into two halves, a chain of n Bottlenecks on the second half, a final 1×1 conv",
+    "Concatenation of 2 + n maps: both halves and every Bottleneck output",
+    "'Faster Implementation of CSP Bottleneck with 2 convolutions', based on the ELAN design concept of controlling the shortest and longest gradient paths",
+    "YOLOv8 backbone (×3, ×6, ×6, ×3) and neck: 'C3->C2f'"
+   ],
+   "C2PSA": [
+    "One 1×1 conv, a split into two halves, n PSA blocks (self-attention, then a feed-forward network) on one half, a final 1×1 conv",
+    "Concatenation of 2 maps: the untouched half and the attended half; inside each PSA block the shortcuts are added",
+    "'Fuses Convolution + Parallel Spatial Attention (PSA) to enhance context reasoning without losing YOLO speed'; convolution alone is 'weak at global context'",
+    "YOLO11: once, right after SPPF, on the 20 × 20 map (the slide's figure draws it in the neck box)"
+   ]
+  }
+ },
+ {
+  "family": "Label assignment: static vs dynamic",
+  "axes": [
+   "What decides a positive",
+   "Uses the network's predictions?",
+   "Strength (slides' words)",
+   "Weakness (slides' words)"
+  ],
+  "items": {
+   "Fixed anchor IoU (RPN)": [
+    "Anchor IoU with a ground-truth box: above 0.5 is foreground; no overlap or below 0.1 is background; then a random mini-batch of 256 with foreground and background balanced",
+    "No: only anchors and ground-truth boxes",
+    "'This is easy'",
+    "'Brittle'; 'wrong anchors under-cover small pedestrians or far vehicles'; 'anchor priors can become dataset-specific'"
+   ],
+   "YOLOv5 anchor matching": [
+    "Size ratio: max(w_gt/a_w, a_w/w_gt, h_gt/a_h, a_h/h_gt) < τ, plus nearby grid cells when the ground-truth centre is close to a grid boundary",
+    "No: only anchors and ground-truth boxes",
+    "'More positives per object improve recall and center localization'",
+    "'Too many positives increase duplicate predictions'"
+   ],
+   "Task-Aligned Assigner (YOLOv8)": [
+    "Among anchor points whose centre lies inside the ground-truth box, the top-k by t = s^α · u^β (α = 0.5, β = 6.0)",
+    "Yes: s is the predicted score for the ground-truth class, u the CIoU of the predicted box with the ground truth",
+    "'Couples classification and localization'; 'the best-aligned anchor gets the strongest signal'; needs no anchor boxes",
+    "None is listed on the slides"
+   ]
+  }
+ },
+ {
+  "family": "Feature aggregation in the neck",
+  "axes": [
+   "Direction of flow",
+   "How levels are fused"
+  ],
+  "items": {
+   "FPN": [
+    "Top-down: 'sends semantics downward', with lateral connections",
+    "Addition: p4 = conv1x1(c4) + upsample(p5), then a 3×3 conv smooths the fused features"
+   ],
+   "PANet (PAN)": [
+    "Top-down, plus 'a bottom-up augmentation path' that 'sends localization evidence upward'",
+    "YOLOv4's modified PAN concatenates the levels instead of adding them"
+   ],
+   "BiFPN": [
+    "Bidirectional; the bidirectional layer is repeated multiple times",
+    "Weighted sum with learnable weights: Σ w_i · x_i / (Σ w_i + ε)"
+   ]
+  }
+ }
+]

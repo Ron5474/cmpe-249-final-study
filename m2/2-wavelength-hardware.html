@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2.2 905 vs 1550 nm and the hardware</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m2-2" data-path="m2/2-wavelength-hardware.html" data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 2</a> › Topic 2 of 5</p>
+<p class="kicker">Module 2 · LiDAR sensing · slides L16 p28–29, L17 p2–9</p>
+<h1>905 vs 1550 nm, and the hardware around it</h1>
+<p class="subtitle">Every LiDAR is a compromise. The laser's colour decides most of it.</p>
+
+<div class="fit">
+  <b class="hd">Where this fits</b>
+  <div class="flow"><span class="here">Sensor</span><i>→</i><span>Representation</span><i>→</i><span>Network</span><i>→</i><span>Perception output</span><i>→</i><span>Planning</span></div>
+  <dl>
+    <dt>Builds on</dt><dd><a href="1-time-of-flight.html">Time of flight</a>: fire a pulse, time the echo.</dd>
+    <dt>Feeds</dt><dd>The hardware decides how far, how dense and how expensive the point cloud is. Every later network inherits those limits.</dd>
+    <dt>Why driving needs it</dt><dd>A highway robotaxi and a family car need different sensors. This is the reasoning behind the choice.</dd>
+  </dl>
+</div>
+
+<details class="layer" open>
+<summary><span class="ln">1</span>Big picture</summary>
+
+<p>The last topic ended with four limits: sparse sampling, <strong>optical power</strong>, <strong>beam steering</strong> and <strong>receiver physics</strong>. Each one lives in a specific piece of hardware. Step through the signal chain to see where.</p>
+
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 64" role="img" aria-label="LiDAR signal chain: laser source, beam steering, optics, receiver, timing, point cloud">
+    <g data-s="1"><rect class="d-box" x="2" y="14" width="100" height="36" rx="4"/><text class="d-text" x="52" y="37" text-anchor="middle">Laser source</text></g>
+    <g data-s="2"><rect class="d-box" x="116" y="14" width="106" height="36" rx="4"/><text class="d-text" x="169" y="37" text-anchor="middle">Beam steering</text></g>
+    <g data-s="3"><rect class="d-box" x="236" y="14" width="74" height="36" rx="4"/><text class="d-text" x="273" y="37" text-anchor="middle">Optics</text></g>
+    <g data-s="4"><rect class="d-box" x="324" y="14" width="88" height="36" rx="4"/><text class="d-text" x="368" y="37" text-anchor="middle">Receiver</text></g>
+    <g data-s="5"><rect class="d-box" x="426" y="14" width="112" height="36" rx="4"/><text class="d-text" x="482" y="37" text-anchor="middle">Timing / DSP</text></g>
+    <g data-s="6"><rect class="d-box" x="552" y="14" width="126" height="36" rx="4"/><text class="d-text" x="615" y="37" text-anchor="middle">Point cloud</text></g>
+    <path class="d-line" d="M102 32h14M222 32h14M310 32h14M412 32h14M538 32h14"/>
+  </svg>
+  <div class="step" data-label="Laser"><h4>Laser source: how much light, and what colour</h4>
+    <p>Options: edge-emitting laser, fiber laser, or a VCSEL array. It runs at <strong>905 nm or 1550 nm</strong>. It is capped by heat and by <strong>eye safety</strong>: you cannot blast pedestrians with unlimited power. This is the <em>optical power</em> limit.</p></div>
+  <div class="step" data-label="Steering"><h4>Beam steering: where the light goes</h4>
+    <p>One beam has to cover the whole scene. Options: mechanical spinning, MEMS mirror, polygon or oscillating mirror, flash or addressable array, optical phased array. This is the <em>beam steering</em> limit, and the slides call it the hidden bottleneck.</p></div>
+  <div class="step" data-label="Optics"><h4>Optics: lenses out and in</h4>
+    <p>Shape the outgoing beam and gather the weak returning light onto the receiver.</p></div>
+  <div class="step" data-label="Receiver"><h4>Receiver: catching a few photons</h4>
+    <p>Options: APD, SPAD, SiPM, InGaAs. It also filters out sunlight and handles several echoes from one pulse. This is the <em>receiver physics</em> limit.</p></div>
+  <div class="step" data-label="Timing"><h4>Timing and signal processing: the stopwatch</h4>
+    <p>A time-to-digital converter (or a coherent receiver) turns the echo into a delay. Its precision is the range precision from the last topic.</p></div>
+  <div class="step" data-label="Cloud"><h4>Point cloud: what the network finally sees</h4>
+    <p>Everything upstream is baked in: range, density, noise, scan pattern. The slide's framing: every LiDAR is "a system-level compromise among light source, beam steering, receiver, timing, and perception software."</p></div>
+</div>
+
+<h3>The wavelength choice in one idea</h3>
+<p>Both wavelengths are invisible infrared. The difference is what they are allowed to do and what can detect them.</p>
+<ul>
+  <li><strong>905 nm</strong> is detected by ordinary <strong>silicon</strong>, the same material as every chip. Cheap and mature. But the allowed power is low.</li>
+  <li><strong>1550 nm</strong> may be fired at <strong>higher eye-safe power</strong>, so it reaches further. But silicon cannot see it. It needs <strong>InGaAs</strong> detectors, which are expensive.</li>
+</ul>
+<p class="aside"><span class="tag add">added for intuition</span> Why is 1550 nm allowed more power? Light at 905 nm passes through the eye and is focused onto the retina, so only a little is safe. Light at 1550 nm is absorbed by the watery front of the eye before it gets there. The slides state the result ("higher eye-safe transmit power"), not this reason.</p>
+
+<div class="q" data-correct="f" data-id="996e8c3">
+  <p class="prompt">A 1550 nm LiDAR can reuse the same low-cost silicon detectors as a 905 nm LiDAR.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. Silicon detectors (APD, SPAD, SiPM) work at 905 nm. 1550 nm needs InGaAs or a coherent receiver, which is where its cost comes from.</div>
+</div>
+
+<div class="q" data-correct="t" data-id="2801ffc">
+  <p class="prompt">Wavelength determines detector technology, eye-safety limits, cost, range and packaging.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True, and nearly word for word the slide's headline (L16 p29). One choice, five consequences.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">2</span>How it works</summary>
+
+<h3>905 nm vs 1550 nm, side by side</h3>
+<div class="compare" data-title="The exam table. Turn on recall mode and say each cell aloud.">
+<script type="application/json">
+{"axes":["Detector","Advantages","Trade-offs","Who picks it","Example"],
+ "items":{
+  "905 nm (near infrared)":["Silicon APD / SPAD / SiPM","Low cost; mature, CMOS-compatible supply chain; common in driver-assist LiDAR","Lower maximum permissible exposure (less power allowed); more sensitive to ambient sunlight","Passenger cars, where cost and manufacturability come first","Hesai AT128: 128 VCSEL arrays at 905 nm"],
+  "1550 nm (short-wave infrared)":["InGaAs, or a coherent receiver","Higher eye-safe transmit power; long range; compatible with FMCW","Detector and laser cost; integration and manufacturing complexity","Robotaxis and long-range highway systems, which can justify the cost for range, redundancy and velocity sensing","Luminar Iris: 1550 nm fiber laser, InGaAs receiver (Volvo EX90)"]}}
+</script>
+</div>
+<p><span class="tag">L16 p29</span> <span class="tag">L17 p8–9</span> FMCW is a different ranging scheme that measures velocity directly as well as range. For this exam, remember it as a 1550 nm perk.</p>
+
+<h3>Receivers: who catches the photons</h3>
+<div class="compare" data-title="Pick two receivers" data-a="APD" data-b="SPAD">
+<script type="application/json">
+{"axes":["Operating mode","Strength","Typical use"],
+ "items":{
+  "APD":["Linear avalanche","Good sensitivity, mature for 905 nm","Scanning time-of-flight LiDAR"],
+  "SPAD":["Geiger mode: fires on a single photon","Very high sensitivity and precise timing","Flash and direct time-of-flight, phones, solid-state arrays"],
+  "SiPM":["An array of SPAD microcells","High gain, robust photon counting","Automotive 905 nm receiver arrays"],
+  "InGaAs":["Short-wave infrared photodiode","Works at 1550 nm; coherent detection","Long-range 1550 nm and FMCW systems"]}}
+</script>
+</div>
+<p>The slide's point: "Receiver choice determines sensitivity, dynamic range, timing jitter, and cost." <span class="tag">L17 p3</span></p>
+
+<h3>Beam steering: the hidden bottleneck</h3>
+<p>"The hardest part is often not measuring distance, but steering enough optical power over enough angles at enough speed." <span class="tag">L17 p4</span></p>
+<div class="compare" data-title="Pick two steering designs" data-a="Spinning mechanical" data-b="MEMS / hybrid solid-state">
+<script type="application/json">
+{"axes":["Pros","Cons","Where it appears"],
+ "items":{
+  "Spinning mechanical":["360° coverage; mature; high power","Large, moving parts, cost, packaging","Early Velodyne units, robotaxi roof sensors"],
+  "MEMS / hybrid solid-state":["Compact; fewer moving parts; fits automotive integration","Limited aperture; scan-pattern and reliability constraints","Innoviz, Hesai AT/ATX-style hybrids"],
+  "Flash / addressable array":["No scanner at all; potentially low cost","Power is spread over the whole field, so range and resolution are limited","Phone depth sensors, short and mid range"],
+  "Optical phased array":["Chip-scale; no large moving parts","Efficiency, sidelobes, aperture and thermal complexity","Emerging FMCW and silicon-photonics designs"]}}
+</script>
+</div>
+
+<div class="q" data-correct="c" data-id="6ee3ef7">
+  <p class="prompt">A mass-market car maker wants the cheapest LiDAR that can be built in volume. Which combination fits?</p>
+  <div class="opts">
+    <button data-opt="a">1550 nm fiber laser with an InGaAs receiver</button>
+    <button data-opt="b">1550 nm with silicon SPADs</button>
+    <button data-opt="c">905 nm with silicon SPAD or SiPM receivers</button>
+    <button data-opt="d">905 nm with an InGaAs receiver</button>
+  </div>
+  <div class="explain">905 nm rides the cheap, mature silicon supply chain. Option (b) cannot work: silicon does not detect 1550 nm. Option (d) pays for InGaAs without needing it.</div>
+</div>
+
+<div class="q" data-correct="b" data-id="4aa3050">
+  <p class="prompt">Which steering design has no scanner, but pays for it with limited range and resolution because its power is spread over the whole field?</p>
+  <div class="opts">
+    <button data-opt="a">Spinning mechanical</button>
+    <button data-opt="b">Flash / addressable array</button>
+    <button data-opt="c">MEMS mirror</button>
+    <button data-opt="d">Optical phased array</button>
+  </div>
+  <div class="explain">Flash lights the whole scene at once. No moving parts, but each direction gets only a sliver of the power.</div>
+</div>
+
+<div class="q" data-correct="d" data-id="615de95">
+  <p class="prompt">Which receiver is an array of SPAD microcells, giving high gain and robust photon counting in automotive 905 nm units?</p>
+  <div class="opts">
+    <button data-opt="a">APD</button>
+    <button data-opt="b">InGaAs photodiode</button>
+    <button data-opt="c">A single SPAD</button>
+    <button data-opt="d">SiPM</button>
+  </div>
+  <div class="explain">SiPM = silicon photomultiplier = many SPAD microcells summed. One SPAD only says "a photon arrived"; many together can count them.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">3</span>Exam detail</summary>
+
+<h3>What actually limits range: the photon budget</h3>
+<div class="formula">SNR ∝ N_signal / √(N_signal + N_background + N_dark)
+P_detect = 1 − exp(−η · N_photon)</div>
+<p>No arithmetic needed; read them as sentences. <span class="tag">L17 p3</span></p>
+<ul>
+  <li><strong>Top of the fraction:</strong> photons that came back from your own pulse. Far or dark objects return few.</li>
+  <li><strong>Under the root:</strong> noise. Background is mostly sunlight; dark counts are the detector firing on its own.</li>
+  <li><strong>Second line:</strong> more returning photons means a higher chance the receiver notices the echo at all.</li>
+</ul>
+<p>This is the thread that ties the tables together. Want more range? Send more photons, which eye safety caps, which is why 1550 nm reaches further. Stuck at 905 nm? Fight the noise instead: filter sunlight and use single-photon receivers.</p>
+
+<h3>VCSEL arrays plus SPAD receivers: the scalable 905 nm path</h3>
+<div class="scroll"><table>
+  <tr><th>VCSEL array (transmit)</th><th>SPAD / SiPM array (receive)</th><th>System benefit</th></tr>
+  <tr><td>Surface-emitting laser made in 2D arrays; good manufacturability; short to mid range; can be addressed electronically to scan</td>
+      <td>Single-photon sensitivity; picosecond-scale timing; works well at 905 nm; needs ambient-light filtering and pile-up correction</td>
+      <td>Lower-cost path for driver assist; automotive-grade integration; compact placement (roof, grille, windshield, headlamp). <strong>Still limited by eye safety and photon budget.</strong></td></tr>
+</table></div>
+<p><span class="tag">L17 p5</span></p>
+
+<div class="aside"><span class="tag">adjacent, skim</span> <strong>Industry in 2024–2026</strong> (L17 p6–9). The market is splitting three ways: low-cost LiDAR for passenger cars, high-performance units for robotaxis, and emerging FMCW chips. FMCW units such as Aeva's output 4D points (x, y, z, v) with velocity measured directly. Mobileye ended its internal FMCW program: the slide's lesson is that hardware choice is strategic, not purely technical.</div>
+
+<div class="drill order" data-answer="Laser source|Beam steering|Optics|Receiver|Timing / DSP|Point cloud">
+  <p class="prompt"><strong>From memory:</strong> put the LiDAR signal chain in order.</p>
+</div>
+
+<div class="q written" data-id="61da2b1">
+  <p class="prompt">You are choosing a LiDAR for two vehicles: a mass-market passenger car, and a robotaxi that drives at highway speed.</p>
+  <div class="part">
+    <p class="pp">(a) Compare 905 nm and 1550 nm on detector technology, allowed power and range, and cost.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>905 nm uses silicon detectors (APD, SPAD, SiPM)</li>
+      <li>905 nm is low cost with a mature supply chain</li>
+      <li>905 nm has a lower eye-safe power limit (and is more sensitive to sunlight)</li>
+      <li>1550 nm needs InGaAs or a coherent receiver</li>
+      <li>1550 nm allows higher eye-safe power, so longer range</li>
+      <li>1550 nm costs more (detector, laser, integration)</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Which would you choose for each vehicle, and why?</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Passenger car: 905 nm, because cost and manufacturability dominate</li>
+      <li>Robotaxi or highway: 1550 nm can be justified for range (also redundancy, velocity sensing)</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Why is beam steering called the hidden bottleneck? Contrast spinning mechanical steering with one solid-state alternative.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>The hard part is steering enough optical power over enough angles at enough speed</li>
+      <li>Spinning: 360° coverage, mature, high power</li>
+      <li>Spinning: large, moving parts, cost, hard to package</li>
+      <li>An alternative with its pro and con (MEMS: compact but limited aperture and reliability; flash: no scanner but power spread thin; phased array: chip-scale but inefficient and complex)</li>
+    </ul>
+  </div>
+  <div class="explain">Pattern for any "which is better" question in this course: name the axis, give each side's position on it, then say which use case each side wins. Never answer with a bare "X is better".</div>
+</div>
+</details>
+
+<div class="dots">
+  <b class="hd">Connect the dots</b>
+  <ul>
+    <li><strong>Hardware shapes the data.</strong> Benchmarks use different sensors (a 32-beam unit in nuScenes, a 64-beam unit in SemanticKITTI), so the same network scores differently on each. That is the "different LiDAR models scan differently" problem from <a href="1-time-of-flight.html">topic 1</a>, seen from the dataset side.</li>
+    <li><strong>Far objects are hard for two separate reasons.</strong> Geometry: the beams fan out, so fewer of them land on a distant object (<a href="1-time-of-flight.html">topic 1</a>). Photon budget: the echoes that do come back are weaker, so some fall below what the receiver can detect. Few, faint points on far objects are the hard cases for 3D detectors. See <a href="../m3/index.html">Module 3</a>.</li>
+    <li><strong>Cost pressure on LiDAR</strong> is one reason so much of this course tries to get 3D from cameras alone: depth estimation, then bird's-eye view from multiple cameras. See <a href="../m4/index.html">Module 4</a> and <a href="../m5/1-lss.html">Module 5</a>.</li>
+    <li><strong>Direct velocity from FMCW</strong> feeds motion-aware perception and forecasting, which is where end-to-end driving stacks spend their effort. See <a href="../m6/index.html">Module 6</a>.</li>
+  </ul>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="1-time-of-flight.html">← Time of flight</a><a href="3-representations.html">Next: representations →</a></nav>
+
+</main>
+</body>
+</html>

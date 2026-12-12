@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Threads: ideas that keep coming back</title>
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/guide.js" defer></script>
+</head>
+<body data-root="">
+<main>
+
+<p class="crumbs"><a href="index.html">Guide</a> › Threads</p>
+<p class="kicker">Across all modules</p>
+<h1>Threads: ideas that keep coming back</h1>
+<p class="subtitle">The course has about ten ideas. Everything else is one of them in a new setting.</p>
+
+<div class="win">
+<strong>Why this page exists:</strong> compare-and-contrast questions reward seeing that two methods from different lectures are answers to the same problem. Each thread below is one problem followed through the course. Read a thread, then open two of its stops and say what changed between them.
+</div>
+<p class="note">Jump to: <a href="#t1">depth</a> · <a href="#t2">bird's-eye view</a> · <a href="#t3">empty space</a> · <a href="#t4">things vs stuff</a> · <a href="#t5">imbalance</a> · <a href="#t6">who is responsible</a> · <a href="#t7">IoU</a> · <a href="#t8">time</a> · <a href="#t9">teachers</a> · <a href="#t10">one answer or many</a></p>
+
+<h2 id="t1">1. Depth: measured or guessed</h2>
+<p>Everything in 3D perception needs distance. The course is, in part, a list of ways to get it.</p>
+<ul>
+  <li><a href="m2/1-time-of-flight.html"><strong>Measure it.</strong></a> LiDAR times a laser echo. Accurate, but sparse and costly. <span class="tag">2.1</span></li>
+  <li><a href="m4/1-projective-geometry.html"><strong>Why a camera does not have it.</strong></a> Projection divides by depth, so the image keeps the ray and loses the distance along it. <span class="tag">4.1</span></li>
+  <li><a href="m4/2-depth-types-gt-metrics.html"><strong>Learn to guess it, with LiDAR as the answer key.</strong></a> Relative or metric depth; only about 4–5% of pixels get a label. <span class="tag">4.2</span></li>
+  <li><a href="m4/3-monodepth2.html"><strong>Learn to guess it with no labels.</strong></a> Monodepth2 trains on video: a good depth map lets one frame be rebuilt from its neighbour. Right only up to scale. <span class="tag">4.3</span></li>
+  <li><a href="m4/4-foundation-depth.html"><strong>Guess it from huge data.</strong></a> Depth Anything V2: a teacher trained on synthetic images labels real ones for a student. <span class="tag">4.4</span></li>
+  <li><a href="m5/1-lss.html"><strong>Use the guess to build 3D.</strong></a> LSS predicts a depth distribution per pixel and uses it to place image features in a top-down grid. <span class="tag">5.1</span></li>
+  <li><a href="m5/2-bevdet-bevdepth.html"><strong>Teach the guess.</strong></a> BEVDepth supervises that depth with LiDAR during training. <span class="tag">5.2</span></li>
+  <li><a href="m5/4-bevformer.html"><strong>Or avoid guessing.</strong></a> BEVFormer has "no explicit depth bins": each grid cell projects reference points into the images and samples there. <span class="tag">5.4</span></li>
+</ul>
+
+<h2 id="t2">2. The bird's-eye-view grid</h2>
+<p>A top-down map is the planner's own frame, so every sensor eventually gets converted into one.</p>
+<ul>
+  <li><a href="m2/3-representations.html"><strong>From LiDAR, by collapsing height.</strong></a> Pillars and BEV grids. <span class="tag">2.3</span></li>
+  <li><a href="m3/2-pointpillars.html"><strong>As a detector's input.</strong></a> PointPillars scatters pillar features into a pseudo-image for a 2D CNN. <span class="tag">3.2</span></li>
+  <li><a href="m3/3-centerpoint.html"><strong>As a detector's output.</strong></a> CenterPoint's heatmap of object centres lives on the same grid. <span class="tag">3.3</span></li>
+  <li><a href="m5/1-lss.html"><strong>From cameras, bottom-up.</strong></a> LSS pushes every pixel up into the grid. <span class="tag">5.1</span></li>
+  <li><a href="m5/4-bevformer.html"><strong>From cameras, top-down.</strong></a> BEVFormer's grid cells are queries that pull features from the images. <span class="tag">5.4</span></li>
+  <li><a href="m5/5-occupancy-basics.html"><strong>What it loses.</strong></a> Height. That is the opening for occupancy, and FlashOcc gets height back out of a BEV map's channels. <span class="tag">5.5</span> <a href="m5/7-efficient-panoptic-occupancy.html"><span class="tag">5.7</span></a></li>
+  <li><a href="m6/1-uniad.html"><strong>As the shared workspace.</strong></a> UniAD's five modules all read one set of BEV features. <span class="tag">6.1</span></li>
+</ul>
+
+<h2 id="t3">3. Most of space is empty</h2>
+<ul>
+  <li><a href="m2/3-representations.html"><strong>Voxel grids are almost all empty</strong></a> (see the demo's percentage), so they need sparse convolution. <span class="tag">2.3</span></li>
+  <li><a href="m3/2-pointpillars.html"><strong>Only non-empty pillars are encoded.</strong></a> <span class="tag">3.2</span> <a href="m3/4-sparse-and-modern.html"><strong>Sparse convolution</strong></a> computes only where there are points. <span class="tag">3.4</span></li>
+  <li><a href="m4/2-depth-types-gt-metrics.html"><strong>Depth labels are sparse too.</strong></a> Loss and metrics are computed only on the pixels LiDAR reached. <span class="tag">4.2</span></li>
+  <li><a href="m5/3-detr3d-petr.html"><strong>Sparse queries instead of a dense grid.</strong></a> "90% of the grid is empty road or air", so DETR3D and PETR spend computation on objects. <span class="tag">5.3</span></li>
+  <li><a href="m5/6-occupancy-architectures.html"><strong>Occupancy has the same problem, larger.</strong></a> Often more than 90% of voxels are empty air, and a naive network predicts "empty" everywhere. <span class="tag">5.6</span></li>
+  <li><a href="m5/5-occupancy-basics.html"><strong>Empty is not the same as unknown.</strong></a> "Free vs unknown is a visibility statement." <span class="tag">5.5</span> The occupancy demo in <a href="m2/5-things-vs-stuff.html">2.5</a> shows it on a LiDAR scan.</li>
+</ul>
+
+<h2 id="t4">4. Things vs stuff</h2>
+<ul>
+  <li><a href="m2/5-things-vs-stuff.html"><strong>On LiDAR points.</strong></a> Panoptic segmentation: a class for everything, instance IDs for things. <span class="tag">2.5</span></li>
+  <li><a href="m5/7-efficient-panoptic-occupancy.html"><strong>On voxels.</strong></a> Panoptic occupancy: PanoOcc and Panoptic-FlashOcc. <span class="tag">5.7</span></li>
+  <li><a href="m6/1-uniad.html"><strong>On the map.</strong></a> In UniAD's MapFormer, lanes are things and drivable area is stuff. <span class="tag">6.1</span></li>
+</ul>
+
+<h2 id="t5">5. Class imbalance and the losses that fight it</h2>
+<ul>
+  <li><a href="m1/3-label-assignment.html"><strong>In 2D detection</strong></a>, background swamps objects: most candidates are easy negatives. <span class="tag">1.3</span> RT-DETR's varifocal loss quiets them. <a href="m1/6-rt-detr.html"><span class="tag">1.6</span></a></li>
+  <li><a href="m2/4-segmentation-metrics-losses.html"><strong>In LiDAR segmentation</strong></a>, road swamps pedestrians: weighted cross-entropy, focal loss, Lovász-Softmax; mIoU as the metric. <span class="tag">2.4</span></li>
+  <li><a href="m3/2-pointpillars.html"><strong>In 3D detection</strong></a>, PointPillars uses focal loss for classification; CenterPoint trains a heatmap where almost every cell is background. <span class="tag">3.2</span> <a href="m3/3-centerpoint.html"><span class="tag">3.3</span></a></li>
+  <li><a href="m5/6-occupancy-architectures.html"><strong>In occupancy</strong></a>, empty space swamps everything. <span class="tag">5.6</span></li>
+</ul>
+
+<h2 id="t6">6. Who is responsible for this object?</h2>
+<p>Every detector has to decide which prediction gets blamed for which ground-truth object during training. The slides list the three answers in one line: "assignment to anchors, centers, or queries".</p>
+<ul>
+  <li><a href="m1/3-label-assignment.html"><strong>Anchors</strong></a>, matched by a fixed IoU rule; then the Task-Aligned Assigner, which picks the top-k candidates by a score that mixes classification and IoU. <span class="tag">1.3</span></li>
+  <li><a href="m3/2-pointpillars.html"><strong>Anchors in 3D.</strong></a> PointPillars assigns by IoU thresholds. <span class="tag">3.2</span></li>
+  <li><a href="m3/3-centerpoint.html"><strong>Centres.</strong></a> CenterPoint predicts a heatmap peak per object, so there are no anchor shapes or angles to choose. <span class="tag">3.3</span></li>
+  <li><a href="m1/4-detr-hungarian.html"><strong>Queries</strong></a>, matched one-to-one by Hungarian matching, so no NMS. <span class="tag">1.4</span> Denoising queries skip the matching: each is made from its own object. <a href="m1/5-dn-detr-dino.html"><span class="tag">1.5</span></a></li>
+  <li><a href="m5/3-detr3d-petr.html"><strong>Queries in 3D.</strong></a> DETR3D and PETR. <span class="tag">5.3</span></li>
+  <li><a href="m6/1-uniad.html"><strong>Queries through time.</strong></a> UniAD's track queries keep following the same agent from frame to frame. <span class="tag">6.1</span></li>
+</ul>
+
+<h2 id="t7">7. IoU, again and again</h2>
+<ul>
+  <li><a href="m1/3-label-assignment.html"><strong>2D boxes</strong></a>: inside the assignment score <span class="tag">1.3</span>, in DETR's box loss as GIoU <a href="m1/4-detr-hungarian.html"><span class="tag">1.4</span></a>, and as the target of RT-DETR's class score <a href="m1/6-rt-detr.html"><span class="tag">1.6</span></a>.</li>
+  <li><a href="m2/4-segmentation-metrics-losses.html"><strong>Sets of points</strong></a>: mIoU, and Lovász-Softmax as its surrogate. <span class="tag">2.4</span></li>
+  <li><a href="m3/1-benchmarks-metrics.html"><strong>3D boxes</strong></a>: KITTI and Waymo match by IoU; nuScenes matches by centre distance instead. <span class="tag">3.1</span></li>
+  <li><a href="m5/5-occupancy-basics.html"><strong>Voxels and rays</strong></a>: voxel mIoU, then RayIoU. <span class="tag">5.5</span></li>
+</ul>
+<p>Always overlap divided by union; only the thing being overlapped changes.</p>
+
+<h2 id="t8">8. Time as a cue</h2>
+<p>One frame is ambiguous. Two frames give motion, and motion gives depth, velocity and identity.</p>
+<ul>
+  <li><a href="m4/3-monodepth2.html"><strong>Depth from neighbouring frames.</strong></a> Monodepth2's training signal. <span class="tag">4.3</span></li>
+  <li><a href="m5/2-bevdet-bevdepth.html"><strong>Velocity from two BEV maps.</strong></a> BEVDet4D aligns the previous BEV by ego motion and concatenates it. <span class="tag">5.2</span></li>
+  <li><a href="m5/3-detr3d-petr.html"><strong>Queries carried forward.</strong></a> StreamPETR. <span class="tag">5.3</span></li>
+  <li><a href="m5/4-bevformer.html"><strong>Temporal self-attention.</strong></a> BEVFormer's queries read the previous frame's BEV after an ego-motion warp. <span class="tag">5.4</span></li>
+  <li><a href="m6/1-uniad.html"><strong>Tracking, motion and future occupancy.</strong></a> UniAD. <span class="tag">6.1</span></li>
+</ul>
+
+<h2 id="t9">9. A teacher that is only there in training</h2>
+<p>A stronger or better-informed source supervises the model during training and is gone at test time.</p>
+<ul>
+  <li><a href="m4/2-depth-types-gt-metrics.html"><strong>LiDAR teaches camera depth.</strong></a> <span class="tag">4.2</span> <a href="m5/2-bevdet-bevdepth.html">BEVDepth</a> does the same inside a BEV detector. <span class="tag">5.2</span></li>
+  <li><a href="m4/3-monodepth2.html"><strong>The video teaches itself.</strong></a> Monodepth2 needs no labels at all. <span class="tag">4.3</span></li>
+  <li><a href="m4/4-foundation-depth.html"><strong>A teacher network guides a student.</strong></a> DINOv2's teacher is a slow moving average of the student; Depth Anything V2's teacher labels real images for it. <span class="tag">4.4</span></li>
+  <li><a href="m1/5-dn-detr-dino.html"><strong>Noised ground truth as a training-only shortcut.</strong></a> Denoising queries are "dropped at inference". <span class="tag">1.5</span></li>
+  <li><a href="m6/2-planning-after-uniad.html"><strong>Rule-based teachers score trajectories.</strong></a> Hydra-MDP. <span class="tag">6.2</span></li>
+</ul>
+
+<h2 id="t10">10. One answer, or a distribution over answers</h2>
+<p>When several answers are plausible, predicting their average can be worse than any of them.</p>
+<ul>
+  <li><a href="m5/1-lss.html"><strong>Depth.</strong></a> LSS keeps a distribution over depth bins per pixel instead of committing to one depth. <span class="tag">5.1</span></li>
+  <li><a href="m3/3-centerpoint.html"><strong>Position.</strong></a> A heatmap is a score for every cell, not one regressed location. <span class="tag">3.3</span></li>
+  <li><a href="m6/2-planning-after-uniad.html"><strong>Trajectories.</strong></a> Regressing one path averages two valid futures into an invalid one. VADv2 and Hydra-MDP score a vocabulary of paths; DiffusionDrive samples them. <span class="tag">6.2</span></li>
+</ul>
+
+<nav class="lessons"><a href="index.html">← Guide home</a><a href="compare.html">Compare any two methods →</a></nav>
+
+</main>
+</body>
+</html>

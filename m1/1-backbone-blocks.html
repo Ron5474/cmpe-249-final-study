@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1.1 Backbone blocks: Bottleneck, CSP and C3</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m1-1" data-path="m1/1-backbone-blocks.html" data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 1</a> › Topic 1 of 6</p>
+<p class="kicker">Module 1 · CNN backbone blocks · slides L6 p18–22 · L8 p19–23 · L9 p10 · L10 p4–13 · L12 p12–13, p19–20</p>
+<h1>Backbone blocks: Bottleneck, CSP and C3</h1>
+<p class="subtitle">A backbone is one small block, repeated. Learn the block and you can draw the network.</p>
+
+<div class="fit">
+  <b class="hd">Where this fits</b>
+  <div class="flow"><span>Image</span><i>→</i><span class="here">Backbone</span><i>→</i><span>Neck</span><i>→</i><span>Head</span><i>→</i><span>Assignment</span><i>→</i><span>Loss</span><i>→</i><span>NMS</span></div>
+  <dl>
+    <dt>Builds on</dt><dd>Nothing earlier: the camera pipeline starts here. You only need to know that a convolution slides a small filter over a grid of numbers.</dd>
+    <dt>Feeds</dt><dd><a href="2-c2f-c2psa.html">C2f and C2PSA</a> are built from the parts on this page. A CNN backbone also sits under <a href="4-detr-hungarian.html">DETR</a> and under LiDAR's <a href="../m3/2-pointpillars.html">PointPillars</a>.</dd>
+    <dt>Why driving needs it</dt><dd>The backbone runs on every camera frame, and "AV systems care about latency". <span class="tag">L6 p18</span> A block that gives the same features for less computation is a faster detector.</dd>
+  </dl>
+</div>
+
+<details class="layer" open>
+<summary><span class="ln">1</span>Big picture</summary>
+
+<p>A detector is a chain: backbone, neck, head. The <strong>backbone</strong> turns the image into <strong>feature maps</strong> "at strides 8, 16, and 32". <span class="tag">L8 p19</span></p>
+<ul>
+  <li><strong>Feature map:</strong> a grid of numbers, H × W × C. H and W are rows and columns of positions on the image. C is the number of channels.</li>
+  <li><strong>Channel:</strong> one learned pattern detector's answer at every position ("is there an edge here?"). 64 channels are 64 answers per position. <span class="tag add">added for intuition</span></li>
+  <li><strong>Stride 8:</strong> the grid is 8 times coarser than the image. A 640 × 640 image gives an 80 × 80 map.</li>
+</ul>
+<p>The slides write a backbone as a list in which each line means "repeat this block n times". YOLOv5's: <span class="tag">L10 p6</span></p>
+
+<svg class="diagram" viewBox="0 0 680 108" role="img" aria-label="YOLOv5 backbone: stride-2 convolutions with C3 blocks repeated 3, 9, 9 and 3 times between them; maps at strides 8, 16 and 32 go to the neck">
+  <path class="d-line" d="M66 27h9M133 27h9M200 27h9M267 27h9M334 27h9M401 27h9M468 27h9M535 27h9M602 27h9"/>
+  <rect class="d-box" x="8" y="10" width="58" height="34" rx="4"/><text class="d-text" x="37" y="32" text-anchor="middle">Focus</text>
+  <rect class="d-box" x="75" y="10" width="58" height="34" rx="4"/><text class="d-text" x="104" y="32" text-anchor="middle">Conv</text>
+  <rect class="d-live" x="142" y="10" width="58" height="34" rx="4"/><text class="d-text" x="171" y="32" text-anchor="middle">C3 ×3</text>
+  <rect class="d-box" x="209" y="10" width="58" height="34" rx="4"/><text class="d-text" x="238" y="32" text-anchor="middle">Conv</text>
+  <rect class="d-live" x="276" y="10" width="58" height="34" rx="4"/><text class="d-text" x="305" y="32" text-anchor="middle">C3 ×9</text>
+  <rect class="d-box" x="343" y="10" width="58" height="34" rx="4"/><text class="d-text" x="372" y="32" text-anchor="middle">Conv</text>
+  <rect class="d-live" x="410" y="10" width="58" height="34" rx="4"/><text class="d-text" x="439" y="32" text-anchor="middle">C3 ×9</text>
+  <rect class="d-box" x="477" y="10" width="58" height="34" rx="4"/><text class="d-text" x="506" y="32" text-anchor="middle">Conv</text>
+  <rect class="d-box" x="544" y="10" width="58" height="34" rx="4"/><text class="d-text" x="573" y="32" text-anchor="middle">SPP</text>
+  <rect class="d-live" x="611" y="10" width="58" height="34" rx="4"/><text class="d-text" x="640" y="32" text-anchor="middle">C3 ×3</text>
+  <text class="d-small" x="37" y="60" text-anchor="middle">stride 2</text>
+  <text class="d-small" x="104" y="60" text-anchor="middle">stride 4</text>
+  <text class="d-small" x="238" y="60" text-anchor="middle">stride 8</text>
+  <text class="d-small" x="372" y="60" text-anchor="middle">stride 16</text>
+  <text class="d-small" x="506" y="60" text-anchor="middle">stride 32</text>
+  <path class="d-line" d="M305 44v34M439 44v34M640 44v34"/>
+  <path class="d-arrow" d="M305 84l-4-8h8zM439 84l-4-8h8zM640 84l-4-8h8z"/>
+  <text class="d-acc-text" x="305" y="101" text-anchor="middle">80 × 80 map</text>
+  <text class="d-acc-text" x="439" y="101" text-anchor="middle">40 × 40 map</text>
+  <text class="d-acc-text" x="676" y="101" text-anchor="end">20 × 20 map</text>
+</svg>
+<p class="caption">Stride-2 convolutions halve the resolution. Between them the same block, C3, repeats. The three maps at the bottom go on to the neck. So designing a backbone mostly means designing one block.</p>
+
+<h3>Why not just stack more layers?</h3>
+<p>It stops working. "When ResNet is stacked to 200 layers, its accuracy is even worse than ResNet-152." This is the <strong>degradation problem</strong>. One listed cause: gradients, the training signal sent backwards through the layers, vanish or explode. <span class="tag">L12 p12</span></p>
+<p>The first fix is the <strong>shortcut</strong>: add the block's input back onto its output.</p>
+<p class="formula">y = F(x) + x</p>
+<p>"Residual paths make very deep CNNs trainable by improving gradient flow." The block "only needs to learn the residual correction F(x), not the whole mapping". <span class="tag">L6 p18</span></p>
+
+<h3>Four moves every block is made of</h3>
+<p>Blocks differ only in how they combine four channel operations. Try each one. <span class="tag add">added for intuition</span></p>
+
+<div class="demo">
+  <b class="hd">Demo: the four channel operations</b>
+  <div class="ctl">
+    <span class="seg" id="ops-mode">
+      <button data-v="add" class="on">Add</button>
+      <button data-v="cat">Concatenate</button>
+      <button data-v="split">Split</button>
+      <button data-v="one">1×1 conv</button>
+    </span>
+  </div>
+  <canvas id="ops"></canvas>
+  <p class="read" id="ops-read"></p>
+  <p class="note">Each stripe stands for 16 channels. The map's height and width are not drawn, because none of these moves changes them. The fifth move is the 3×3 convolution: it does look at neighbouring positions, and it is the expensive one.</p>
+</div>
+
+<div class="q" data-correct="f" data-id="2743ccf">
+  <p class="prompt">In a residual block the shortcut is merged by concatenation, so the output has twice as many channels as the input.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. The shortcut is <em>added</em>: y = F(x) + x. Adding needs two maps of the same shape and leaves the channel count unchanged. Concatenation, which does raise the channel count, arrives with CSP.</div>
+</div>
+
+<div class="q" data-correct="t" data-id="60b84a0">
+  <p class="prompt">According to the slides, a deeper network can be less accurate than a shallower one.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. That is the degradation problem: past a certain depth "the accuracy gain will be less and less", and ResNet-200 is worse than ResNet-152.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">2</span>How it works</summary>
+
+<h3>The Bottleneck: compression → processing → expansion</h3>
+<p>"The 1×1 convolutions make the expensive 3×3 convolution cheaper." <span class="tag">L6 p19</span></p>
+
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 112" role="img" aria-label="Bottleneck block: 1 by 1 convolution reduces channels, 3 by 3 convolution processes, 1 by 1 convolution expands, then the shortcut is added">
+    <text class="d-text" x="6" y="76">x</text>
+    <path class="d-line" d="M18 72h26M174 72h18M322 72h18M470 72h24M518 72h18M606 72h20"/>
+    <g data-s="1"><rect class="d-box" x="44" y="50" width="130" height="44" rx="4"/><text class="d-text" x="109" y="69" text-anchor="middle">1×1 conv</text><text class="d-small" x="109" y="85" text-anchor="middle">256 → 64 channels</text></g>
+    <g data-s="2"><rect class="d-box" x="192" y="50" width="130" height="44" rx="4"/><text class="d-text" x="257" y="69" text-anchor="middle">3×3 conv</text><text class="d-small" x="257" y="85" text-anchor="middle">64 → 64 channels</text></g>
+    <g data-s="3"><rect class="d-box" x="340" y="50" width="130" height="44" rx="4"/><text class="d-text" x="405" y="69" text-anchor="middle">1×1 conv</text><text class="d-small" x="405" y="85" text-anchor="middle">64 → 256 channels</text></g>
+    <g data-s="4"><path class="d-accent" d="M30 72V24H506V60"/><text class="d-acc-text" x="268" y="16" text-anchor="middle">shortcut: x, untouched</text><circle class="d-box" cx="506" cy="72" r="12"/><text class="d-text" x="506" y="77" text-anchor="middle">+</text><rect class="d-box" x="536" y="54" width="70" height="36" rx="4"/><text class="d-text" x="571" y="77" text-anchor="middle">ReLU</text></g>
+    <text class="d-text" x="632" y="76">y</text>
+  </svg>
+  <div class="step" data-label="Squeeze"><h4>1×1 conv: reduce channels, C → C/4</h4><p>256 channels become 64. The grid size stays; only the number of channels per position shrinks.</p></div>
+  <div class="step" data-label="Process"><h4>3×3 conv: spatial processing, C/4 → C/4</h4><p>The only layer that looks at neighbours, so the costly one. It now runs on 64 channels, not 256.</p></div>
+  <div class="step" data-label="Expand"><h4>1×1 conv: expand channels, C/4 → C</h4><p>Back to 256, so the result has the input's shape again.</p></div>
+  <div class="step" data-label="Add"><h4>Add + ReLU: y = F(x) + x</h4><p>The shortcut adds the untouched input. Adding needs equal shapes, which is why step 3 expanded back.</p></div>
+</div>
+
+<div class="demo">
+  <b class="hd">Demo: why squeeze first</b>
+  <canvas id="sq"></canvas>
+  <div class="ctl"><label>Middle width <input type="range" id="sq-r" min="0" max="3" value="2" step="1"></label></div>
+  <div class="legend" id="sq-leg"></div>
+  <p class="read" id="sq-read"></p>
+  <p class="note">At C/4 these are the numbers in the slide's ResNet-50 printout. <span class="tag">L6 p20, p22</span> The other widths are computed the same way: kernel area × channels in × channels out. <span class="tag add">added for intuition</span> The exam has no calculations. Keep the reason: "most computation is concentrated in the 3×3 layer at reduced width".</p>
+</div>
+
+<h3>YOLO's Bottleneck: two convolutions, optional shortcut</h3>
+<p>YOLO code reuses the name for a slimmer unit. <span class="tag">L12 p20</span></p>
+
+<svg class="diagram" viewBox="0 0 680 100" role="img" aria-label="YOLO Bottleneck: two convolutions in a row, with a shortcut that is added only if shortcut is true and input and output channels match">
+  <text class="d-text" x="6" y="68">x</text><text class="d-small" x="6" y="84">c1</text>
+  <path class="d-line" d="M20 64h60M240 64h40M440 64h54M518 64h30"/>
+  <rect class="d-box" x="80" y="42" width="160" height="44" rx="4"/><text class="d-text" x="160" y="61" text-anchor="middle">cv1: conv</text><text class="d-small" x="160" y="77" text-anchor="middle">c1 → c_ (hidden width)</text>
+  <rect class="d-box" x="280" y="42" width="160" height="44" rx="4"/><text class="d-text" x="360" y="61" text-anchor="middle">cv2: conv</text><text class="d-small" x="360" y="77" text-anchor="middle">c_ → c2</text>
+  <path class="d-dash" d="M40 64V22H506V52"/><text class="d-small" x="273" y="14" text-anchor="middle">x + F(x): only if shortcut = True and c1 = c2</text>
+  <circle class="d-box" cx="506" cy="64" r="12"/><text class="d-text" x="506" y="69" text-anchor="middle">+</text>
+  <text class="d-text" x="554" y="68">out</text><text class="d-small" x="554" y="84">c2</text>
+</svg>
+<ul>
+  <li>The hidden width is c_ = int(c2 · e). cv2 maps "hidden features back to output dimension".</li>
+  <li><code>self.add = shortcut and c1 == c2</code>. The input is added back only "if shortcut is enabled and input/output channels match". Otherwise the block returns F(x) alone.</li>
+</ul>
+<p>A Darknet-53 (YOLOv3) stage is just this unit repeated: Res×1, ×2, ×8, ×8, ×4. <span class="tag">L8 p21</span></p>
+
+<h3>CSP: only part of the features takes the heavy path</h3>
+<p>Shortcuts were not enough: "extremely deep networks like ResNet-200 can still suffer". CSPNet (Cross Stage Partial) redesigns the whole stage by "partitioning feature map of the base layer into two parts and then merging them through a proposed cross-stage hierarchy". <span class="tag">L12 p13 · L9 p10</span></p>
+
+<svg class="diagram" viewBox="0 0 680 190" role="img" aria-label="A normal stage sends all channels through the computational block. A CSP stage sends one part through the block and lets the other part skip it, then concatenates them">
+  <text class="d-small" x="4" y="14">(a) Normal stage</text>
+  <text class="d-text" x="4" y="48">in</text>
+  <path class="d-line" d="M24 44h36M300 44h30M440 44h30"/>
+  <rect class="d-box" x="60" y="24" width="240" height="40" rx="4"/><text class="d-text" x="180" y="41" text-anchor="middle">Computational block</text><text class="d-small" x="180" y="56" text-anchor="middle">all channels pass through</text>
+  <rect class="d-box" x="330" y="24" width="110" height="40" rx="4"/><text class="d-text" x="385" y="48" text-anchor="middle">Transition</text>
+  <text class="d-text" x="476" y="48">out</text>
+  <text class="d-small" x="4" y="96">(b) CSP stage</text>
+  <text class="d-text" x="4" y="130">in</text>
+  <path class="d-line" d="M24 126h72M300 126h18M404 126h28M496 142h24M606 142h16"/>
+  <rect class="d-box" x="96" y="106" width="204" height="40" rx="4"/><text class="d-text" x="198" y="123" text-anchor="middle">Computational block</text><text class="d-small" x="198" y="138" text-anchor="middle">part 2 of the channels only</text>
+  <rect class="d-box" x="318" y="106" width="86" height="40" rx="4"/><text class="d-text" x="361" y="130" text-anchor="middle">Transition</text>
+  <path class="d-accent" d="M44 126V170H432"/><text class="d-acc-text" x="238" y="164" text-anchor="middle">part 1 skips the block</text>
+  <rect class="d-box" x="432" y="106" width="64" height="72" rx="4"/><text class="d-text" x="464" y="140" text-anchor="middle">Concat</text><text class="d-small" x="464" y="156" text-anchor="middle">merge</text>
+  <rect class="d-box" x="520" y="122" width="86" height="40" rx="4"/><text class="d-text" x="563" y="146" text-anchor="middle">Transition</text>
+  <text class="d-text" x="628" y="146">out</text>
+</svg>
+<p class="caption">One part goes through the stack of blocks. The other part skips it. They are concatenated, and a transition conv mixes them.</p>
+<p>Two gains. Less computation, since "only part of the feature map enters the computational [block]". And a "richer gradient combination", since the two parts are trained through different paths.</p>
+
+<h3>C3: the CSP idea as one block</h3>
+<p>"CSP bottleneck with three convolutions. Keeps gradient diversity while lowering computation." <span class="tag">L10 p4</span></p>
+
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 190" role="img" aria-label="C3 block: two 1 by 1 convolutions read the input; one path goes through n Bottlenecks, the other skips; they are concatenated and a third 1 by 1 convolution fuses them">
+    <text class="d-text" x="6" y="99">x</text><text class="d-small" x="4" y="115">c1</text>
+    <path class="d-line" d="M20 95h24M44 95V44h20M44 95V146h20M184 44h28M372 44h40M482 95h28M630 95h16"/>
+    <g data-s="1"><rect class="d-box" x="64" y="24" width="120" height="40" rx="4"/><text class="d-text" x="124" y="41" text-anchor="middle">cv1: 1×1 conv</text><text class="d-small" x="124" y="56" text-anchor="middle">c1 → c_</text>
+      <rect class="d-box" x="64" y="126" width="120" height="40" rx="4"/><text class="d-text" x="124" y="143" text-anchor="middle">cv2: 1×1 conv</text><text class="d-small" x="124" y="158" text-anchor="middle">c1 → c_</text></g>
+    <g data-s="2"><rect class="d-box" x="212" y="24" width="160" height="40" rx="4"/><text class="d-text" x="292" y="41" text-anchor="middle">Bottleneck × n</text><text class="d-small" x="292" y="56" text-anchor="middle">c_ → c_, one after another</text></g>
+    <g data-s="3"><path class="d-accent" d="M184 146h228"/><text class="d-acc-text" x="298" y="138" text-anchor="middle">skip path: untouched</text></g>
+    <g data-s="4"><rect class="d-box" x="412" y="24" width="70" height="142" rx="4"/><text class="d-text" x="447" y="92" text-anchor="middle">Concat</text><text class="d-small" x="447" y="108" text-anchor="middle">2 · c_</text></g>
+    <g data-s="5"><rect class="d-box" x="510" y="75" width="120" height="40" rx="4"/><text class="d-text" x="570" y="92" text-anchor="middle">cv3: 1×1 conv</text><text class="d-small" x="570" y="107" text-anchor="middle">2 · c_ → c2</text></g>
+    <text class="d-text" x="650" y="99">out</text>
+  </svg>
+  <div class="step" data-label="Two paths"><h4>Two 1×1 convs read the input</h4><p>"Both branches first use a 1×1 convolution to reduce channel dimensions to c_ = int(c2 * e)." With e = 0.5 each path is half as wide as the output. The slide calls this the "channel split". Nothing is cut, though: cv1 and cv2 each read all c1 channels. <span class="tag add">added precision</span></p></div>
+  <div class="step" data-label="Bottlenecks"><h4>Path 1: n Bottlenecks</h4><p>cv1's output passes "through n Bottleneck blocks (stacked sequentially)". Each "can have a shortcut connection inside (x + F(x))". The width stays c_.</p></div>
+  <div class="step" data-label="Skip"><h4>Path 2: the skip</h4><p>cv2's output is the "skip connection". It bypasses all n Bottlenecks.</p></div>
+  <div class="step" data-label="Concatenate"><h4>Concatenate the two paths</h4><p>Two maps of c_ channels, side by side: 2 · c_ channels. The YOLOv5 drawing marks this merge with ⊕ and adds BatchNorm, LeakyReLU and a Cv4; the code on the same slide concatenates. <span class="tag">L10 p5</span></p></div>
+  <div class="step" data-label="Fuse"><h4>cv3 fuses</h4><p>A third 1×1 conv mixes the 2 · c_ channels into c2. In code: <code>cv3(cat(m(cv1(x)), cv2(x)))</code>. The "three convolutions" in the name are cv1, cv2 and cv3. <span class="tag">L12 p19</span></p></div>
+</div>
+
+<div class="drill order" data-answer="cv1 and cv2 read x|n Bottlenecks on the cv1 path|Concatenate both paths|cv3 fuses to c2"><p class="prompt"><strong>Rebuild C3.</strong> Tap the stages in order.</p></div>
+
+<div class="q" data-correct="b" data-id="944e2f7">
+  <p class="prompt">In the bottleneck block, what is the first 1×1 convolution for?</p>
+  <div class="opts">
+    <button data-opt="a">It halves the height and width of the feature map</button>
+    <button data-opt="b">It reduces the number of channels, so the 3×3 convolution that follows is cheaper</button>
+    <button data-opt="c">It adds the shortcut back onto the result</button>
+    <button data-opt="d">It looks at a wider neighbourhood than the 3×3 convolution</button>
+  </div>
+  <div class="explain">"1×1 conv: reduce channels, C → C/4." A 1×1 conv never looks at neighbours, and here it leaves the grid size alone.</div>
+</div>
+
+<div class="q" data-correct="c" data-id="6dabc55">
+  <p class="prompt">In a C3 block, what happens to the output of cv2?</p>
+  <div class="opts">
+    <button data-opt="a">It passes through the n Bottlenecks</button>
+    <button data-opt="b">It is added to the block's input x</button>
+    <button data-opt="c">It skips the Bottlenecks and is concatenated with the other path's output</button>
+    <button data-opt="d">It becomes the block's output directly</button>
+  </div>
+  <div class="explain">cv2 is "path 2 → skip connection". Only cv1's output goes through the Bottlenecks. The two paths are concatenated, not added, and cv3 fuses them.</div>
+</div>
+
+<div class="q" data-correct="b" data-id="8bbad34">
+  <p class="prompt">A C3 block stacks n = 3 Bottlenecks and has hidden width c_. How many channels go into cv3?</p>
+  <div class="opts">
+    <button data-opt="a">c_</button>
+    <button data-opt="b">2 · c_</button>
+    <button data-opt="c">3 · c_</button>
+    <button data-opt="d">5 · c_</button>
+  </div>
+  <div class="explain">Two maps are concatenated, each c_ wide: <code>cv3 = Conv(2 * c_, c2, 1)</code>. The number of Bottlenecks does not matter, because only the last one's output reaches the concatenation. (5 · c_ is what C2f would give: next page.)</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">3</span>Exam detail</summary>
+
+<h3>The slide's numbers for the ResNet bottleneck</h3>
+<div class="scroll"><table>
+  <tr><th>Block</th><th>1×1</th><th>3×3</th><th>1×1</th><th>Shortcut</th></tr>
+  <tr><td>Regular</td><td>256 → 64</td><td>64 → 64</td><td>64 → 256</td><td>x as it is</td></tr>
+  <tr><td>Downsampling</td><td>256 → 128</td><td>128 → 128, and 56×56 → 28×28</td><td>128 → 512</td><td>"Downsample the identity (56*56->28*28)"</td></tr>
+</table></div>
+<p><span class="tag">L6 p20–21</span> When a block changes the map's shape, x no longer matches F(x), so the shortcut reshapes x too before the add. Downsampling has a price: "aggressive downsampling hurts small objects". <span class="tag">L6 p19</span></p>
+
+<p class="aside">A name clash to watch. C3, C4 and C5 are the feature maps of ResNet stages 3 to 5, which "become multi-scale features". <span class="tag">L6 p18</span> The C3 <em>block</em> is the CSP bottleneck above. P3 is the stride-8 level of the neck.</p>
+
+<h3>CSP in the slides' words</h3>
+<ul>
+  <li><strong>Goal:</strong> "a richer gradient combination while reducing the amount of computation". It "reduces the amount of duplicate gradient information during network optimization". <span class="tag">L9 p10</span></li>
+  <li><strong>Number:</strong> on ResNet, ResNeXt and DenseNet "the computation effort can be reduced from 10% to 20%, but it outperforms these networks in terms of accuracy". <span class="tag">L9 p10</span></li>
+  <li><strong>Gradient paths:</strong> CSPNet is "a stage-level gradient path-based network". "Source of the gradient can be maximized when each channel has a different gradient path." <span class="tag">L12 p13</span></li>
+  <li><strong>Savings:</strong> it can "reduce the amount of parameters, operation, memory traffic, and memory peak". <span class="tag">L12 p13</span></li>
+  <li><strong>Scaled-YOLOv4:</strong> "Split feature flows to reduce duplicate gradients and memory traffic." Its CSP block is called BottleneckCSP. <span class="tag">L10 p9, p11</span></li>
+</ul>
+<p><span class="tag add">added for intuition</span> "Duplicate gradient": in a plain stage every channel flows through every block, so the layers receive much the same training signal. Splitting gives the two parts different routes.</p>
+
+<h3>Three blocks side by side</h3>
+<div class="compare" data-title="Pick two blocks" data-a="YOLO Bottleneck" data-b="C3">
+<script type="application/json">
+{"axes":["Convolutions","Channel widths","How paths merge","Shortcut","What it buys (slides' words)"],
+ "items":{
+  "ResNet bottleneck":["Three: 1×1, 3×3, 1×1","C → C/4 → C/4 → C (example: 256 → 64 → 64 → 256)","Add: y = F(x) + x, then ReLU","Always there. When the block downsamples, the identity is downsampled too","'The 1×1 convolutions make the expensive 3×3 convolution cheaper'; parameter efficiency"],
+  "YOLO Bottleneck":["Two: cv1, then cv2","c1 → c_ → c2, with hidden width c_ = int(c2 · e)","Add, x + F(x), or no merge at all","Optional: only if shortcut is enabled and c1 = c2. The YAML argument False turns it off, as in the YOLOv3 head (Bottleneck, [1024, False])","The small residual unit that Darknet-53, C3 and C2f stack"],
+  "C3":["Three 1×1 convs (cv1, cv2, cv3) around n Bottlenecks","c1 → two paths of c_ = int(c2 · e) → 2 · c_ → c2","Concatenate the two paths, then cv3 fuses them","Inside each Bottleneck (if shortcut=True), plus the cv2 path that skips all n Bottlenecks","'Keeps gradient diversity while lowering computation'"]}}
+</script>
+</div>
+<p><span class="tag">L6 p19 · L8 p22 · L12 p19–20</span></p>
+
+<div class="q written" data-id="0006331">
+  <p class="prompt">A teammate wants a more accurate detector and proposes to stack twice as many plain convolution layers in the backbone.</p>
+  <div class="part">
+    <p class="pp">(a) Explain why that may not help, and how the residual shortcut addresses it.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Degradation problem: past a certain depth the accuracy gain shrinks, and deeper can be worse (ResNet-200 vs ResNet-152)</li>
+      <li>A cause: vanishing or exploding gradients (also accepted: optimization difficulty, information loss, overfitting)</li>
+      <li>Shortcut: y = F(x) + x, the input is added back, which improves gradient flow</li>
+      <li>The block only has to learn the residual correction F(x)</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Explain what the three convolutions of the bottleneck block do, and why it is built that way.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>1×1 conv reduces channels (C → C/4)</li>
+      <li>3×3 conv does the spatial processing at the reduced width</li>
+      <li>1×1 conv expands back (C/4 → C), so the shortcut can be added</li>
+      <li>Why: the 1×1 convs make the expensive 3×3 cheaper (parameter efficiency)</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Contrast a plain stage of residual blocks with a CSP stage such as C3. What does CSP gain?</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Plain stage: the whole feature map goes through every block</li>
+      <li>CSP: the feature map is partitioned into two parts; only one goes through the blocks, the other skips them</li>
+      <li>The parts are merged by concatenation and fused by a final conv (cv3 in C3)</li>
+      <li>Gain: less computation (parameters, memory traffic) with a richer gradient combination, or less duplicate gradient information</li>
+    </ul>
+  </div>
+  <div class="explain">The thread: each step keeps depth trainable for less cost. The shortcut protects the gradient, the bottleneck makes the 3×3 cheap, and CSP sends only part of the features through the expensive path.</div>
+</div>
+</details>
+
+<div class="dots">
+  <b class="hd">Connect the dots</b>
+  <ul>
+    <li><strong>Split, process a part, concatenate</strong> returns on the next page: <a href="2-c2f-c2psa.html">C2f</a> keeps more of the intermediate results, and C2PSA swaps the Bottlenecks for attention.</li>
+    <li><strong>Concatenate, then fuse</strong> is also how PointPillars builds its bird's-eye-view features: three scales of 128 channels are concatenated into 384. <span class="tag">L19 p10</span> See <a href="../m3/2-pointpillars.html">PointPillars</a>.</li>
+    <li><strong>A CNN backbone under a transformer.</strong> <a href="4-detr-hungarian.html">DETR</a> keeps a "conventional CNN backbone" (ResNet-50) and replaces what comes after it. <span class="tag">L14 p12, p17</span></li>
+  </ul>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="index.html">← Module 1</a><a href="2-c2f-c2psa.html">Next: C2f and C2PSA →</a></nav>
+
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  // ---- the four channel operations ----
+  var cvO = document.getElementById("ops"), readO = document.getElementById("ops-read"), op = "add";
+  var TXT = {
+    add: "Add: 64 channels + 64 channels → 64 channels.\nEach output channel is the sum of the two matching input channels. Both maps must have the same shape, and the channel count stays the same.",
+    cat: "Concatenate: 64 channels and 64 channels → 128 channels.\nNothing is mixed. A's channels sit next to B's, so the channel count goes up. A 1×1 conv usually follows to mix them.",
+    split: "Split: 128 channels → 64 channels and 64 channels.\nNo computation. The first half of the channels goes one way, the second half another.",
+    one: "1×1 conv: 128 channels → 64 channels.\nEvery output channel is a weighted mix of all 128 input channels at the same position. Neighbouring positions are not used."
+  };
+  function rep(n, c, t) { var a = []; for (var i = 0; i < n; i++) a.push([c, typeof t === "function" ? t(i) : t]); return a; }
+  var drawOps = FG.canvas(cvO, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), bg = FG.css("--bg");
+    var mixc = FG.mix(ac, mu, 0.5), narrow = w < 460;
+    var st = (h - 58) / 8, mw = narrow ? 46 : 84, g = narrow ? 36 : 64, top = 10, mid = top + 2 * st, x;
+    ctx.textBaseline = "middle";
+    // One feature map: a column of stripes. Its name and channel count go under it, or beside it.
+    function col(x0, y, stripes, name, count, side) {
+      stripes.forEach(function (s, i) {
+        ctx.fillStyle = s[0]; ctx.fillRect(x0, y + i * st, mw, st - 2);
+        ctx.fillStyle = bg; ctx.font = "bold 10px sans-serif"; ctx.textAlign = "center";
+        ctx.fillText(s[1], x0 + mw / 2, y + i * st + (st - 2) / 2);
+      });
+      ctx.font = "12px sans-serif";
+      var tx = side ? x0 + mw + 8 : x0 + mw / 2, ty = side ? y + stripes.length * st / 2 - 9 : y + stripes.length * st + 9;
+      ctx.textAlign = side ? "left" : "center";
+      ctx.fillStyle = fg; ctx.fillText(name, tx, ty);
+      ctx.fillStyle = mu; ctx.fillText(count, tx, ty + 15);
+    }
+    function sym(xc, t) {
+      ctx.fillStyle = mu; ctx.font = (t.length > 1 ? 13 : 20) + "px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText(t, xc, top + 4 * st);
+    }
+    var A = rep(4, ac, "A"), B = rep(4, mu, "B");
+    if (op === "add" || op === "cat") {
+      x = (w - 3 * mw - 2 * g) / 2;
+      col(x, mid, A, "A", "64 channels"); sym(x + mw + g / 2, op === "add" ? "+" : "and");
+      col(x + mw + g, mid, B, "B", "64 channels"); sym(x + 2 * mw + 1.5 * g, op === "add" ? "=" : "→");
+      if (op === "add") col(x + 2 * (mw + g), mid, rep(4, mixc, "A+B"), "sum", "64 channels");
+      else col(x + 2 * (mw + g), top, A.concat(B), "A next to B", "128 channels");
+    } else if (op === "split") {
+      x = (w - 2 * mw - g - 84) / 2;
+      var IN = rep(4, ac, function (i) { return String(i + 1); }).concat(rep(4, mu, function (i) { return String(i + 5); }));
+      col(x, top, IN, "one map", "128 channels"); sym(x + mw + g / 2, "→");
+      col(x + mw + g, top, IN.slice(0, 4), "first half", "64 channels", true);
+      col(x + mw + g, top + 4 * st + 10, IN.slice(4), "second half", "64 channels", true);
+    } else {
+      var G = narrow ? 120 : 220, IN8 = [], i, j;
+      x = (w - 2 * mw - G) / 2;
+      for (i = 0; i < 8; i++) IN8.push([FG.mix(ac, mu, i / 7), String(i + 1)]);
+      for (j = 3; j >= 0; j--) for (i = 0; i < 8; i++) {
+        ctx.strokeStyle = j === 0 ? ac : mu; ctx.globalAlpha = j === 0 ? 1 : 0.3; ctx.lineWidth = j === 0 ? 1.5 : 1;
+        ctx.beginPath(); ctx.moveTo(x + mw + 2, top + i * st + (st - 2) / 2); ctx.lineTo(x + mw + G - 2, mid + j * st + (st - 2) / 2); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      col(x, top, IN8, "one map", "128 channels");
+      col(x + mw + G, mid, rep(4, mixc, "mix"), "new map", "64 channels");
+      ctx.font = "12px sans-serif"; ctx.textAlign = "center";
+      ctx.fillStyle = fg; ctx.fillText("1×1 conv", x + mw + G / 2, top + 8 * st + 9);
+      ctx.fillStyle = mu; ctx.fillText("one weight per line", x + mw + G / 2, top + 8 * st + 24);
+    }
+    readO.textContent = TXT[op];
+  }, function (w) { return w < 460 ? 0.72 : 0.42; });
+  FG.seg(document.getElementById("ops-mode"), function (v) { op = v; drawOps(); });
+
+  // ---- why squeeze first: weights in a bottleneck against one full-width 3x3 conv ----
+  var cvS = document.getElementById("sq"), sS = document.getElementById("sq-r"), readS = document.getElementById("sq-read");
+  var RAT = [1, 2, 4, 8];
+  function fmt(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+  var drawSq = FG.canvas(cvS, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule"), bg = FG.css("--bg");
+    var r = RAT[+sS.value], C = 256, m = C / r;
+    var a = C * m, b = 9 * m * m, tot = 2 * a + b, plain = 9 * C * C, MAX = 11 * C * C;
+    var narrow = w < 460, rh = h / 2, lw = narrow ? 0 : 172, x0 = narrow ? 6 : lw + 8, bw = w - x0 - 62;
+    var rows = [["One 3×3 conv, 256 → 256", [[plain, ac, "3×3"]], plain],
+                ["Bottleneck, middle width " + m, [[a, mu, "1×1"], [b, ac, "3×3"], [a, mu, "1×1"]], tot]];
+    ctx.textBaseline = "middle"; ctx.font = "12px sans-serif";
+    rows.forEach(function (row, i) {
+      var y = rh * i + (narrow ? rh * 0.68 : rh / 2), x = x0;
+      ctx.fillStyle = mu;
+      if (narrow) { ctx.textAlign = "left"; ctx.fillText(row[0], x0, rh * i + rh * 0.27); }
+      else { ctx.textAlign = "right"; ctx.fillText(row[0], lw, y); }
+      ctx.fillStyle = rule; ctx.fillRect(x0, y - 9, bw, 18);
+      row[1].forEach(function (sg) {
+        var sw = bw * sg[0] / MAX;
+        ctx.fillStyle = sg[1]; ctx.fillRect(x, y - 9, Math.max(sw - 1, 1), 18);
+        if (sw > 30) { ctx.fillStyle = bg; ctx.textAlign = "center"; ctx.fillText(sg[2], x + sw / 2, y); }
+        x += sw;
+      });
+      ctx.fillStyle = fg; ctx.textAlign = "left"; ctx.fillText(fmt(row[2]), x0 + bw + 6, y);
+    });
+    document.getElementById("sq-leg").innerHTML = '<span><i style="background:' + ac + '"></i>3×3 conv weights</span><span><i style="background:' + mu + '"></i>1×1 conv weights</span>';
+    readS.textContent = "Middle width " + m + (r === 1 ? " (no squeeze): " : " (C/" + r + "): ") + fmt(a) + " + " + fmt(b) + " + " + fmt(a) + " = " + fmt(tot) + " weights.\n" +
+      "That is " + Math.round(tot / plain * 100) + "% of the " + fmt(plain) + " weights of one 3×3 conv at full width." +
+      (r === 1 ? " Without the squeeze, the 1×1 convs only add cost." : "");
+  }, function (w) { return w < 460 ? 0.42 : 0.2; });
+  sS.addEventListener("input", drawSq);
+});
+</script>
+</body>
+</html>

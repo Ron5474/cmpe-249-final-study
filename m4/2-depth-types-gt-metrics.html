@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>4.2 Depth types, LiDAR ground truth and depth metrics</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+<script src="../assets/scene.js" defer></script>
+</head>
+<body data-page="m4-2" data-path="m4/2-depth-types-gt-metrics.html" data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 4</a> › Topic 2 of 4</p>
+<p class="kicker">Module 4 · Depth basics · slides L20 p17–25, p28 · L21 p19–21</p>
+<h1>Relative vs metric depth, LiDAR ground truth, depth metrics</h1>
+<p class="subtitle">What a depth map means, where its answer key comes from, and what each score rewards.</p>
+
+<div class="fit">
+  <b class="hd">Where this fits</b>
+  <div class="flow"><span>3D scene</span><i>→</i><span>Camera projection</span><i>→</i><span>Image</span><i>→</i><span>Depth network</span><i>→</i><span class="here">Depth map: meaning, labels, scores</span><i>→</i><span>Back to 3D</span></div>
+  <dl>
+    <dt>Builds on</dt><dd><a href="1-projective-geometry.html">Projective geometry</a>: the chain that puts a LiDAR point on a pixel.</dd>
+    <dt>Feeds</dt><dd>The vocabulary for <a href="3-monodepth2.html">Monodepth2</a> (relative only) and the <a href="4-foundation-depth.html">foundation models</a> (relative, then metric).</dd>
+    <dt>Why driving needs it</dt><dd>"You cannot stop a car based on a 'relative' distance." <span class="tag">L20 p17</span></dd>
+  </dl>
+</div>
+
+<details class="layer" open>
+<summary><span class="ln">1</span>Big picture</summary>
+
+<p>A depth network takes one image and outputs a <strong>depth map</strong>: one number per pixel. That number can mean two different things. Write d̂ for the predicted depth of a pixel and d for its true depth. <span class="tag">L20 p17</span></p>
+<ul>
+  <li><strong>Relative depth:</strong> "Only the ordering or shape of depth is correct. Global scale may be wrong." Slide math: d̂ = d / s, with s an unknown global scale ("in practice, there is often an unknown shift factor as well").</li>
+  <li><strong>Metric depth:</strong> "Absolute depth in metres. Needed for distance, voxel lifting, collision checking, and planning." Slide math: d̂ ≈ d in metres.</li>
+</ul>
+<p>A relative map becomes metric only after a scale a and a shift b are found: <span class="tag">L20 p28</span></p>
+<div class="formula">D_metric = a · D_relative + b</div>
+
+<div class="demo">
+  <b class="hd">Demo: align a relative depth map by hand</b>
+  <canvas id="al"></canvas>
+  <div class="ctl">
+    <label>Scale a <input type="range" id="al-a" min="5" max="80" value="20" step="1"></label>
+    <label>Shift b <input type="range" id="al-b" min="-10" max="20" value="0" step="1"></label>
+    <button id="al-fit">Best fit (least squares)</button>
+  </div>
+  <p class="read" id="al-read"></p>
+  <p class="note">The model's raw outputs have no unit. Their order is right for any a above zero; their distances are right only for one a and b. <span class="tag add">toy</span> Four objects, invented outputs.</p>
+</div>
+
+<div class="scroll"><table>
+  <tr><th></th><th>Strength</th><th>Weakness</th></tr>
+  <tr><td><strong>Relative</strong></td><td>"Strong generalization": trainable on mixed data whose camera intrinsics are unknown</td><td>"Weak metric meaning"</td></tr>
+  <tr><td><strong>Metric</strong></td><td>"Absolutely mandatory for autonomous driving"</td><td>"Usually camera-domain specific": tied to one camera's focal length and height</td></tr>
+</table></div>
+
+<div class="q" data-correct="f" data-id="719f60f">
+  <p class="prompt">A relative depth model that orders every object correctly from near to far can be used directly for collision checking.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. Collision checking needs metres. A relative map still needs a scale (and shift) before driving use.</div>
+</div>
+
+<div class="q" data-correct="t" data-id="51a8e5d">
+  <p class="prompt">Relative depth models can be trained on mixed datasets whose camera intrinsics are unknown.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. That is the slide's reason they are robust: internet video, stereo and synthetic data can all be used.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">2</span>How it works</summary>
+
+<h3>The answer key: LiDAR, with no manual labels</h3>
+<p>Nobody labels depth by hand. LiDAR points are projected onto the image and their depths become the labels. <span class="tag">L20 p21–22</span></p>
+
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 64" role="img" aria-label="Ground-truth pipeline: transform, project, assign depth, resolve collisions, output depth and mask">
+    <g data-s="1"><rect class="d-box" x="2" y="10" width="122" height="44" rx="4"/><text class="d-text" x="63" y="29" text-anchor="middle">To camera frame</text><text class="d-small" x="63" y="45" text-anchor="middle">R0_rect · T · X_velo</text></g>
+    <path class="d-line" d="M124 32h17"/>
+    <g data-s="2"><rect class="d-box" x="141" y="10" width="122" height="44" rx="4"/><text class="d-text" x="202" y="29" text-anchor="middle">Project</text><text class="d-small" x="202" y="45" text-anchor="middle">P2, then ÷ w</text></g>
+    <path class="d-line" d="M263 32h17"/>
+    <g data-s="3"><rect class="d-box" x="280" y="10" width="122" height="44" rx="4"/><text class="d-text" x="341" y="29" text-anchor="middle">Assign depth</text><text class="d-small" x="341" y="45" text-anchor="middle">depth = X_cam.z</text></g>
+    <path class="d-line" d="M402 32h17"/>
+    <g data-s="4"><rect class="d-box" x="419" y="10" width="122" height="44" rx="4"/><text class="d-text" x="480" y="29" text-anchor="middle">Collisions</text><text class="d-small" x="480" y="45" text-anchor="middle">nearest point wins</text></g>
+    <path class="d-line" d="M541 32h15"/>
+    <g data-s="5"><rect class="d-box" x="556" y="10" width="122" height="44" rx="4"/><text class="d-text" x="617" y="29" text-anchor="middle">Output</text><text class="d-small" x="617" y="45" text-anchor="middle">depth D + mask M</text></g>
+  </svg>
+  <div class="step" data-label="Transform"><h4>1. LiDAR frame to camera frame</h4><p class="formula">X_cam = R0_rect · T_velo→cam · X_velo</p><p>T_velo→cam is the extrinsic; R0_rect is the rectification. X_cam is the point "relative to the camera's lens".</p></div>
+  <div class="step" data-label="Project"><h4>2. 3D to 2D</h4><p class="formula">[u, v, w]ᵀ = P2 · [X_cam ; 1]        u = u / w,   v = v / w</p><p>P2 is the camera's projection matrix. The result is "normalized by dividing by depth".</p></div>
+  <div class="step" data-label="Depth"><h4>3. The label is the forward distance</h4><p class="formula">depth(v, u) = X_cam.z</p><p>The pixel at row v, column u gets the point's z coordinate in the camera frame.</p></div>
+  <div class="step" data-label="Collisions"><h4>4. Nearest point wins</h4><p>Several points can land on one pixel, "e.g., a background wall and a foreground car". Keep "the point with the smallest z value", so the label matches what the camera sees: "mimicking physical occlusion".</p></div>
+  <div class="step" data-label="Output"><h4>5. Two tensors</h4><p>"Sparse metric depth D ∈ R^{H×W} plus valid mask M ∈ {0,1}^{H×W}." Both are image-sized grids, H rows by W columns. D holds metres; M is 1 where a LiDAR point landed. "Evaluation only uses M=1", and so does the loss.</p></div>
+</div>
+
+<div class="demo">
+  <b class="hd">Demo: how few pixels get a label</b>
+  <div class="ctl">
+    <span class="seg" id="sp-beams"><button data-v="1" class="on">32 beams</button><button data-v="2">16 beams</button><button data-v="4">8 beams</button></span>
+    <span class="seg" id="sp-view"><button data-v="dots" class="on">Depth D</button><button data-v="mask">Mask M</button></span>
+  </div>
+  <canvas id="sp"></canvas>
+  <div class="legend" id="sp-leg"></div>
+  <p class="read" id="sp-read"></p>
+  <p class="note">The toy LiDAR scan from Module 2, projected into a toy camera. Everything that is not a dot has no ground truth. <span class="tag add">toy</span> A 300 × 90 px image and a camera placed at the LiDAR, so no two points collide; the percentage depends on those choices and is not the slide's figure (about 4–5% on KITTI).</p>
+</div>
+
+<p><strong>Why sparse is okay:</strong> "Only about 4–5% of image pixels receive LiDAR depth, but KITTI depth metrics are computed exactly on those valid pixels." Pitfalls: "use the correct rectified camera matrix, keep only z&gt;0 points, clip to image bounds, and handle point collisions." <span class="tag">L20 p22</span></p>
+
+<div class="drill order" data-answer="LiDAR point|To camera frame|Project with P2, divide by w|Depth = z in camera frame|Nearest point wins|Sparse D and mask M">
+  <p class="prompt"><strong>Rebuild the pipeline.</strong> Tap the steps in order.</p>
+</div>
+
+<h3>Five metrics, all over the N valid pixels</h3>
+<div class="formula">AbsRel   = (1/N) Σ |d̂ᵢ − dᵢ| / dᵢ
+SqRel    = (1/N) Σ |d̂ᵢ − dᵢ|² / dᵢ
+RMSE     = √( (1/N) Σ (d̂ᵢ − dᵢ)² )
+RMSE_log = √( (1/N) Σ (log d̂ᵢ − log dᵢ)² )
+δₖ       = (1/N) · |{ i : max(d̂ᵢ/dᵢ , dᵢ/d̂ᵢ) &lt; 1.25ᵏ }|</div>
+<p><span class="tag">L20 p23–25</span> The slide's one-line summary: "AbsRel is scale-normalized. SqRel punishes outliers. RMSE is in metres and far-field dominated. RMSE_log is ratio-aware."</p>
+
+<div class="compare" data-title="Pick two metrics" data-a="AbsRel" data-b="RMSE">
+<script type="application/json">
+{"axes":["What it computes","What it rewards or punishes","Reading the number"],
+ "items":{
+  "AbsRel":["Mean of |error| divided by the true depth","Proportional error. Scale-normalized: 1 m off at 10 m counts the same as 0.1 m off at 1 m. The 'headline' depth metric","Lower is better"],
+  "SqRel":["Mean of squared error divided by the true depth","Squaring 'heavily punishes large mistakes'. It 'acts as an outlier detector'","Lower is better"],
+  "RMSE":["Root of the mean squared error","Error 'in absolute meters'. Not relative to distance, so 'heavily dominated by far-field absolute errors'. An indicator of 'metric safety'","Metres. Lower is better"],
+  "RMSE_log":["Root of the mean squared difference of log depths","The 'log-ratio error, which helps balance near and far errors'. 'A good measure of overall ratio quality'","Lower is better"],
+  "δ thresholds":["Fraction of pixels whose ratio to the truth is below 1.25, 1.25² or 1.25³","'How many pixels are basically correct?' δ1 'serves as an accuracy-like metric'","0 to 1. Higher is better"]}}
+</script>
+</div>
+
+<div class="demo">
+  <b class="hd">Demo: which metric notices where the error is?</b>
+  <canvas id="me"></canvas>
+  <div class="ctl">
+    <label>Error on near pixels (5 m) <input type="range" id="me-n" min="0" max="60" value="20" step="5"></label>
+    <label>Error on far pixels (60 m) <input type="range" id="me-f" min="0" max="60" value="0" step="5"></label>
+  </div>
+  <div class="ctl">
+    <button id="me-near">20% error, near only</button>
+    <button id="me-far">20% error, far only</button>
+  </div>
+  <p class="read" id="me-read"></p>
+  <p class="note">Press the two buttons in turn. AbsRel does not move: it only sees "20%". RMSE jumps 12 times, because 20% of 60 m is 12 m. Push either error to 25% or more and δ1 drops. <span class="tag add">toy</span> Half the valid pixels at 5 m, half at 60 m, predicted too deep by the chosen percentage.</p>
+</div>
+
+<div class="q" data-correct="b" data-id="ec2ff4c">
+  <p class="prompt">Which metric do the slides call "heavily dominated by far-field absolute errors"?</p>
+  <div class="opts">
+    <button data-opt="a">AbsRel</button>
+    <button data-opt="b">RMSE</button>
+    <button data-opt="c">RMSE_log</button>
+    <button data-opt="d">δ1</button>
+  </div>
+  <div class="explain">RMSE is in metres and not relative to distance: "a 10-meter mistake on a distant building dwarfs a 1-meter mistake on a nearby car". AbsRel divides by the true depth, which removes that.</div>
+</div>
+
+<div class="q" data-correct="c" data-id="e8e0d61">
+  <p class="prompt">A LiDAR point on a car and one on the wall behind it project to the same pixel. Which depth does the label keep?</p>
+  <div class="opts">
+    <button data-opt="a">The average of the two</button>
+    <button data-opt="b">The larger z (the wall)</button>
+    <button data-opt="c">The smaller z (the car)</button>
+    <button data-opt="d">Neither: the pixel is marked invalid</button>
+  </div>
+  <div class="explain">Nearest point wins, so the label matches the surface the camera actually sees.</div>
+</div>
+
+<div class="q" data-correct="a" data-id="de31fb9">
+  <p class="prompt">On which pixels are KITTI depth metrics computed?</p>
+  <div class="opts">
+    <button data-opt="a">Only pixels where a LiDAR point landed (M = 1)</button>
+    <button data-opt="b">Every pixel, after the LiDAR depth is interpolated</button>
+    <button data-opt="c">Only pixels inside 2D object boxes</button>
+    <button data-opt="d">Only pixels closer than 10 m</button>
+  </div>
+  <div class="explain">"Evaluation only uses M=1": about 4–5% of the image. That is why sparse ground truth is acceptable.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">3</span>Exam detail</summary>
+
+<h3>The threshold numbers and the Garg crop</h3>
+<ul>
+  <li>δ1: pixels "within 25% of the ground truth". δ2: "within 56%". δ3: "within 95%". <span class="tag">L20 p25</span> <span class="tag add">added precision</span> The test is on the ratio: 1.25, 1.25² ≈ 1.56, 1.25³ ≈ 1.95.</li>
+  <li><strong>Garg crop:</strong> "a standard center crop applied to the images during evaluation. It intentionally avoids the top of the image (the sky, which has no valid depth) and the unreliable boundaries of the LiDAR sensor", so that networks are compared fairly. <span class="tag">L20 p25</span></li>
+</ul>
+
+<h3>The loss decides which depth type is learned</h3>
+<p>Depth networks are encoder–decoders: a backbone (ResNet or ViT), a fusion neck, and a decoder that upsamples to one depth per pixel. "The choice of loss function determines whether the model learns metric or relative depth." <span class="tag">L20 p18</span></p>
+<p><strong>Metric: scale-invariant log (SILog) loss.</strong> <span class="tag">L20 p19</span></p>
+<div class="formula">L_SILog = (1/N) Σ Δᵢ²  −  (α/N²) (Σ Δᵢ)²
+Δᵢ = log d̂ᵢ − log dᵢ</div>
+<p>It "considers the ratio of depths rather than absolute differences", because a 1 m error at 100 m should not cost what a 1 m error at 2 m costs. The first term is the mean squared log error. The second "offsets the global scale errors". α is "a variance penalty factor (usually between 0.5 and 1.0)".</p>
+<p><strong>Relative: scale-and-shift-invariant loss.</strong> <span class="tag">L20 p20</span></p>
+<div class="formula">Step 1, align:   d̂ᵢ* = s · d̂ᵢ + t      (s, t by least squares, per batch)
+Step 2, score:   L_relative = (1/N) Σ (d̂ᵢ* − dᵢ)² + L_gradient(d̂*, d)</div>
+<p>The loss "completely ignores scale (s) and translation/shift (t)", so datasets "recorded in different units or with unknown camera parameters" can be mixed. The gradient-matching term keeps "crisp object edges". <span class="tag add">added precision</span> The slide abbreviates this loss "(SSIM)". That is not the SSIM (structural similarity) of <a href="3-monodepth2.html">Monodepth2</a>.</p>
+
+<h3>Four kinds of depth output</h3>
+<div class="compare" data-title="Pick two depth outputs" data-a="Relative" data-b="Metric">
+<script type="application/json">
+{"axes":["What it means","Typical supervision","Driving use"],
+ "items":{
+  "Relative":["Ordinal or affine depth","Mixed datasets, ranking, pseudo labels","Shape prior, pretraining, lifting cue"],
+  "Metric":["Depth in metres","LiDAR, stereo, synthetic, calibrated datasets","Range, BEV, occupancy, map"],
+  "Geometry":["Depth plus normals or 3D points","Metric depth plus surface constraints","SLAM, surface, free-space"],
+  "Video depth":["Temporally consistent depth","Video consistency losses","Tracking, mapping, data labeling"]}}
+</script>
+</div>
+<p class="caption"><span class="tag">L20 p28</span></p>
+
+<h3>Reading depth scores in practice</h3>
+<ul>
+  <li>"Report aligned AND metric." <span class="tag add">added precision</span> Aligned scores first fit a scale to the truth; metric scores do not. <span class="tag">L21 p19</span></li>
+  <li>"Report error per range bin, not one average." One model's raw AbsRel: 0.140 at 0–10 m, 0.423 at 35–60 m. <span class="tag">L21 p20</span></li>
+  <li>Intrinsics matter. A metric model with "no focal-length input" scored AbsRel 0.555 on another camera, 0.185 after median scaling (KITTI f ≈ 721 px, nuScenes ≈ 1266 px). <span class="tag">L21 p20</span></li>
+  <li>"Depth metrics are necessary diagnostics, not the autonomy objective." "A visually sharp depth map can still have wrong metric scale at 60-80 m." <span class="tag">L21 p21</span></li>
+</ul>
+
+<div class="drill sort" data-bins="Relative|Metric">
+  <p class="prompt"><strong>Sort them.</strong> Relative or metric depth?</p>
+  <span data-bin="Relative" data-why="Ordering and shape only; global scale may be wrong.">Only the ordering is correct</span>
+  <span data-bin="Metric" data-why="These need metres.">Needed for collision checking</span>
+  <span data-bin="Metric" data-why="Tied to one camera's focal length and height.">Usually camera-domain specific</span>
+  <span data-bin="Relative" data-why="Scale and shift are ignored, so units need not agree.">Trained with a scale-and-shift-invariant loss</span>
+  <span data-bin="Metric" data-why="SILog is the slide's standard for metric training.">Trained with SILog loss</span>
+  <span data-bin="Relative" data-why="D_metric = a · D_relative + b.">Needs a scale and shift before driving use</span>
+</div>
+
+<div class="q written" data-id="d8ee5ce">
+  <p class="prompt">A team reports AbsRel 0.08 on KITTI for a camera depth model and wants to use it to compute braking distance.</p>
+  <div class="part">
+    <p class="pp">(a) Contrast relative and metric depth. Which one does this use need, and why?</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Relative: only ordering or shape is correct; global scale (and shift) unknown</li>
+      <li>Metric: absolute depth in metres</li>
+      <li>Braking, collision checking and planning need metric depth</li>
+      <li>A relative map needs a scale and shift first (D_metric = a·D_relative + b); or: relative generalizes better, metric is camera-specific</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Explain how the ground truth was built from LiDAR, and why its sparsity is acceptable.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>LiDAR points are transformed into the camera frame, projected with P2 and divided by w</li>
+      <li>The label at that pixel is the point's z in the camera frame; nearest point wins on a collision</li>
+      <li>Output: a sparse metric depth map plus a valid mask</li>
+      <li>Only about 4–5% of pixels get depth, but loss and metrics use only those valid pixels</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Compare AbsRel and RMSE. Why is one averaged number not enough here?</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>AbsRel: proportional error, scale-normalized</li>
+      <li>RMSE: absolute metres, dominated by far-field errors</li>
+      <li>Report error per range bin (error grows with range), or aligned and metric scores; metrics are diagnostics, not the driving objective</li>
+    </ul>
+  </div>
+  <div class="explain">An AbsRel of 0.08 sounds small, but it is a proportion: the slide's own conversion is "0.185 AbsRel ≈ 3.6 m at 20 m".</div>
+</div>
+</details>
+
+<div class="dots">
+  <b class="hd">Connect the dots</b>
+  <ul>
+    <li><strong>Projected LiDAR as a depth label</strong> returns in <a href="../m5/2-bevdet-bevdepth.html">BEVDepth</a>, which supervises its depth prediction the same way.</li>
+    <li><strong>One average hides the failure:</strong> the same lesson as point accuracy vs mIoU in <a href="../m2/4-segmentation-metrics-losses.html">segmentation metrics</a>.</li>
+    <li><strong>Metric depth plus back-projection</strong> gives a first occupancy grid with no learning. See <a href="../m5/5-occupancy-basics.html">occupancy basics</a>.</li>
+    <li><strong>Relative first, metric later</strong> is the path of the <a href="4-foundation-depth.html">foundation models</a>. <a href="3-monodepth2.html">Monodepth2</a> stops at relative.</li>
+  </ul>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="1-projective-geometry.html">← Projective geometry</a><a href="3-monodepth2.html">Next: Monodepth2 →</a></nav>
+
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  // ---- align a relative depth map ----
+  var OBJ = [["pedestrian", 6, 0.06], ["car", 14, 0.24], ["truck", 28, 0.62], ["building", 50, 1.13]];   // name, true depth (m), relative output
+  var cv = document.getElementById("al"), as = document.getElementById("al-a"), bs = document.getElementById("al-b"),
+      read = document.getElementById("al-read");
+  var redraw = FG.canvas(cv, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule");
+    var a = +as.value, b = +bs.value, narrow = w < 460, DMAX = 60;
+    var lw = narrow ? 0 : 150, x0 = narrow ? 8 : lw + 8, bw = w - x0 - 16, rh = (h - 22) / OBJ.length;
+    var X = function (d) { return x0 + Math.max(0, Math.min(DMAX, d)) / DMAX * bw; };
+    ctx.font = "12px sans-serif"; ctx.textBaseline = "middle";
+    var err = 0, preds = [];
+    OBJ.forEach(function (o, i) {
+      var pred = a * o[2] + b, y = rh * i + (narrow ? rh * 0.68 : rh / 2);
+      preds.push(pred); err += Math.abs(pred - o[1]) / o[1];
+      ctx.fillStyle = mu; ctx.textAlign = narrow ? "left" : "right";
+      ctx.fillText(o[0] + " (output " + o[2].toFixed(2) + ")", narrow ? x0 : lw, narrow ? rh * i + rh * 0.25 : y);
+      ctx.fillStyle = rule; ctx.fillRect(x0, y - 6, bw, 12);
+      ctx.fillStyle = ac; ctx.fillRect(x0, y - 6, X(pred) - x0, 12);
+      ctx.fillStyle = fg; ctx.fillRect(X(o[1]) - 1.5, y - 11, 3, 22);
+    });
+    ctx.fillStyle = mu; ctx.textAlign = "center"; ctx.font = "11px sans-serif";
+    [0, 20, 40, 60].forEach(function (d) { ctx.fillText(d + " m", Math.max(x0 + 10, Math.min(w - 20, X(d))), h - 9); });
+    var f = function (v) { return v.toFixed(1); };
+    read.textContent = "a = " + a + ", b = " + b + "  →  predicted " + preds.map(f).join(", ") + " m\n" +
+      "LiDAR truth (the ticks):       " + OBJ.map(function (o) { return o[1]; }).join(", ") + " m\n" +
+      "AbsRel = " + (err / OBJ.length).toFixed(2) + (a > 0 ? "   order near → far: correct" : "");
+  }, function (w) { return w < 460 ? 0.75 : 0.34; });
+  as.addEventListener("input", redraw); bs.addEventListener("input", redraw);
+  document.getElementById("al-fit").addEventListener("click", function () {
+    var n = OBJ.length, mr = 0, md = 0, c = 0, v = 0;
+    OBJ.forEach(function (o) { mr += o[2] / n; md += o[1] / n; });
+    OBJ.forEach(function (o) { c += (o[2] - mr) * (o[1] - md); v += (o[2] - mr) * (o[2] - mr); });
+    as.value = Math.round(c / v); bs.value = Math.round(md - c / v * mr); redraw();
+  });
+
+  // ---- how few pixels get a label ----
+  var IW = 300, IH = 90, F = 180, CX = 150, CY = 45;     // toy camera, placed at the LiDAR
+  var NAMES = { road: "road", bld: "building", veg: "hedge", car: "car", ped: "pedestrian" };
+  var cv2 = document.getElementById("sp"), read2 = document.getElementById("sp-read"), leg = document.getElementById("sp-leg"),
+      step = 1, view = "dots";
+  function project() {
+    var pix = {}, groups = {};
+    Scene.points.forEach(function (p) {
+      if (p.ei % step) return;
+      var X = -p.y, Y = -(p.z - Scene.sensorH), Z = p.x;             // LiDAR axes to camera axes
+      if (Z <= 0) return;
+      var u = Math.floor(F * X / Z + CX), v = Math.floor(F * Y / Z + CY);
+      if (u < 0 || u >= IW || v < 0 || v >= IH) return;
+      var k = u + "," + v;
+      if (!pix[k] || Z < pix[k].z) pix[k] = { u: u, v: v, z: Z, g: p.c + p.id };   // nearest point wins
+      var g = groups[p.c + p.id] || (groups[p.c + p.id] = { n: 0, u: 0, v: 0, name: NAMES[p.c] });
+      g.n++; g.u += u; g.v += v;
+    });
+    return { pix: pix, groups: groups };
+  }
+  var redraw2 = FG.canvas(cv2, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), bg = FG.css("--bg");
+    var r = project(), k = w / IW, keys = Object.keys(r.pix), d = Math.max(1.6, k);
+    keys.forEach(function (key) {
+      var p = r.pix[key];
+      ctx.fillStyle = view === "mask" ? fg : FG.mix(ac, mu, Math.min(1, Math.max(0, (p.z - 5) / 25)));
+      ctx.fillRect(p.u * k, p.v * k, d, d);
+    });
+    if (view === "dots") {
+      ctx.font = "11px sans-serif"; ctx.textBaseline = "middle"; ctx.textAlign = "center";
+      Object.keys(r.groups).forEach(function (g) {
+        var q = r.groups[g]; if (q.n < 3) return;
+        var tw = ctx.measureText(q.name).width + 8, x = Math.max(tw / 2 + 2, Math.min(w - tw / 2 - 2, q.u / q.n * k)), y = Math.max(9, Math.min(h - 9, q.v / q.n * k));
+        ctx.fillStyle = bg; ctx.globalAlpha = 0.85; ctx.fillRect(x - tw / 2, y - 8, tw, 16); ctx.globalAlpha = 1;
+        ctx.fillStyle = fg; ctx.fillText(q.name, x, y);
+      });
+      leg.innerHTML = '<span><i style="background:' + ac + '"></i>near (5 m)</span><span><i style="background:' + mu + '"></i>far (30 m and beyond)</span><span>blank = no LiDAR point = no label</span>';
+    } else {
+      leg.innerHTML = '<span><i style="background:' + fg + '"></i>M = 1: a LiDAR point landed here</span><span>blank: M = 0, ignored by loss and metrics</span>';
+    }
+    var pct = 100 * keys.length / (IW * IH);
+    read2.textContent = (32 / step) + " beams: " + keys.length + " of " + (IW * IH) + " pixels get a depth = " + pct.toFixed(1) + "%.\n" +
+      "The other " + (100 - pct).toFixed(1) + "% have no ground truth.";
+  }, IH / IW);
+  FG.seg(document.getElementById("sp-beams"), function (v) { step = +v; redraw2(); });
+  FG.seg(document.getElementById("sp-view"), function (v) { view = v; redraw2(); });
+
+  // ---- which metric notices where the error is ----
+  var cv3 = document.getElementById("me"), ns = document.getElementById("me-n"), fs = document.getElementById("me-f"),
+      read3 = document.getElementById("me-read");
+  var DN = 5, DF = 60;
+  var redraw3 = FG.canvas(cv3, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule"), ok = FG.css("--ok");
+    var pn = +ns.value / 100, pf = +fs.value / 100;
+    var absrel = (pn + pf) / 2, sqrel = (pn * pn * DN + pf * pf * DF) / 2,
+        rmse = Math.sqrt((pn * DN * pn * DN + pf * DF * pf * DF) / 2),
+        rlog = Math.sqrt((Math.pow(Math.log(1 + pn), 2) + Math.pow(Math.log(1 + pf), 2)) / 2),
+        d1 = (pn < 0.25 ? 0.5 : 0) + (pf < 0.25 ? 0.5 : 0);
+    var rows = [
+      ["AbsRel (lower is better)", absrel, 0.6, absrel.toFixed(3), ac],
+      ["SqRel (lower is better)", sqrel, 11, sqrel.toFixed(2), ac],
+      ["RMSE in metres (lower is better)", rmse, 26, rmse.toFixed(2) + " m", ac],
+      ["RMSE_log (lower is better)", rlog, 0.48, rlog.toFixed(3), ac],
+      ["δ1 (higher is better)", d1, 1, (d1 * 100).toFixed(0) + "%", ok]
+    ];
+    var narrow = w < 460, rh = h / rows.length, lw = narrow ? 0 : 210, x0 = narrow ? 6 : lw + 8, bw = w - x0 - 64;
+    ctx.font = "12px sans-serif"; ctx.textBaseline = "middle";
+    rows.forEach(function (r, i) {
+      var y = rh * i + (narrow ? rh * 0.68 : rh / 2);
+      ctx.fillStyle = mu; ctx.textAlign = narrow ? "left" : "right";
+      ctx.fillText(r[0], narrow ? x0 : lw, narrow ? rh * i + rh * 0.27 : y);
+      ctx.fillStyle = rule; ctx.fillRect(x0, y - 7, bw, 14);
+      ctx.fillStyle = r[4]; ctx.fillRect(x0, y - 7, bw * Math.min(1, r[1] / r[2]), 14);
+      ctx.fillStyle = fg; ctx.textAlign = "left"; ctx.fillText(r[3], x0 + bw + 8, y);
+    });
+    read3.textContent = "Near pixels: " + ns.value + "% of 5 m = " + (pn * DN).toFixed(1) + " m off.   Far pixels: " + fs.value + "% of 60 m = " + (pf * DF).toFixed(1) + " m off.\n" +
+      "AbsRel " + absrel.toFixed(3) + "   RMSE " + rmse.toFixed(2) + " m   δ1 " + (d1 * 100).toFixed(0) + "%";
+  }, function (w) { return w < 460 ? 0.8 : 0.34; });
+  ns.addEventListener("input", redraw3); fs.addEventListener("input", redraw3);
+  document.getElementById("me-near").addEventListener("click", function () { ns.value = 20; fs.value = 0; redraw3(); });
+  document.getElementById("me-far").addEventListener("click", function () { ns.value = 0; fs.value = 20; redraw3(); });
+});
+</script>
+</body>
+</html>

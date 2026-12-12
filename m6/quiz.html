@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Module 6 quiz</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m6-quiz" data-path="m6/quiz.html" data-root="../" data-exam>
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 6</a> › Quiz</p>
+<p class="kicker">Module 6 · End-to-end driving and VLA models · about 45 minutes</p>
+<h1>Module 6 quiz</h1>
+<p class="subtitle">Same three question types as the final: true/false, multiple choice, short answer with parts. All new questions.</p>
+
+<div class="win">
+<strong>What this is:</strong> a one-module practice set: 12 true/false, 12 multiple choice and 6 short answers, all on Module 6. It is not the full mock. The full-format, timed mock exams across all modules are <a href="../mock-a.html">mock A</a> and <a href="../mock-b.html">mock B</a>.
+</div>
+<div class="win">
+<strong>How to use this:</strong> closed book, one sitting. Answer everything, then submit. For short answers, write every part; after you submit, reveal each rubric and tick the points you actually wrote. Anything you miss is saved to the <a href="../missed.html">review page</a>.
+</div>
+<p class="note" data-mode-note></p>
+<p class="score"></p>
+
+<h2>Part A: True / False</h2>
+
+<div class="q" data-correct="t" data-id="e9c3705">
+  <p class="prompt">In the classical modular stack, each module is optimized on its own metric, in the hope that planning improves as a result.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. "Optimize object AP, map IoU, tracking MOTA, prediction loss, then hope planning improves." → <a href="1-uniad.html">6.1</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="c274b88">
+  <p class="prompt">In UniAD's MapFormer, stuff queries represent lanes and dividers, and thing queries represent drivable regions.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False, it is the other way round. "Thing queries represent lanes, dividers, and crossings. Stuff queries represent drivable regions." → <a href="1-uniad.html">6.1</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="95ce6d1">
+  <p class="prompt">UniAD's first training stage trains all five modules jointly, and the second stage then trains only the planner.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. Stage 1 trains perception (track + map) for 6 epochs. Stage 2 trains all five modules jointly for 20 epochs. → <a href="1-uniad.html">6.1</a></div>
+</div>
+
+<div class="q" data-correct="t" data-id="d261be4">
+  <p class="prompt">UniAD's Newton refinement, which pushes waypoints out of predicted occupied cells, is applied at inference only.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. "Inference-only Newton refinement pushes waypoints out of predicted occupied cells." The network proposes a trajectory and the refinement follows it. → <a href="1-uniad.html">6.1</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="382ba40">
+  <p class="prompt">According to the slides, knowing that a model is "end-to-end" is enough to know its representation, its decoder and its training method.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. "An end-to-end label alone does not identify the model's representation, decoder, or training method." Those are the three design axes. → <a href="2-planning-after-uniad.html">6.2</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="c2cbf10">
+  <p class="prompt">In PARA-Drive, the planning head waits for the decoded outputs of the mapping, motion and occupancy heads.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. The four heads run in parallel on shared BEV features. The other tasks act through auxiliary losses on those features. → <a href="2-planning-after-uniad.html">6.2</a></div>
+</div>
+
+<div class="q" data-correct="t" data-id="212ef99">
+  <p class="prompt">A diffusion planner's training example is built from an expert trajectory, sampled Gaussian noise and a sampled noise level.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. z_k = √ᾱ_k x + √(1 − ᾱ_k) ε, with x the flattened expert trajectory, ε the noise and k the noise level. → <a href="2-planning-after-uniad.html">6.2</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="67094ee">
+  <p class="prompt">DiffusionDrive gets its short schedule by deleting denoising steps from an ordinary diffusion model at test time.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. It trains a truncated schedule that starts from anchors. "The sampling distribution must match training. Arbitrarily deleting denoising steps is a different experiment." → <a href="2-planning-after-uniad.html">6.2</a></div>
+</div>
+
+<div class="q" data-correct="t" data-id="1cbb0d0">
+  <p class="prompt">The slides call grounding the hardest issue for VLA driving: actions must obey physics, vehicle dynamics, maps, laws and safety constraints.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. That is the last bullet of the "driving as a Vision-Language-Action problem" slide. → <a href="3-vla-driving.html">6.3</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="5c34e72">
+  <p class="prompt">EMMA's authors report that its main model takes LiDAR and radar as well as cameras.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. The reported limitations include "limited frame context, no LiDAR/radar in the main model, and high compute cost". → <a href="3-vla-driving.html">6.3</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="bd13188">
+  <p class="prompt">In the slides' latency formula for an onboard VLA, action sampling is the only term, so fewer diffusion steps remove the deployment cost.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. Total latency = sensor encoding + context / reasoning + action sampling + runtime overhead. "Reducing diffusion steps addresses only one part of the deployment cost." → <a href="3-vla-driving.html">6.3</a></div>
+</div>
+
+<div class="q" data-correct="t" data-id="61aa074">
+  <p class="prompt">MindVLA produces its actions with a diffusion-based decoder.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. The slide lists a "Diffusion-Based Action Token Decoder", next to Gaussian encoding and a Mixture-of-Experts architecture. → <a href="3-vla-driving.html">6.3</a></div>
+</div>
+
+<h2>Part B: Multiple choice</h2>
+
+<div class="q" data-correct="b" data-id="83707b8">
+  <p class="prompt">Which phrase is the slides' label for UniAD?</p>
+  <div class="opts">
+    <button data-opt="a">"One network from pixels to trajectory; auxiliary heads only regularise"</button>
+    <button data-opt="b">The canonical "modular but end-to-end differentiable" stack</button>
+    <button data-opt="c">"A VLM reasons over the scene; an action head (tokens or a flow/diffusion expert) outputs the plan"</button>
+    <button data-opt="d">"Thresholded boxes, argmax tracks and rules → uncertainty is discarded at every interface"</button>
+  </div>
+  <div class="explain">UniAD keeps the modules and makes every hand-off differentiable. Option a is the monolithic stack, c the VLA stack, d the classical modular stack. → <a href="1-uniad.html">6.1</a></div>
+</div>
+
+<div class="q" data-correct="d" data-id="8fff49e">
+  <p class="prompt">What does OccFormer predict that MotionFormer does not?</p>
+  <div class="opts">
+    <button data-opt="a">Which lane each agent is following</button>
+    <button data-opt="b">The ego car's navigation command</button>
+    <button data-opt="c">Each agent's identity in past frames</button>
+    <button data-opt="d">The area each agent may occupy at each future step</button>
+  </div>
+  <div class="explain">"Motion describes an agent's path. Occupancy describes the area it may occupy." OccFormer predicts instance occupancy, one block per future step. → <a href="1-uniad.html">6.1</a></div>
+</div>
+
+<div class="q" data-correct="a" data-id="e7c5699">
+  <p class="prompt">What does the collision term of UniAD's planning loss measure?</p>
+  <div class="opts">
+    <button data-opt="a">The IoU overlap between the inflated ego box at each planned waypoint and each agent's box</button>
+    <button data-opt="b">The L2 distance between the planned trajectory and the expert's</button>
+    <button data-opt="c">The number of BEV cells that OccFormer marks as occupied</button>
+    <button data-opt="d">The detector's confidence in each agent</button>
+  </div>
+  <div class="explain">The collision term sums IoU between the ego box, inflated by a margin δ, and the agent boxes over time. Option b is the other term, imitation. → <a href="1-uniad.html">6.1</a></div>
+</div>
+
+<div class="q" data-correct="c" data-id="1c478cf">
+  <p class="prompt">Which inference speed do the slides give for UniAD, the cost that motivated VAD, SparseDrive and PARA-Drive?</p>
+  <div class="opts">
+    <button data-opt="a">20 FPS</button><button data-opt="b">2.5 FPS</button>
+    <button data-opt="c">1.8 FPS</button><button data-opt="d">200 FPS</button>
+  </div>
+  <div class="explain">"Cost: 1.8 FPS (A100)." The other numbers are real but mean other things: 2.5 is the collision weight λ_col, 20 the stage-2 epochs, 200 the side of the BEV grid. → <a href="1-uniad.html">6.1</a></div>
+</div>
+
+<div class="q" data-correct="b" data-id="bdd8b7a">
+  <p class="prompt">Which question does the "action distribution" design axis ask?</p>
+  <div class="opts">
+    <button data-opt="a">Which evidence reaches the planner?</button>
+    <button data-opt="b">How are valid alternatives represented?</button>
+    <button data-opt="c">Where do labels and outcome feedback come from?</button>
+    <button data-opt="d">How many cameras feed the BEV encoder?</button>
+  </div>
+  <div class="explain">Its directions are regression, vocabulary scoring, and diffusion / flow. Option a is scene representation; c is training and validation. → <a href="2-planning-after-uniad.html">6.2</a></div>
+</div>
+
+<div class="q" data-correct="a" data-id="6dba449">
+  <p class="prompt">What does PARA-Drive's experiment show?</p>
+  <div class="opts">
+    <button data-opt="a">A module can improve training even when its decoded output is absent from the planning path</button>
+    <button data-opt="b">Occupancy prediction does not help and should be dropped from training</button>
+    <button data-opt="c">Planning works only when compact outputs are passed in series</button>
+    <button data-opt="d">BEV features are unnecessary once the heads are parallel</button>
+  </div>
+  <div class="explain">"Supervision can help without a serial interface." The auxiliary tasks stay in training and shape the shared BEV features. → <a href="2-planning-after-uniad.html">6.2</a></div>
+</div>
+
+<div class="q" data-correct="d" data-id="0236512">
+  <p class="prompt">In the slides' teaching example, two valid lateral targets are −2 m and +2 m. Why does a squared-error regressor predict 0 m?</p>
+  <div class="opts">
+    <button data-opt="a">Most demonstrations in the data drive at 0 m</button>
+    <button data-opt="b">The navigation command says "go straight"</button>
+    <button data-opt="c">The network is too small to represent a turn</button>
+    <button data-opt="d">Both targets appear equally often, and squared error is smallest at their mean</button>
+  </div>
+  <div class="explain">argmin of ½(ŷ + 2)² + ½(ŷ − 2)² is 0. No demonstration is at 0 m; the loss creates that answer. → <a href="2-planning-after-uniad.html">6.2</a></div>
+</div>
+
+<div class="q" data-correct="c" data-id="8acb8b7">
+  <p class="prompt">Which statement about VADv2 and Hydra-MDP matches the slides?</p>
+  <div class="opts">
+    <button data-opt="a">VADv2 generates trajectories by denoising; Hydra-MDP regresses a single trajectory</button>
+    <button data-opt="b">Both feed privileged scene information to the scorer at deployment</button>
+    <button data-opt="c">VADv2 conditions candidate scores on scene tokens; Hydra-MDP trains metric-specific score heads from privileged evaluation</button>
+    <button data-opt="d">Hydra-MDP has no vocabulary; it refines anchors with a truncated schedule</button>
+  </div>
+  <div class="explain">Both score a trajectory vocabulary. Hydra-MDP's trajectory decoder follows VADv2 and adds heads taught by rule-based teachers. Option d describes DiffusionDrive. → <a href="2-planning-after-uniad.html">6.2</a></div>
+</div>
+
+<div class="q" data-correct="a" data-id="8bd8243">
+  <p class="prompt">What does EMMA's road graph head output?</p>
+  <div class="opts">
+    <button data-opt="a">Lane graph elements: connectivity and drivable area</button>
+    <button data-opt="b">Ego trajectory waypoints</button>
+    <button data-opt="c">3D bounding boxes for objects</button>
+    <button data-opt="d">A voxel grid of occupied space</button>
+  </div>
+  <div class="explain">Planning head → ego waypoints; perception head → 3D boxes; road graph head → lane graph elements. All three come out as tokens. → <a href="3-vla-driving.html">6.3</a></div>
+</div>
+
+<div class="q" data-correct="c" data-id="393bbff">
+  <p class="prompt">Which of these do the slides list as a gain from LLM pretraining, not as a new risk?</p>
+  <div class="opts">
+    <button data-opt="a">Hallucination</button><button data-opt="b">Poor calibration</button>
+    <button data-opt="c">Open-set perception of unusual, long-tail objects</button><button data-opt="d">Latency</button>
+  </div>
+  <div class="explain">"VLMs can recognize unusual objects and long-tail situations beyond fixed taxonomies." The other three are in the "new risks" box, with lack of physical grounding. → <a href="3-vla-driving.html">6.3</a></div>
+</div>
+
+<div class="q" data-correct="b" data-id="507446b">
+  <p class="prompt">Which sequence is OmniDrive's "Drive LLM-Agent" framing?</p>
+  <div class="opts">
+    <button data-opt="a">Tracking → mapping → motion → occupancy → planning</button>
+    <button data-opt="b">Perception grounding → reasoning with instructions → action generation → self-reflection</button>
+    <button data-opt="c">Vocabulary construction → scoring → selection</button>
+    <button data-opt="d">Noising → denoising → candidate selection</button>
+  </div>
+  <div class="explain">Video becomes scene tokens, DriveGPT fuses navigation and scene, a diffusion/transformer decoder outputs trajectories, and rationales are predicted during training. Option a is UniAD. → <a href="3-vla-driving.html">6.3</a></div>
+</div>
+
+<div class="q" data-correct="d" data-id="c59cd9f">
+  <p class="prompt">Which of these do the slides list as a way to reduce an onboard VLA's computation?</p>
+  <div class="opts">
+    <button data-opt="a">Add LiDAR and radar inputs</button>
+    <button data-opt="b">Write a longer rationale for every frame</button>
+    <button data-opt="c">Increase the number of denoising steps</button>
+    <button data-opt="d">Distill useful scene reasoning from a larger teacher</button>
+  </div>
+  <div class="explain">The slide's list: distill from a larger teacher, use adaptive reasoning for cases that need more deliberation, optimize visual inputs, kernels, precision and decoding. → <a href="3-vla-driving.html">6.3</a></div>
+</div>
+
+<h2>Part C: Short answer</h2>
+
+<div class="q written" data-id="76febc6">
+  <p class="prompt">Three ways to choose what to optimize.</p>
+  <div class="part">
+    <p class="pp">(a) Compare modular training, planning-oriented training and an end-to-end policy, as the slides define them.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Modular: optimize each module's own metric (AP, map IoU, MOTA, prediction loss) and hope planning improves</li>
+      <li>Planning-oriented: perception is useful only if it helps safe, comfortable, goal-directed behaviour</li>
+      <li>End-to-end policy: map raw or intermediate observations directly to a future trajectory or controls with differentiable objectives</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Explain one attraction and one danger of end-to-end driving, and the compromise the slides describe.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Attraction: it can optimize the metric we care about, driving behaviour</li>
+      <li>Danger: it hides the interfaces that made debugging, testing and safety certification possible</li>
+      <li>Compromise: a hybrid of learned BEV/world state, planning-oriented heads and interpretable safety monitors</li>
+    </ul>
+  </div>
+  <div class="explain">→ <a href="1-uniad.html">6.1</a></div>
+</div>
+
+<div class="q written" data-id="ce32bff">
+  <p class="prompt">Inside UniAD.</p>
+  <div class="part">
+    <p class="pp">(a) Explain how TrackFormer keeps an agent's identity over time, and why that helps the modules after it.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Detection queries find new agents; track queries maintain existing agents</li>
+      <li>Track queries are carried across frames, so identity persists without a separate post-association stage</li>
+      <li>That connects object history to future prediction: agent features go on to MotionFormer</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Contrast what MotionFormer and OccFormer predict, and say how each result reaches the final trajectory.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>MotionFormer: several plausible future paths per agent, from agent–agent, agent–map and agent–goal interactions</li>
+      <li>OccFormer: the area agents may occupy at each future step (instance occupancy, identities kept)</li>
+      <li>Feature route: motion features feed OccFormer and the Planner</li>
+      <li>Occupancy route: the predicted occupancy supports collision refinement of the planned waypoints</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Explain the two terms of the planning loss.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Imitation: the L2 distance between the planned trajectory and the expert's</li>
+      <li>Collision: IoU overlap between the inflated ego box at each planned waypoint and the agents' boxes, penalised</li>
+      <li>It is one of five summed losses: track, map, motion, occupancy, plan</li>
+    </ul>
+  </div>
+  <div class="explain">→ <a href="1-uniad.html">6.1</a></div>
+</div>
+
+<div class="q written" data-id="e51d896">
+  <p class="prompt">Design decisions after UniAD.</p>
+  <div class="part">
+    <p class="pp">(a) Name the three design axes and the question each one asks.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Scene representation: which evidence reaches the planner?</li>
+      <li>Action distribution: how are valid alternatives represented?</li>
+      <li>Training and validation: where do labels and outcome feedback come from?</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Give one representative direction for each axis, and place PARA-Drive, VADv2 and Hydra-MDP's privileged teachers on them.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Scene representation: VAD vectors, SparseDrive instances or shared features; PARA-Drive's parallel heads on shared BEV features fit here (the slides do not place PARA-Drive on an axis; this follows from "shared features", so accept a reasoned alternative)</li>
+      <li>Action distribution: regression, vocabulary scoring, or diffusion / flow; VADv2 is vocabulary scoring</li>
+      <li>Training and validation: imitation, privileged scoring, simulation or RL; Hydra-MDP's teachers are privileged scoring</li>
+    </ul>
+  </div>
+  <div class="explain">→ <a href="2-planning-after-uniad.html">6.2</a></div>
+</div>
+
+<div class="q written" data-id="85340cc">
+  <p class="prompt">Diffusion planning.</p>
+  <div class="part">
+    <p class="pp">(a) Explain how one training example is made and what the network learns from it.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Flatten an expert future trajectory into a vector x</li>
+      <li>Sample Gaussian noise ε and a noise level k, and build the noisy trajectory z_k from x and ε</li>
+      <li>Conditioned on scene and navigation features, the network predicts ε, x or an equivalent: it learns to reverse the corruption</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Explain the difference between the noise level and the waypoint timestamp.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Noise levels index generation: how far the denoising has gone</li>
+      <li>Waypoint timestamps index future driving: where the car is at each future moment</li>
+      <li>They are different axes: at every noise level the trajectory has all of its waypoints</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Explain why DiffusionDrive changes vanilla diffusion, and how.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Why: many denoising evaluations add latency, and different samples can collapse to similar manoeuvres (pure fixed anchors, the alternative, limit continuous adaptation)</li>
+      <li>Multimodal anchors as structured priors</li>
+      <li>A truncated diffusion schedule that is trained, since sampling must match training</li>
+      <li>Scene-conditioned refinement of the candidates, then candidate selection</li>
+    </ul>
+  </div>
+  <div class="explain">→ <a href="2-planning-after-uniad.html">6.2</a></div>
+</div>
+
+<div class="q written" data-id="d3581db">
+  <p class="prompt">A VLA on a production car.</p>
+  <div class="part">
+    <p class="pp">(a) Explain the "deployment gap" of large models, and why language knowledge alone does not make driving safe.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Large models reason well but are slow</li>
+      <li>Control needs low latency, smoothness, safety and continuous output</li>
+      <li>Language priors are not physical guarantees: actions must obey physics, vehicle dynamics, maps, laws and safety constraints (grounding)</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) State the slides' latency formula and explain how a team should reduce and check latency.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Total latency = sensor encoding + context / reasoning + action sampling + runtime overhead</li>
+      <li>Reducing diffusion steps addresses only one of those parts</li>
+      <li>Reduce: distill from a larger teacher, adaptive reasoning, optimize visual inputs, kernels, precision and decoding</li>
+      <li>Check: measure complete pixel-to-trajectory latency on the target hardware, and track planning quality as the budgets change</li>
+    </ul>
+  </div>
+  <div class="explain">→ <a href="3-vla-driving.html">6.3</a></div>
+</div>
+
+<div class="q written" data-id="f504ec7">
+  <p class="prompt">Stacks and action heads.</p>
+  <div class="part">
+    <p class="pp">(a) Contrast a differentiable modular stack such as UniAD with a VLA stack.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Differentiable modular: the modules stay, with their own losses, and pass feature queries; the planning loss trains all of them</li>
+      <li>VLA: a VLM reasons over the scene (cameras plus navigation text), and an action head outputs the plan</li>
+      <li>The VLA brings world knowledge and language reasoning from pretraining</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Contrast how EMMA and MindVLA output actions, and give one limitation that EMMA's authors report.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>EMMA: all outputs are tokens generated autoregressively, in a unified text/token space</li>
+      <li>MindVLA: a diffusion-based action decoder after the language model</li>
+      <li>EMMA limitation: limited frame context, no LiDAR/radar in the main model, or high compute cost</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Describe what OmniDrive does before and after the language model reasons.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Before: perception grounding, video converted into scene tokens (Q-Former)</li>
+      <li>Reasoning with instructions: DriveGPT fuses navigation and scene</li>
+      <li>After: a diffusion/transformer decoder gives continuous trajectories; during training the model also predicts rationales (self-reflection)</li>
+    </ul>
+  </div>
+  <div class="explain">→ <a href="3-vla-driving.html">6.3</a> and <a href="1-uniad.html">6.1</a></div>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="3-vla-driving.html">← VLA driving models</a><a href="../missed.html">Review what I missed →</a></nav>
+
+</main>
+</body>
+</html>

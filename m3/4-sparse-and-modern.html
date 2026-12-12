@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3.4 Sparse convolution and modern detector families</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+<script src="../assets/scene.js" defer></script>
+</head>
+<body data-page="m3-4" data-path="m3/4-sparse-and-modern.html" data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 3</a> › Topic 4 of 4</p>
+<p class="kicker">Module 3 · 3D detection · slides L19 p26 · L18 p18–20, p24 · L19 p6</p>
+<h1>Sparse convolution and modern detector families</h1>
+<p class="subtitle">Most of a LiDAR grid is empty. Sparse backbones stop paying for the empty part; the modern families differ in what they add on top.</p>
+
+<div class="fit">
+  <b class="hd">Where this fits</b>
+  <div class="flow"><span>LiDAR points</span><i>→</i><span>Voxels or pillars</span><i>→</i><span class="here">Backbone</span><i>→</i><span>Detection head</span><i>→</i><span>3D boxes</span><i>→</i><span>Benchmark score</span></div>
+  <dl>
+    <dt>Builds on</dt><dd><a href="2-pointpillars.html">VoxelNet, SECOND and PointPillars</a>; the <a href="3-centerpoint.html">CenterPoint</a> head.</dd>
+    <dt>Feeds</dt><dd>Fusion and temporal models in <a href="../m5/index.html">Module 5</a> reuse these backbones and heads.</dd>
+    <dt>Why driving needs it</dt><dd>A detector has to run in real time. Two of the five families on this page list "latency" as their cost. <span class="tag">L19 p26</span></dd>
+  </dl>
+</div>
+
+<details class="layer" open>
+<summary><span class="ln">1</span>Big picture</summary>
+
+<p>Cut the space around the car into a grid, and most cells hold no points at all. The slides' own example: a BEV (top-view) grid of 432 × 496 = 214,272 cells with "only ~14k non-empty pillars". <span class="tag">L19 p6</span> That is about 7% occupied. <span class="tag add">computed from the slide's numbers</span></p>
+<p>An ordinary (<strong>dense</strong>) convolution computes at every cell anyway: "dense 3D convolution is inefficient because most voxels are empty". <span class="tag">L18 p20</span></p>
+<p>A <strong>sparse</strong> convolution "computes only at active coordinates". An active coordinate is a voxel that "actually contain[s] LiDAR points". <span class="tag">L18 p24</span></p>
+
+<div class="demo">
+  <b class="hd">Demo: dense against sparse convolution</b>
+  <div class="ctl">
+    <span class="seg" id="sp-mode">
+      <button data-v="dense" class="on">Dense</button>
+      <button data-v="sparse">Sparse</button>
+    </span>
+  </div>
+  <canvas id="sp"></canvas>
+  <div class="ctl">
+    <label>Cell size <input type="range" id="sp-c" min="0.5" max="2" value="1" step="0.25"></label>
+    <label>Move the kernel <input type="range" id="sp-k" min="0" max="1000" value="500" step="1"></label>
+  </div>
+  <div class="legend" id="sp-leg"></div>
+  <p class="read" id="sp-read"></p>
+  <p class="note">Shaded cells are where the convolution computes. The 3 × 3 window is one kernel; the inset enlarges it. Switch to Sparse: empty cells drop out, and inside the window only taps that land on an active cell are used.</p>
+  <p class="note"><span class="tag add">how this toy is set up</span> A flat 2D slice of the 3D idea, seen from above, with a 3 × 3 kernel. Outputs are computed at active cells only.</p>
+</div>
+
+<div class="q" data-correct="t" data-id="8dee320">
+  <p class="prompt">In a LiDAR voxel grid, most voxels contain no points.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. "Most voxels are empty", which is why dense 3D convolution wastes most of its work.</div>
+</div>
+
+<div class="q" data-correct="f" data-id="d7eb2b1">
+  <p class="prompt">A sparse convolution computes an output at every voxel of the grid, and then discards the empty ones.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. It "computes only at active coordinates". Computing everywhere first is what the dense convolution does; nothing would be saved.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">2</span>How it works</summary>
+
+<h3>The sparse convolution formula</h3>
+<p class="formula">Y[o] = Σ_{k ∈ K,  o + k ∈ A}  W[k] · X[o + k]</p>
+<ul>
+  <li><strong>o</strong>: the output position. <strong>k</strong>: one offset of the kernel K (one "tap"), so o + k is the neighbour that tap reads.</li>
+  <li><strong>X</strong>: input features. <strong>W[k]</strong>: the weight for tap k. <strong>Y</strong>: output features.</li>
+  <li><strong>A</strong>: the "set of active coordinates (voxels that actually contain LiDAR points)".</li>
+  <li><strong>o + k ∈ A</strong>: a tap counts only if its neighbour is active. Everything else is skipped, not multiplied by zero.</li>
+</ul>
+<p>"By strictly avoiding computations on empty space, the network runs exponentially faster." <span class="tag">L18 p24</span></p>
+<p class="aside"><span class="tag add">added precision</span> "Exponentially" is loose here. The work scales roughly with the number of active cells instead of the whole grid, and the slide's own trade-off (below) says memory bandwidth then dominates runtime. Quote the slide if asked, and mean "much faster".</p>
+
+<h3>The voxel detector pipeline</h3>
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 84" role="img" aria-label="Voxel detector pipeline: voxelization, voxel feature encoding, sparse convolution backbone, BEV detection head">
+    <g data-s="1"><rect class="d-box" x="1" y="8" width="152" height="40" rx="4"/><text class="d-text" x="77" y="33" text-anchor="middle">Voxelization</text><text class="d-small" x="77" y="66" text-anchor="middle">points → sparse 3D grid</text></g>
+    <g data-s="2"><rect class="d-box" x="177" y="8" width="152" height="40" rx="4"/><text class="d-text" x="253" y="33" text-anchor="middle">Voxel feature encoding</text><text class="d-small" x="253" y="66" text-anchor="middle">one descriptor per voxel</text></g>
+    <g data-s="3"><rect class="d-box" x="353" y="8" width="152" height="40" rx="4"/><text class="d-text" x="429" y="33" text-anchor="middle">Sparse conv backbone</text><text class="d-small" x="429" y="66" text-anchor="middle">active voxels only</text></g>
+    <g data-s="4"><rect class="d-box" x="529" y="8" width="150" height="40" rx="4"/><text class="d-text" x="604" y="33" text-anchor="middle">BEV detection head</text><text class="d-small" x="604" y="66" text-anchor="middle">anchors or centre heatmaps</text></g>
+    <path class="d-line" d="M153 28h24M329 28h24M505 28h24"/>
+  </svg>
+  <div class="step" data-label="Voxelization"><h4>Voxelization</h4><p>"Divide space into voxels, sample / aggregate points inside each voxel." <span class="tag">L18 p19</span></p></div>
+  <div class="step" data-label="Voxel features"><h4>Voxel feature encoding</h4><p>"Use point offsets, intensity, and MLPs to compute a learned voxel descriptor."</p><p class="formula">f_v = Pool_{p_i ∈ v}  φ( [ p_i,  p_i − p̄_v,  r_i ] )</p><p>For each point p_i in voxel v: its position, its offset from the voxel's mean point p̄_v, and its intensity r_i go through a small network φ. Pooling merges the points into one vector f_v.</p></div>
+  <div class="step" data-label="Sparse backbone"><h4>Sparse convolution backbone</h4><p>"SECOND reduces compute by applying 3D conv only at occupied voxel locations." The grid keeps its height axis, so "sparse 3D CNNs preserve height and shape detail". <span class="tag">L18 p19, p24</span></p></div>
+  <div class="step" data-label="BEV head"><h4>BEV detection head</h4><p>"Collapse height to BEV and predict anchors or center heatmaps": the heads of <a href="2-pointpillars.html">topic 2</a> and <a href="3-centerpoint.html">topic 3</a>.</p></div>
+</div>
+
+<div class="drill order" data-answer="Voxelization|Voxel feature encoding|Sparse convolution backbone|Collapse height to BEV|Detection head">
+  <p class="prompt"><strong>Rebuild the pipeline.</strong> Put the stages in order.</p>
+</div>
+
+<h3>What sparse convolution costs</h3>
+<p>"Sparse 3D CNNs preserve height and shape detail, but memory bandwidth and sparse-kernel implementation dominate runtime. Performance depends strongly on voxel size and active voxel count." <span class="tag">L18 p24</span></p>
+<p>Why SECOND mattered, in the slide's four points: it "reduced wasted computation", "enabled faster LiDAR 3D detectors", "inspired OpenPCDet / spconv ecosystem", and "became a backbone for many later detectors".</p>
+
+<h3>Five modern families</h3>
+<p>"Post-2020 progress is mostly about better sparse backbones, center-based heads, temporal fusion, and multi-modal fusion." <span class="tag">L19 p26</span></p>
+<div class="scroll"><table>
+  <tr><th>Family</th><th>Examples</th><th>Core advantage</th><th>Cost</th></tr>
+  <tr><td><strong>Voxel / sparse CNN</strong></td><td>SECOND, VoxelNeXt, LargeKernel3D</td><td>Efficient 3D locality and BEV detection</td><td>Sparse kernel engineering</td></tr>
+  <tr><td><strong>Point-voxel hybrid</strong></td><td>PV-RCNN, VoxelRCNN</td><td>Fine point refinement + voxel context</td><td>Two-stage complexity</td></tr>
+  <tr><td><strong>BEV center-based</strong></td><td>CenterPoint, BEV-based heads</td><td>Simple anchor-free detection and tracking</td><td>Depends on BEV feature quality</td></tr>
+  <tr><td><strong>Transformer / attention</strong></td><td>TransFusion, UniTR/DSVT-style</td><td>Long-range interaction and cross-modal attention</td><td>Compute and latency</td></tr>
+  <tr><td><strong>Temporal 4D</strong></td><td>4D LiDAR / multi-sweep</td><td>Motion-aware scene understanding</td><td>Temporal alignment and latency</td></tr>
+</table></div>
+<p>The table is copied from the slide word for word. Read each row as a trade: what the family is good at, and what it charges.</p>
+
+<div class="q" data-correct="c" data-id="3494a61">
+  <p class="prompt">In Y[o] = Σ W[k] · X[o + k], what does the condition o + k ∈ A do?</p>
+  <div class="opts">
+    <button data-opt="a">It limits the kernel to 3 × 3 × 3</button>
+    <button data-opt="b">It removes voxels that hold too few points</button>
+    <button data-opt="c">It uses a kernel tap only when the neighbour it reads is an active (occupied) voxel</button>
+    <button data-opt="d">It keeps the output inside the detection range</button>
+  </div>
+  <div class="explain">A is the set of active coordinates. Taps that would read empty space are skipped, which is where the saving comes from.</div>
+</div>
+
+<div class="q" data-correct="b" data-id="6792b6b">
+  <p class="prompt">Which family offers "fine point refinement + voxel context" at the cost of "two-stage complexity"?</p>
+  <div class="opts">
+    <button data-opt="a">Voxel / sparse CNN</button>
+    <button data-opt="b">Point-voxel hybrid</button>
+    <button data-opt="c">BEV center-based</button>
+    <button data-opt="d">Temporal 4D</button>
+  </div>
+  <div class="explain">Point-voxel hybrids such as PV-RCNN and VoxelRCNN. The slide pairs "fine point refinement + voxel context" with the cost "two-stage complexity".</div>
+</div>
+
+<div class="q" data-correct="d" data-id="f296e3b">
+  <p class="prompt">What does the slide list as the cost of the transformer / attention family?</p>
+  <div class="opts">
+    <button data-opt="a">Sparse kernel engineering</button>
+    <button data-opt="b">Dependence on BEV feature quality</button>
+    <button data-opt="c">Two-stage complexity</button>
+    <button data-opt="d">Compute and latency</button>
+  </div>
+  <div class="explain">Attention buys "long-range interaction and cross-modal attention" and pays in compute and latency. The other three are the costs of the sparse CNN, centre-based and point-voxel families.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">3</span>Exam detail</summary>
+
+<h3>Recall the five families</h3>
+<div class="compare" data-title="Pick two families" data-a="Voxel / sparse CNN" data-b="Transformer / attention">
+<script type="application/json">
+{"axes":["Examples","Core advantage","Cost"],
+ "items":{
+  "Voxel / sparse CNN":["SECOND, VoxelNeXt, LargeKernel3D","Efficient 3D locality and BEV detection","Sparse kernel engineering"],
+  "Point-voxel hybrid":["PV-RCNN, VoxelRCNN","Fine point refinement + voxel context","Two-stage complexity"],
+  "BEV center-based":["CenterPoint, BEV-based heads","Simple anchor-free detection and tracking","Depends on BEV feature quality"],
+  "Transformer / attention":["TransFusion, UniTR/DSVT-style","Long-range interaction and cross-modal attention","Compute and latency"],
+  "Temporal 4D":["4D LiDAR / multi-sweep","Motion-aware scene understanding","Temporal alignment and latency"]}}
+</script>
+</div>
+<p><span class="tag">L19 p26</span></p>
+
+<div class="drill sort" data-bins="Sparse CNN|Point-voxel|Centre-based|Transformer">
+  <p class="prompt"><strong>Sort them.</strong> Which family does each belong to?</p>
+  <span data-bin="Sparse CNN" data-why="The detector that replaced dense 3D convolution with sparse convolution.">SECOND</span>
+  <span data-bin="Point-voxel" data-why="Listed with VoxelRCNN as a point-voxel hybrid.">PV-RCNN</span>
+  <span data-bin="Centre-based" data-why="The anchor-free centre-heatmap detector of topic 3.">CenterPoint</span>
+  <span data-bin="Transformer" data-why="Listed with UniTR/DSVT-style under transformer / attention.">TransFusion</span>
+  <span data-bin="Point-voxel" data-why="The cost the slide lists for point-voxel hybrids.">Two-stage complexity</span>
+  <span data-bin="Transformer" data-why="The price of long-range and cross-modal attention.">Compute and latency</span>
+  <span data-bin="Sparse CNN" data-why="The cost the slide lists for voxel / sparse CNNs.">Sparse kernel engineering</span>
+  <span data-bin="Centre-based" data-why="A heatmap head is only as good as the BEV map under it.">Depends on BEV feature quality</span>
+</div>
+
+<h3>How the families map onto this module</h3>
+<ul>
+  <li><strong>Better sparse backbones</strong>: the voxel / sparse CNN row, which starts with <a href="2-pointpillars.html">SECOND</a>.</li>
+  <li><strong>Centre-based heads</strong>: the BEV center-based row, <a href="3-centerpoint.html">CenterPoint</a>.</li>
+  <li><strong>Temporal fusion</strong>: the temporal 4D row. Several sweeps give motion, but they must be aligned in time.</li>
+  <li><strong>Multi-modal fusion</strong>: "cross-modal attention" sits in the transformer row; BEVFusion closes the <a href="2-pointpillars.html">family tree</a>. <span class="tag add">my reading of how the rows match the slide's sentence</span></li>
+</ul>
+<p>Why voxels at all? Unlike a range image, a voxel grid "does not suffer from scale ambiguity and occlusion because they do not project lidar points on 2d point-of-view planes". <span class="tag">L18 p18</span></p>
+
+<h3>What the slides do not cover</h3>
+<p class="aside"><span class="tag">to be added</span> The course outline names "modern fully sparse 3D detectors" and "linear-time state space / serialized 3D backbones". The shared slide decks do not define or describe either. Only names appear, as table entries: VoxelNeXt and DSVT-style on L19 p26, PTv3 on L19 p27. If these were explained in class or in material outside the decks, add those notes here. Nothing on this page has been filled in from outside sources.</p>
+<p>What you can still say from the slides alone:</p>
+<ul>
+  <li>Sparse means computing "only at active coordinates"; the formula above.</li>
+  <li>VoxelNeXt is listed in the voxel / sparse CNN family: "efficient 3D locality and BEV detection", at the cost of "sparse kernel engineering".</li>
+  <li>DSVT-style models are listed in the transformer / attention family: "long-range interaction", at the cost of "compute and latency".</li>
+</ul>
+
+<p class="aside"><span class="tag">adjacent, skim</span> A later summary slide (L24 p37) sorts the same methods by status. Still used as baselines: PointPillars and SECOND, "still valuable for teaching, ablation, and embedded systems". Hot / modern: "center-based BEV detection, sparse-conv LiDAR encoders, camera-LiDAR BEV fusion".</p>
+
+<div class="q written" data-id="d7435dd">
+  <p class="prompt">A short-answer question shows the sparse convolution formula and the table of modern LiDAR detector families.</p>
+  <div class="part">
+    <p class="pp">(a) Explain what sparse convolution computes and why LiDAR detectors use it.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Y[o] sums W[k] · X[o + k] only over kernel taps whose neighbour o + k is in the active set A</li>
+      <li>Active coordinates are the voxels that actually contain LiDAR points</li>
+      <li>Most voxels are empty, so dense 3D convolution wastes computation; skipping empty space makes the network much faster (the slide says "exponentially faster")</li>
+      <li>Height is kept, so 3D shape detail is preserved</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) State the trade-off of sparse 3D CNNs, and compare it with PointPillars' choice.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Sparse 3D CNNs preserve height and shape detail</li>
+      <li>Cost: memory bandwidth and sparse-kernel implementation dominate runtime; performance depends on voxel size and active voxel count</li>
+      <li>PointPillars removes the height axis, so plain 2D convolution is enough: simple and fast</li>
+      <li>PointPillars' cost: vertical structure is compressed</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Pick three of the five modern families. For each, give one example, its core advantage and its cost.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Voxel / sparse CNN (SECOND, VoxelNeXt): efficient 3D locality and BEV detection; sparse kernel engineering</li>
+      <li>Point-voxel hybrid (PV-RCNN): fine point refinement + voxel context; two-stage complexity</li>
+      <li>BEV center-based (CenterPoint): simple anchor-free detection and tracking; depends on BEV feature quality</li>
+      <li>Transformer / attention (TransFusion): long-range interaction and cross-modal attention; compute and latency</li>
+      <li>Temporal 4D (multi-sweep): motion-aware scene understanding; temporal alignment and latency</li>
+    </ul>
+  </div>
+  <div class="explain">Any three rows earn part (c). Each family is a trade: no row of the table has an advantage without a cost.</div>
+</div>
+</details>
+
+<div class="dots">
+  <b class="hd">Connect the dots</b>
+  <ul>
+    <li><strong>Most of space is empty.</strong> The same fact drives sparse voxels in <a href="../m2/3-representations.html">Module 2</a>, pillars in <a href="2-pointpillars.html">topic 2</a>, and the efficient occupancy models of <a href="../m5/7-efficient-panoptic-occupancy.html">Module 5</a>.</li>
+    <li><strong>Attention is powerful and expensive.</strong> The transformer row's cost, "compute and latency", is the cost DETR-style models pay in <a href="../m1/4-detr-hungarian.html">Module 1</a> and <a href="../m5/4-bevformer.html">BEVFormer</a> in Module 5.</li>
+    <li><strong>Time as a fourth dimension.</strong> Temporal 4D LiDAR here; temporal attention over BEV maps in <a href="../m5/4-bevformer.html">BEVFormer</a>.</li>
+    <li><strong>Scores.</strong> Every family in the table is compared with the metrics of <a href="1-benchmarks-metrics.html">topic 1</a>.</li>
+  </ul>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="3-centerpoint.html">← CenterPoint</a><a href="quiz.html">Next: Module 3 quiz →</a></nav>
+
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var cv = document.getElementById("sp"), size = document.getElementById("sp-c"), pick = document.getElementById("sp-k"),
+      read = document.getElementById("sp-read"), leg = document.getElementById("sp-leg"), mode = "dense";
+  var P = Scene.points, V = Scene.view;
+  function build(c) {
+    var nx = Math.ceil((V.x1 - V.x0) / c), ny = Math.ceil((V.y1 - V.y0) / c), act = {}, list = [];
+    P.forEach(function (p) {
+      var ix = Math.floor((p.x - V.x0) / c), iy = Math.floor((p.y - V.y0) / c);
+      if (ix < 0 || ix >= nx || iy < 0 || iy >= ny) return;
+      var k = ix + iy * nx;
+      if (!act[k]) { act[k] = 1; list.push([ix, iy]); }
+    });
+    function on(ix, iy) { return ix >= 0 && ix < nx && iy >= 0 && iy < ny && act[ix + iy * nx] === 1; }
+    var taps = 0;
+    list.forEach(function (o) { for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) if (on(o[0] + dx, o[1] + dy)) taps++; });
+    return { nx: nx, ny: ny, list: list, on: on, taps: taps };
+  }
+  // start with the kernel on an edge of an object, where some taps are empty
+  (function () {
+    var G = build(+size.value), L = G.list, best = 0;
+    for (var i = 0; i < L.length; i++) {
+      var n = 0;
+      for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) if (G.on(L[i][0] + dx, L[i][1] + dy)) n++;
+      if (n === 4 && L[i][0] > 12) { best = i; break; }
+    }
+    pick.value = Math.round(1000 * best / (L.length - 1));
+  })();
+  var redraw = FG.canvas(cv, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule"), bg = FG.css("--bg");
+    var c = +size.value, G = build(c), L = G.list, sel = L[Math.round(+pick.value / 1000 * (L.length - 1))];
+    var s = w / (V.x1 - V.x0), cs = c * s;
+    var X = function (x) { return (x - V.x0) * s; }, Y = function (y) { return (V.y1 - y) * s; };
+    function cellX(ix) { return X(V.x0 + ix * c); }
+    function cellY(iy) { return Y(V.y0 + (iy + 1) * c); }
+    // where the convolution computes
+    if (mode === "dense") { ctx.fillStyle = ac; ctx.globalAlpha = 0.22; ctx.fillRect(0, 0, cellX(G.nx), Y(V.y0)); ctx.globalAlpha = 1; }
+    ctx.fillStyle = ac; ctx.globalAlpha = mode === "dense" ? 0.5 : 0.8;
+    L.forEach(function (o) { ctx.fillRect(cellX(o[0]) + 0.5, cellY(o[1]) + 0.5, cs - 1, cs - 1); });
+    ctx.globalAlpha = 1;
+    if (cs >= 5) {
+      ctx.strokeStyle = rule; ctx.lineWidth = 1; ctx.globalAlpha = 0.6; ctx.beginPath();
+      for (var i = 0; i <= G.nx; i++) { ctx.moveTo(cellX(i), 0); ctx.lineTo(cellX(i), Y(V.y0)); }
+      for (var j = 0; j <= G.ny; j++) { ctx.moveTo(0, Y(V.y0 + j * c)); ctx.lineTo(w, Y(V.y0 + j * c)); }
+      ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    Scene.drawSensor(ctx, { X: X, Y: Y }, fg);
+    // the kernel window on the grid
+    ctx.strokeStyle = fg; ctx.lineWidth = 2;
+    ctx.strokeRect(cellX(sel[0] - 1), cellY(sel[1] + 1), cs * 3, cs * 3);
+    // the enlarged inset, bottom right
+    var q = Math.max(15, Math.min(26, w / 26)), ix0 = w - 3 * q - 8, iy0 = h - 3 * q - 8, used = 0;
+    ctx.fillStyle = bg; ctx.fillRect(ix0 - 6, iy0 - 20, 3 * q + 14, 3 * q + 28);
+    ctx.strokeStyle = rule; ctx.lineWidth = 1; ctx.strokeRect(ix0 - 6, iy0 - 20, 3 * q + 14, 3 * q + 28);
+    ctx.font = "10px sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillStyle = mu;
+    ctx.fillText("kernel taps", ix0 - 2, iy0 - 10);
+    for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+      var a = G.on(sel[0] + dx, sel[1] + dy), x = ix0 + (dx + 1) * q, y = iy0 + (1 - dy) * q, use = mode === "dense" || a;
+      if (a) { ctx.fillStyle = ac; ctx.globalAlpha = 0.8; ctx.fillRect(x + 1, y + 1, q - 2, q - 2); ctx.globalAlpha = 1; }
+      ctx.strokeStyle = fg; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, q - 1, q - 1);
+      ctx.strokeStyle = a ? bg : fg; ctx.lineWidth = 1.6; ctx.beginPath();
+      if (use) { used++; ctx.moveTo(x + q * 0.28, y + q * 0.52); ctx.lineTo(x + q * 0.44, y + q * 0.7); ctx.lineTo(x + q * 0.74, y + q * 0.3); }   // tick: computed
+      else { ctx.moveTo(x + q * 0.38, y + q * 0.5); ctx.lineTo(x + q * 0.62, y + q * 0.5); }                                                  // dash: skipped
+      ctx.stroke();
+    }
+    var tot = G.nx * G.ny, n = L.length, dense = tot * 9, act = 0;
+    for (var ey = -1; ey <= 1; ey++) for (var ex = -1; ex <= 1; ex++) if (G.on(sel[0] + ex, sel[1] + ey)) act++;
+    if (mode === "dense") {
+      read.textContent = "Dense: all " + tot.toLocaleString("en-US") + " cells are output positions × 9 taps = " + dense.toLocaleString("en-US") + " multiply-adds.\n" +
+        "Only " + n + " cells (" + (100 * n / tot).toFixed(0) + "%) hold any points.  In this window all 9 taps are computed; " + (9 - act) + " of them read an empty cell.";
+    } else {
+      read.textContent = "Sparse: only the " + n + " active cells are output positions, and only taps with o + k ∈ A are computed: " + G.taps.toLocaleString("en-US") +
+        " multiply-adds, " + (100 * G.taps / dense).toFixed(0) + "% of the dense count.\nIn this window " + act + " of 9 taps are computed; " + (9 - act) + " are skipped.";
+    }
+    leg.innerHTML = [["active cell (holds points)", ac], [mode === "dense" ? "pale: empty cell, still computed" : "blank: empty cell, skipped", mode === "dense" ? FG.mix(bg, ac, 0.3) : bg],
+      ["tick: tap computed", fg], ["dash: tap skipped", mu]]
+      .map(function (it) { return '<span><i style="background:' + it[1] + ';border:1px solid ' + rule + '"></i>' + it[0] + "</span>"; }).join("");
+  }, function () { return 28 / 38; });
+  [size, pick].forEach(function (x) { x.addEventListener("input", redraw); });
+  FG.seg(document.getElementById("sp-mode"), function (v) { mode = v; redraw(); });
+});
+</script>
+</body>
+</html>

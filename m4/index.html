@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Module 4: Monocular, self-supervised and foundation depth</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/manifest.js" defer></script>
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › Module 4</p>
+<p class="kicker">Module 4 · about 15% of the final</p>
+<h1>Monocular, self-supervised and foundation depth estimation</h1>
+<p class="subtitle">A camera throws depth away. This module is three ways of getting it back.</p>
+
+<div class="fit">
+  <b class="hd">Where this module fits in the course</b>
+  <div class="flow"><span class="here">Sensor</span><i>→</i><span>Representation</span><i>→</i><span class="here">Network</span><i>→</i><span class="here">Perception output</span><i>→</i><span>Planning</span></div>
+  <dl>
+    <dt>The story</dt><dd>Modules 2 and 3 used LiDAR, which measures distance directly. A camera does not: it divides by depth. This module shows why, then how a network can estimate depth from one image: with LiDAR as the answer key, with video and no labels at all, or with a foundation model trained on tens of millions of images.</dd>
+    <dt>What it sets up</dt><dd>Module 5 needs a depth for every pixel to lift camera features into the bird's-eye-view grid and into occupancy voxels. The projection chain, the relative-versus-metric distinction and the depth bins all return there.</dd>
+  </dl>
+</div>
+
+<h2>The module in one picture</h2>
+<svg class="diagram map" viewBox="0 0 680 150" role="img" aria-label="Module 4 flow: projective geometry, depth types and metrics, Monodepth2, foundation models">
+  <a href="1-projective-geometry.html"><rect class="d-live" x="4" y="30" width="152" height="52" rx="4"/><text class="d-text" x="80" y="52" text-anchor="middle">4.1 Projective</text><text class="d-text" x="80" y="68" text-anchor="middle">geometry</text></a>
+  <a href="2-depth-types-gt-metrics.html"><rect class="d-live" x="178" y="30" width="152" height="52" rx="4"/><text class="d-text" x="254" y="52" text-anchor="middle">4.2 Depth types,</text><text class="d-text" x="254" y="68" text-anchor="middle">labels, metrics</text></a>
+  <a href="3-monodepth2.html"><rect class="d-live" x="352" y="30" width="152" height="52" rx="4"/><text class="d-text" x="428" y="52" text-anchor="middle">4.3 Monodepth2</text><text class="d-text" x="428" y="68" text-anchor="middle">(video, no labels)</text></a>
+  <a href="4-foundation-depth.html"><rect class="d-live" x="526" y="30" width="150" height="52" rx="4"/><text class="d-text" x="601" y="52" text-anchor="middle">4.4 DINOv2, Depth</text><text class="d-text" x="601" y="68" text-anchor="middle">Anything V2</text></a>
+  <path class="d-line" d="M156 56h22M330 56h22M504 56h22"/>
+  <text class="d-mut" x="80" y="108" text-anchor="middle">why depth is lost</text>
+  <text class="d-mut" x="254" y="108" text-anchor="middle">what depth means, how it is scored</text>
+  <text class="d-mut" x="428" y="108" text-anchor="middle">learn it from video</text>
+  <text class="d-mut" x="601" y="108" text-anchor="middle">learn it from huge data</text>
+  <path class="d-dash" d="M4 92h152M178 92h152M352 92h152M526 92h150"/>
+</svg>
+
+<h2>Topics, in order</h2>
+<ul class="cards">
+  <li><a href="1-projective-geometry.html">4.1 Projective geometry: how a 3D point becomes a pixel</a><span class="prog" data-prog="m4-1"></span>
+      <span class="meta">Pinhole model, intrinsics and extrinsics, the KITTI LiDAR-to-image chain, why depth is lost · L11 p13–29, L19 p29–30, L20 p16</span></li>
+  <li><a href="2-depth-types-gt-metrics.html">4.2 Relative vs metric depth, LiDAR ground truth, depth metrics</a><span class="prog" data-prog="m4-2"></span>
+      <span class="meta">Scale and shift, sparse depth labels and the valid mask, AbsRel to δ thresholds, SILog and scale-shift-invariant losses · L20 p17–25, p28, L21 p19–21</span></li>
+  <li><a href="3-monodepth2.html">4.3 Monodepth2: depth from video without labels</a><span class="prog" data-prog="m4-3"></span>
+      <span class="meta">View synthesis, photometric error, minimum over sources, auto-masking, edge-aware smoothness · L20 p30–35</span></li>
+  <li><a href="4-foundation-depth.html">4.4 Foundation models for depth: DINOv2 and Depth Anything V2</a><span class="prog" data-prog="m4-4"></span>
+      <span class="meta">Student–teacher self-distillation, collapse prevention, DPT decoder, pseudo-label recipe, the model ladder · L16 p23, L20 p29, p36–39, L21 p6–17</span></li>
+  <li><a href="quiz.html"><strong>Module 4 quiz</strong></a><span class="prog" data-prog="m4-quiz"></span>
+      <span class="meta">12 true/false, 12 multiple choice, 6 short answers with parts · exam mode: nothing is marked until you submit</span></li>
+</ul>
+
+<h2>What the professor's outline lists</h2>
+<div class="scroll"><table>
+  <tr><th>Outline line</th><th>Where it is covered</th></tr>
+  <tr><td>Projective geometry, relative vs. metric depth, LiDAR-to-depth ground truth, and depth metrics</td><td><a href="1-projective-geometry.html">4.1</a>, <a href="2-depth-types-gt-metrics.html">4.2</a></td></tr>
+  <tr><td>Self-supervised monocular video depth estimation (Monodepth2 pipeline and key mechanisms)</td><td><a href="3-monodepth2.html">4.3</a></td></tr>
+  <tr><td>Visual foundation models for depth (DINOv2, Depth Anything V2)</td><td><a href="4-foundation-depth.html">4.4</a></td></tr>
+</table></div>
+
+<nav class="lessons"><a href="../index.html">← Guide home</a><a href="1-projective-geometry.html">Start: 4.1 →</a></nav>
+
+</main>
+</body>
+</html>

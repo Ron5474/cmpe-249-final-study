@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Module 1: 2D detection and transformer detectors</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/manifest.js" defer></script>
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › Module 1</p>
+<p class="kicker">Module 1 · about 20% of the final · mostly pre-midterm material</p>
+<h1>Modern 2D object detection and transformer detectors</h1>
+<p class="subtitle">From the blocks inside a CNN backbone to detectors with no anchors and no NMS.</p>
+
+<div class="fit">
+  <b class="hd">Where this module fits in the course</b>
+  <div class="flow"><span>Camera</span><i>→</i><span class="here">Image features</span><i>→</i><span class="here">2D detection</span><i>→</i><span>3D scene</span><i>→</i><span>Planning</span></div>
+  <dl>
+    <dt>The story</dt><dd>Every camera method in the course starts by turning an image into feature maps and then deciding which prediction answers for which object. Part A covers the CNN side: the blocks a backbone is built from, and how a detector assigns labels during training. Part B covers the transformer side: DETR and the models that made it train fast and run in real time.</dd>
+    <dt>What it sets up</dt><dd>The backbone is the image encoder for depth (Module 4) and for multi-camera 3D (Module 5). Object queries and one-to-one matching, from Part B, come back in DETR3D, PETR and BEVFormer (Module 5) and in UniAD (Module 6).</dd>
+    <dt>If you are short on time</dt><dd>Do Part B first. Queries and Hungarian matching are a prerequisite for Modules 5 and 6.</dd>
+  </dl>
+</div>
+
+<h2>The module in one picture</h2>
+<svg class="diagram map" viewBox="0 0 680 236" role="img" aria-label="Module 1 flow. Part A: backbone blocks, C2f and C2PSA, label assignment. Part B: DETR and Hungarian matching, DN-DETR and DINO, RT-DETR.">
+  <text class="d-mut" x="4" y="16">Part A · CNN detectors</text>
+  <a href="1-backbone-blocks.html"><rect class="d-live" x="4" y="26" width="200" height="52" rx="4"/><text class="d-text" x="104" y="48" text-anchor="middle">1.1 Backbone blocks:</text><text class="d-text" x="104" y="64" text-anchor="middle">Bottleneck, CSP, C3</text></a>
+  <a href="2-c2f-c2psa.html"><rect class="d-live" x="240" y="26" width="200" height="52" rx="4"/><text class="d-text" x="340" y="48" text-anchor="middle">1.2 C2f and C2PSA</text><text class="d-text" x="340" y="64" text-anchor="middle">the blocks compared</text></a>
+  <a href="3-label-assignment.html"><rect class="d-live" x="476" y="26" width="200" height="52" rx="4"/><text class="d-text" x="576" y="48" text-anchor="middle">1.3 Label assignment:</text><text class="d-text" x="576" y="64" text-anchor="middle">static vs task-aligned</text></a>
+  <path class="d-line" d="M204 52h36M440 52h36"/>
+  <text class="d-mut" x="222" y="100" text-anchor="middle">how the features are computed</text>
+  <text class="d-mut" x="576" y="100" text-anchor="middle">who is trained to find each object</text>
+  <path class="d-dash" d="M4 86h436M476 86h200"/>
+
+  <text class="d-mut" x="4" y="136">Part B · transformer detectors</text>
+  <a href="4-detr-hungarian.html"><rect class="d-live" x="4" y="146" width="200" height="52" rx="4"/><text class="d-text" x="104" y="168" text-anchor="middle">1.4 DETR and</text><text class="d-text" x="104" y="184" text-anchor="middle">Hungarian matching</text></a>
+  <a href="5-dn-detr-dino.html"><rect class="d-live" x="240" y="146" width="200" height="52" rx="4"/><text class="d-text" x="340" y="168" text-anchor="middle">1.5 DN-DETR and DINO:</text><text class="d-text" x="340" y="184" text-anchor="middle">training faster</text></a>
+  <a href="6-rt-detr.html"><rect class="d-live" x="476" y="146" width="200" height="52" rx="4"/><text class="d-text" x="576" y="168" text-anchor="middle">1.6 RT-DETR:</text><text class="d-text" x="576" y="184" text-anchor="middle">running in real time</text></a>
+  <path class="d-line" d="M204 172h36M440 172h36"/>
+  <text class="d-mut" x="104" y="220" text-anchor="middle">queries, one-to-one matching</text>
+  <text class="d-mut" x="340" y="220" text-anchor="middle">fixing slow convergence</text>
+  <text class="d-mut" x="576" y="220" text-anchor="middle">fixing slow inference</text>
+  <path class="d-dash" d="M4 206h200M240 206h200M476 206h200"/>
+</svg>
+
+<h2>Topics, in order</h2>
+<ul class="cards">
+  <li><a href="1-backbone-blocks.html">1.1 Backbone blocks: Bottleneck, CSP and C3</a><span class="prog" data-prog="m1-1"></span>
+      <span class="meta">Why a backbone is one repeated block: shortcut, bottleneck, CSP, C3 · L6 p18–22, L8 p19–23, L10 p4–13, L12 p12–13, p19–20</span></li>
+  <li><a href="2-c2f-c2psa.html">1.2 C2f and C2PSA</a><span class="prog" data-prog="m1-2"></span>
+      <span class="meta">C2f keeps every intermediate map; C2PSA adds attention for global context; all four blocks side by side · L12 p14, p17–23, L13 p32–39</span></li>
+  <li><a href="3-label-assignment.html">1.3 Label assignment: static vs task-aligned</a><span class="prog" data-prog="m1-3"></span>
+      <span class="meta">Who trains on which object: fixed anchor rules vs the Task-Aligned Assigner's top-k by t = s^α · u^β · L8 p13, p16–17, L10 p19, L12 p18, p24, p26</span></li>
+  <li><a href="quiz-a.html"><strong>Module 1 quiz, part A</strong></a><span class="prog" data-prog="m1-quiz-a"></span>
+      <span class="meta">6 true/false, 6 multiple choice, 3 short answers · exam mode</span></li>
+  <li><a href="4-detr-hungarian.html">1.4 DETR and Hungarian matching</a><span class="prog" data-prog="m1-4"></span>
+      <span class="meta">Object queries and one-to-one Hungarian matching: how DETR drops anchors and NMS, and why it trains slowly · L13 p40, L14 p10–25, L15 p2–10</span></li>
+  <li><a href="5-dn-detr-dino.html">1.5 DN-DETR and DINO</a><span class="prog" data-prog="m1-5"></span>
+      <span class="meta">Denoising queries give the decoder a fixed training target; what DINO adds on top · L12 p10, L15 p5, p11, L16 p12, p18</span></li>
+  <li><a href="6-rt-detr.html">1.6 RT-DETR</a><span class="prog" data-prog="m1-6"></span>
+      <span class="meta">Attention on one scale only, queries chosen from the image, no NMS at the end · L16 p13–22</span></li>
+  <li><a href="quiz-b.html"><strong>Module 1 quiz, part B</strong></a><span class="prog" data-prog="m1-quiz-b"></span>
+      <span class="meta">6 true/false, 6 multiple choice, 3 short answers · exam mode</span></li>
+</ul>
+
+<h2>What the professor's outline lists</h2>
+<div class="scroll"><table>
+  <tr><th>Outline line</th><th>Where it is covered</th></tr>
+  <tr><td>CNN backbone and feature aggregation blocks (Bottleneck, CSP/C3, C2f, C2PSA)</td><td><a href="1-backbone-blocks.html">1.1</a>, <a href="2-c2f-c2psa.html">1.2</a></td></tr>
+  <tr><td>Anchor-free dynamic label assignment (static assignment vs. Task-Aligned Assigner)</td><td><a href="3-label-assignment.html">1.3</a></td></tr>
+  <tr><td>Fast-converging and real-time DETR architectures (Hungarian matching, DN-DETR / DINO, RT-DETR)</td><td><a href="4-detr-hungarian.html">1.4</a>, <a href="5-dn-detr-dino.html">1.5</a>, <a href="6-rt-detr.html">1.6</a></td></tr>
+</table></div>
+
+<p class="aside">Other midterm material from these lectures (R-CNN, the YOLO head, IoU losses, NMS, mAP) is not on the final's outline. The topic pages mention it only where a listed topic needs it, tagged "adjacent, skim".</p>
+
+<nav class="lessons"><a href="../index.html">← Guide home</a><a href="1-backbone-blocks.html">Start: 1.1 →</a></nav>
+
+</main>
+</body>
+</html>

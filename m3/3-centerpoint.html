@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3.3 CenterPoint and anchor-free detection</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m3-3" data-path="m3/3-centerpoint.html" data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 3</a> › Topic 3 of 4</p>
+<p class="kicker">Module 3 · 3D detection · slides L19 p21–25 · L22 p12</p>
+<h1>CenterPoint and anchor-free detection</h1>
+<p class="subtitle">Stop testing thousands of template boxes. Find each object's centre as a peak on a heatmap, then read the box off that spot.</p>
+
+<div class="fit">
+  <b class="hd">Where this fits</b>
+  <div class="flow"><span>LiDAR points</span><i>→</i><span>Voxels or pillars</span><i>→</i><span>Backbone</span><i>→</i><span class="here">Detection head</span><i>→</i><span>3D boxes</span><i>→</i><span>Benchmark score</span></div>
+  <dl>
+    <dt>Builds on</dt><dd><a href="2-pointpillars.html">PointPillars</a>: the top-view (BEV) feature map and the anchor head this page replaces.</dd>
+    <dt>Feeds</dt><dd><a href="../m5/2-bevdet-bevdepth.html">BEVDet</a> reuses this head on camera features. <a href="../m5/5-occupancy-basics.html">Occupancy</a> pushes the same dense-field idea further.</dd>
+    <dt>Why driving needs it</dt><dd>The head also outputs velocity. The slide lists it as "strong for LiDAR and nuScenes velocity metrics" and "natural for tracking-by-detection". <span class="tag">L19 p21</span></dd>
+  </dl>
+</div>
+
+<details class="layer" open>
+<summary><span class="ln">1</span>Big picture</summary>
+
+<p>An <strong>anchor-based</strong> head, as in <a href="2-pointpillars.html">PointPillars</a>, would "scatter thousands of predefined 3D boxes (anchors) across a scene and try to guess which one best fit an object". <span class="tag">L19 p21</span></p>
+<p><strong>CenterPoint</strong> is <strong>anchor-free</strong>. It "threw out the boxes entirely, choosing to represent and detect objects simply as points in space (their centers)". The slide's one-line summary:</p>
+<p class="formula">"Detect object centers as heatmaps, then regress 3D box parameters."</p>
+<p>A <strong>heatmap</strong> is a top-view grid with one number per cell: how likely an object's centre is there. There is one heatmap per class. "To detect an object, the model simply scans the heatmap for local maximums (peaks)."</p>
+
+<div class="demo">
+  <b class="hd">Demo: one car, two ways to claim it</b>
+  <div class="ctl">
+    <span class="seg" id="cp-mode">
+      <button data-v="anchors" class="on">Anchors</button>
+      <button data-v="heat">Centre heatmap</button>
+    </span>
+  </div>
+  <canvas id="cp"></canvas>
+  <div class="ctl">
+    <label>Car heading <input type="range" id="cp-h" min="0" max="90" value="0" step="5"></label>
+    <label>Car size <input type="range" id="cp-s" min="0.6" max="1.4" value="1" step="0.1"></label>
+  </div>
+  <div class="legend" id="cp-leg"></div>
+  <p class="read" id="cp-read"></p>
+  <p class="note">In Anchors, turn the car to 45° or change its size: the positives vanish. The slide's verdict on IoU-threshold labels: "easy but brittle". <span class="tag">L12 p26</span> In Centre heatmap, the target stays one peak at any heading; yaw and size are regressed.</p>
+  <p class="note"><span class="tag add">how this toy is set up</span> 0.5 m cells. Two 3.9 × 1.6 m anchors per cell (0° and 90°), thresholds 0.6 and 0.45, and σ = 0.75 m × size are example values, not from the slides. Only the slide's threshold rule is applied.</p>
+</div>
+
+<div class="q" data-correct="f" data-id="675522e">
+  <p class="prompt">CenterPoint places predefined boxes at every cell and picks the one that fits best.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. That is the anchor-based approach. CenterPoint detects centres as heatmap peaks and regresses the box at each peak.</div>
+</div>
+
+<div class="q" data-correct="t" data-id="fff3915">
+  <p class="prompt">CenterPoint predicts one centre heatmap per class.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. The network "generates a heatmap for each class (one heatmap for cars, one for pedestrians, etc.). The peaks are the detected centers." <span class="tag">L19 p25</span></div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">2</span>How it works</summary>
+
+<h3>The head, step by step</h3>
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 84" role="img" aria-label="CenterPoint head: BEV features, class heatmaps, top-K peaks, regression at peaks, light NMS, boxes">
+    <g data-s="1"><rect class="d-box" x="1" y="8" width="100" height="40" rx="4"/><text class="d-text" x="51" y="33" text-anchor="middle">BEV features</text><text class="d-small" x="51" y="66" text-anchor="middle">from the backbone</text></g>
+    <g data-s="2"><rect class="d-box" x="117" y="8" width="100" height="40" rx="4"/><text class="d-text" x="167" y="33" text-anchor="middle">Class heatmaps</text><text class="d-small" x="167" y="66" text-anchor="middle">one per class</text></g>
+    <g data-s="3"><rect class="d-box" x="233" y="8" width="100" height="40" rx="4"/><text class="d-text" x="283" y="33" text-anchor="middle">Top-K peaks</text><text class="d-small" x="283" y="66" text-anchor="middle">e.g. 500 centres</text></g>
+    <g data-s="4"><rect class="d-box" x="349" y="8" width="100" height="40" rx="4"/><text class="d-text" x="399" y="33" text-anchor="middle">Regression</text><text class="d-small" x="399" y="66" text-anchor="middle">box at each peak</text></g>
+    <g data-s="5"><rect class="d-box" x="465" y="8" width="100" height="40" rx="4"/><text class="d-text" x="515" y="33" text-anchor="middle">Light NMS</text><text class="d-small" x="515" y="66" text-anchor="middle">or max pooling</text></g>
+    <g data-s="6"><rect class="d-box" x="581" y="8" width="98" height="40" rx="4"/><text class="d-text" x="630" y="33" text-anchor="middle">3D boxes</text><text class="d-small" x="630" y="66" text-anchor="middle">with velocity</text></g>
+    <path class="d-line" d="M101 28h16M217 28h16M333 28h16M449 28h16M565 28h16"/>
+  </svg>
+  <div class="step" data-label="BEV features"><h4>Start from a BEV feature map</h4><p>CenterPoint changes the head, not the idea of the map. A voxel or pillar backbone collapses height to BEV; the head then predicts "anchors or center heatmaps". <span class="tag">L18 p19</span></p></div>
+  <div class="step" data-label="Heatmaps"><h4>Heatmap head</h4><p>The network "looks at the Bird's-Eye View (BEV) feature map and generates a heatmap for each class (one heatmap for cars, one for pedestrians, etc.). The peaks are the detected centers." <span class="tag">L19 p25</span></p></div>
+  <div class="step" data-label="Peaks"><h4>Take the top-K peaks</h4><p>"It extracts the 'top-K' centers (e.g., the 500 highest peaks)."</p></div>
+  <div class="step" data-label="Regression"><h4>Regression head</h4><p>"For every peak found on the heatmap, a separate neural network head looks at the features at that exact pixel and regresses" the rest of the box (table below). <span class="tag">L19 p25</span></p></div>
+  <div class="step" data-label="Light NMS"><h4>Filter near-duplicates</h4><p>CenterPoint "greatly reduces the need for NMS ... because points don't overlap as badly as boxes", but "a lightweight NMS or Max Pooling step is still used to filter out duplicate predictions right next to each other".</p></div>
+  <div class="step" data-label="Boxes"><h4>Final boxes</h4><p class="formula">b = (x, y, z, w, l, h, θ, v_x, v_y)</p><p>Seven box numbers plus velocity over the ground. <span class="tag">L19 p22</span></p></div>
+</div>
+
+<div class="drill order" data-answer="BEV feature map|Class heatmaps|Pick the top-K peaks|Read the regression outputs at each peak|Light NMS or max pooling|Final boxes">
+  <p class="prompt"><strong>Rebuild the head.</strong> Put the stages in order.</p>
+</div>
+
+<h3>The training target: a Gaussian bump</h3>
+<p class="formula">H_c(x, y) = exp( − ((x − x_c)² + (y − y_c)²) / (2σ_c²) )</p>
+<p>(x_c, y_c) is the object's centre, (x, y) any cell, and H_c the target for class c. "Each object center creates a Gaussian peak on BEV heatmap." The value is 1 at the centre and fades with distance. σ_c sets the width and "dynamically scales based on the physical size of the object". <span class="tag">L19 p21</span></p>
+<p>Why not a single 1 among zeros? The Gaussian avoids "forcing the neural network to output a rigid '1' at the center pixel and '0' everywhere else". A guess one cell off is nearly right, and the target says so.</p>
+
+<h3>What the regression head outputs</h3>
+<div class="scroll"><table>
+  <tr><th>Output</th><th>What it is for</th></tr>
+  <tr><td>Location</td><td>"to refine the sub-pixel center and determine its height off the ground"</td></tr>
+  <tr><td>Dimensions</td><td>Width, length, height</td></tr>
+  <tr><td>Orientation</td><td>Yaw θ</td></tr>
+  <tr><td>Velocity</td><td>"how fast and in what direction the object is moving across the ground plane"</td></tr>
+</table></div>
+<p><span class="tag">L19 p22</span> Sub-pixel: the true centre rarely sits exactly on a cell centre, so a small offset is regressed.</p>
+
+<h3>Anchor-based against anchor-free</h3>
+<div class="compare" data-title="The two head designs">
+<script type="application/json">
+{"axes":["Candidates","Designed by hand","Positive training locations","Duplicates","Where the slide places it"],
+ "items":{
+  "Anchor-based (PointPillars head)":["\"Many boxes per cell\": 6 anchors per BEV location in the slide's example","\"Needs anchor sizes/rotations\", set per dataset and class","Anchors whose IoU with a ground-truth box reaches τ_pos; low-IoU anchors are negative, the rest ignored","\"Dense anchors produce many overlapping boxes around the same object\"; NMS reduces 321k candidates","\"Good for classic SSD-style designs\""],
+  "Anchor-free (CenterPoint head)":["\"One center heatmap per class\"","\"Needs Gaussian target radius\"","The object's centre, as the peak of a Gaussian target; no IoU test","Top-K peaks, then \"a lightweight NMS or Max Pooling step\"","\"Popular in modern BEV detectors\""]}}
+</script>
+</div>
+<p><span class="tag">L19 p23, p25</span> <span class="tag">L19 p12–14</span></p>
+
+<div class="drill sort" data-bins="Anchor-based|Anchor-free">
+  <p class="prompt"><strong>Sort them.</strong> Which head design does each describe?</p>
+  <span data-bin="Anchor-based" data-why="Several template boxes at every BEV location.">Many boxes per cell</span>
+  <span data-bin="Anchor-free" data-why="The slide's phrase for the centre-based head.">One centre heatmap per class</span>
+  <span data-bin="Anchor-based" data-why="Templates must match typical object sizes and rotations.">Needs anchor sizes and rotations</span>
+  <span data-bin="Anchor-free" data-why="The width σ of the Gaussian bump has to be chosen.">Needs a Gaussian target radius</span>
+  <span data-bin="Anchor-based" data-why="Positive, negative or ignored by IoU thresholds.">Labels come from an IoU threshold</span>
+  <span data-bin="Anchor-free" data-why="Peaks of the heatmap are the detected centres.">Detections are heatmap peaks</span>
+  <span data-bin="Anchor-based" data-why="The slide: good for classic SSD-style designs.">Classic SSD-style designs</span>
+  <span data-bin="Anchor-free" data-why="The slide: popular in modern BEV detectors.">Popular in modern BEV detectors</span>
+</div>
+
+<div class="q" data-correct="d" data-id="a963f5b">
+  <p class="prompt">In the heatmap target, what does σ_c depend on?</p>
+  <div class="opts">
+    <button data-opt="a">The detector's confidence in the object</button>
+    <button data-opt="b">The distance threshold of the benchmark</button>
+    <button data-opt="c">The number of classes</button>
+    <button data-opt="d">The physical size of the object</button>
+  </div>
+  <div class="explain">σ_c is the width of the Gaussian bump and "dynamically scales based on the physical size of the object": a bus gets a wider bump than a pedestrian.</div>
+</div>
+
+<div class="q" data-correct="b" data-id="09396c4">
+  <p class="prompt">A peak on the car heatmap gives a class and a grid cell. What does the regression head add?</p>
+  <div class="opts">
+    <button data-opt="a">A set of anchors to choose from at that cell</button>
+    <button data-opt="b">The sub-pixel centre offset, height, size, yaw and velocity</button>
+    <button data-opt="c">The IoU between the box and the ground truth</button>
+    <button data-opt="d">The class of the object</button>
+  </div>
+  <div class="explain">"Regress z, size, yaw, velocity, and local offset at positive centers." The class is already known from which heatmap the peak is on.</div>
+</div>
+
+<div class="q" data-correct="a" data-id="baecbbd">
+  <p class="prompt">According to the slides, why does CenterPoint need much less NMS than an anchor head?</p>
+  <div class="opts">
+    <button data-opt="a">Objects are detected as points, and "points don't overlap as badly as boxes"</button>
+    <button data-opt="b">Hungarian matching makes every prediction unique</button>
+    <button data-opt="c">It outputs at most one box per class</button>
+    <button data-opt="d">The Gaussian target removes every duplicate, so no filtering step is left</button>
+  </div>
+  <div class="explain">A light NMS or max-pooling step remains for duplicates "right next to each other", so d goes too far. Option b describes query-based detectors such as DETR.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">3</span>Exam detail</summary>
+
+<h3>The heatmap loss</h3>
+<p class="formula">L_hm = −(1 / N) · Σ_xy   (1 − ŷ)^α · log(ŷ)                    if y = 1
+                         (1 − y)^β · ŷ^α · log(1 − ŷ)        otherwise</p>
+<ul>
+  <li><strong>N</strong>: the number of objects. <strong>y</strong>: the target value at a cell (the Gaussian above). <strong>ŷ</strong>: the predicted probability there. α and β are left as symbols on the slide.</li>
+  <li><strong>y = 1</strong> (a true centre): the (1 − ŷ)^α factor "forces the network to focus its learning heavily on the centers it keeps missing".</li>
+  <li><strong>Otherwise</strong>: ŷ^α punishes confident false alarms. (1 − y)^β shrinks that punishment near a true centre, where y is close to 1. "It is forgiving of near-misses." <span class="tag">L19 p24</span></li>
+</ul>
+<p>It is a "focal-style loss" <span class="tag">L19 p25</span>: the same idea as the focal loss in <a href="2-pointpillars.html">PointPillars</a>, adapted to a soft target.</p>
+
+<div class="demo">
+  <b class="hd">Demo: how forgiving is a near-miss?</b>
+  <canvas id="nm"></canvas>
+  <div class="ctl"><label>Wrong guess, distance from the true centre <input type="range" id="nm-d" min="0.25" max="3" value="0.5" step="0.25"></label></div>
+  <p class="read" id="nm-read"></p>
+  <p class="note">Solid: the target y. Dashed: the weight (1 − y)^β on a false alarm at that distance. Slide the guess outward: the weight climbs from almost 0 to 1, the "middle of an empty field" case.</p>
+  <p class="note"><span class="tag add">how this toy is set up</span> σ = 0.75 m and β = 4 are example values. The same wrong confidence ŷ is assumed at every distance.</p>
+</div>
+
+<h3>The full loss</h3>
+<p class="formula">L = L_heatmap + λ_box · L_box + λ_vel · L_vel</p>
+<p>Heatmap: "Predict object centers on a BEV grid using focal-style loss." Box and velocity: "Regress z, size, yaw, velocity, and local offset at positive centers." <span class="tag">L19 p23, p25</span></p>
+
+<h3>Why it became dominant</h3>
+<ul>
+  <li>"Avoids large anchor design space"</li>
+  <li>"Simpler label assignment"</li>
+  <li>"Strong for LiDAR and nuScenes velocity metrics"</li>
+  <li>"Natural for tracking-by-detection" <span class="tag">L19 p21</span></li>
+  <li>"Avoids many hand-designed anchors and often improves recall/precision tradeoff." <span class="tag">L19 p23</span></li>
+  <li>"Center heatmaps are easier to tune than anchor grids and combine naturally with BEV fusion." <span class="tag">L19 p25</span></li>
+</ul>
+
+<h3>Still a dense detector</h3>
+<p>A later slide groups detectors by how predictions are assigned to objects. <span class="tag">L22 p12</span></p>
+<div class="scroll"><table>
+  <tr><th></th><th>Dense BEV (e.g. CenterPoint)</th><th>Object queries (DETR-style)</th></tr>
+  <tr><td>Slide's summary</td><td>"many spatial candidates"; "local convolutional prior"; "NMS often required"</td><td>"fixed sparse set"; "global attention"; "set-based matching"</td></tr>
+  <tr><td>Training</td><td>L_dense = L_focal(H, Ĥ) + λ₁ · L₁(b, b̂): a heatmap loss plus box regression "near object centers"</td><td>Hungarian matching: one prediction per object</td></tr>
+</table></div>
+<p class="aside"><span class="tag add">my reading</span> The two decks word it differently: CenterPoint "greatly reduces the need for NMS" (L19 p25) and "usually requires" NMS (L22 p12). Both fit one statement: far fewer duplicates than anchors, but a duplicate filter is still there, unlike set matching.</p>
+<p>"Connection to occupancy: Anchor-free center detection and occupancy both move toward dense spatial fields: heatmaps for objects, voxel labels for scene structure." <span class="tag">L19 p23</span></p>
+
+<div class="q written" data-id="f007a77">
+  <p class="prompt">An exam question asks you to compare anchor-based and anchor-free 3D detection, using PointPillars' head and CenterPoint as the examples.</p>
+  <div class="part">
+    <p class="pp">(a) Compare the two designs: candidates, what is designed by hand, how training labels are assigned, and post-processing.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Anchor-based: many template boxes per cell; anchor-free: one centre heatmap per class</li>
+      <li>Anchor-based needs anchor sizes and rotations; anchor-free needs a Gaussian target radius</li>
+      <li>Anchor-based labels by IoU thresholds (positive, negative, ignored); anchor-free marks the object's centre with a Gaussian peak</li>
+      <li>Anchor-based: NMS over many overlapping boxes; anchor-free: top-K peaks and a light NMS or max pooling</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Explain the heatmap target and the heatmap loss.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Target: a Gaussian around each object centre, 1 at the centre and fading with distance; width σ scales with object size</li>
+      <li>At y = 1: the (1 − ŷ)^α factor focuses learning on centres the network keeps missing</li>
+      <li>Elsewhere: confident false alarms are penalized, scaled by (1 − y)^β, so guesses close to a true centre are penalized less</li>
+      <li>A focal-style loss, normalized by the number of objects N</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Explain what the regression head outputs at a peak, and why CenterPoint became the common choice.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Sub-pixel centre offset and height, size (w, l, h), yaw, and velocity (v_x, v_y)</li>
+      <li>Avoids a large anchor design space; simpler label assignment; easier to tune</li>
+      <li>Velocity output: strong on nuScenes velocity metrics and natural for tracking-by-detection</li>
+      <li>Combines naturally with BEV fusion</li>
+    </ul>
+  </div>
+  <div class="explain">A good comparison names the same four axes for both sides. The slide table gives three of them word for word: many boxes per cell against one centre heatmap per class; anchor sizes and rotations against a Gaussian radius; SSD-style against modern BEV detectors.</div>
+</div>
+</details>
+
+<div class="dots">
+  <b class="hd">Connect the dots</b>
+  <ul>
+    <li><strong>Who is responsible for this object?</strong> Three answers in this course: an anchor with enough IoU (<a href="2-pointpillars.html">PointPillars</a>), the cell at the object's centre (here), or a matched query (<a href="../m1/4-detr-hungarian.html">DETR</a>, <a href="../m5/3-detr3d-petr.html">DETR3D</a>).</li>
+    <li><strong>The same move happened in 2D.</strong> "From grid anchors to point centers" (<a href="../m1/3-label-assignment.html">Module 1</a>).</li>
+    <li><strong>Class imbalance.</strong> Almost every heatmap cell is background, hence a focal-style loss, as for anchors and for <a href="../m2/4-segmentation-metrics-losses.html">segmentation</a>.</li>
+    <li><strong>The head travels.</strong> "BEVDet adopted the CenterPoint detection head" on camera features (<a href="../m5/2-bevdet-bevdepth.html">Module 5</a>).</li>
+    <li><strong>Velocity is graded.</strong> mAVE is one of the five errors inside <a href="1-benchmarks-metrics.html">NDS</a>.</li>
+  </ul>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="2-pointpillars.html">← PointPillars</a><a href="4-sparse-and-modern.html">Next: Sparse and modern detectors →</a></nav>
+
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  // ---- rotated rectangles on the ground plane ----
+  function rect(cx, cy, l, w, a) {            // corners, counter-clockwise
+    var c = Math.cos(a), s = Math.sin(a), hl = l / 2, hw = w / 2;
+    return [[hl, hw], [-hl, hw], [-hl, -hw], [hl, -hw]].map(function (p) {
+      return [cx + p[0] * c - p[1] * s, cy + p[0] * s + p[1] * c];
+    });
+  }
+  function side(A, B, P) { return (B[0] - A[0]) * (P[1] - A[1]) - (B[1] - A[1]) * (P[0] - A[0]); }
+  function area(P) {
+    var a = 0;
+    for (var i = 0; i < P.length; i++) { var j = (i + 1) % P.length; a += P[i][0] * P[j][1] - P[j][0] * P[i][1]; }
+    return Math.abs(a) / 2;
+  }
+  function clip(S, C) {                       // the part of polygon S inside convex polygon C
+    var out = S;
+    for (var i = 0; i < C.length && out.length; i++) {
+      var A = C[i], B = C[(i + 1) % C.length], inp = out; out = [];
+      for (var j = 0; j < inp.length; j++) {
+        var P = inp[j], Q = inp[(j + 1) % inp.length], sp = side(A, B, P), sq = side(A, B, Q);
+        if (sp >= 0) out.push(P);
+        if ((sp >= 0) !== (sq >= 0)) { var t = sp / (sp - sq); out.push([P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t]); }
+      }
+    }
+    return out;
+  }
+
+  // ---- demo 1: anchors against a centre heatmap ----
+  var cv = document.getElementById("cp"), sh = document.getElementById("cp-h"), ss = document.getElementById("cp-s"),
+      read = document.getElementById("cp-read"), leg = document.getElementById("cp-leg"), mode = "anchors";
+  var CELL = 0.5, NX = 24, NY = 14, X0 = -6, Y0 = -3.5, GX = 0.1, GY = 0.15, AL = 3.9, AW = 1.6, TP = 0.6, TN = 0.45;
+  var redraw = FG.canvas(cv, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule"), bg = FG.css("--bg"), ok = FG.css("--ok");
+    var s = Math.min(w / (NX * CELL), h / (NY * CELL)), ox = (w - s * NX * CELL) / 2, oy = (h - s * NY * CELL) / 2, cs = CELL * s;
+    var X = function (x) { return ox + (x - X0) * s; }, Y = function (y) { return oy + (Y0 + NY * CELL - y) * s; };
+    var deg = +sh.value, th = deg * Math.PI / 180, f = +ss.value, gl = 4.5 * f, gw = 1.9 * f;
+    var G = rect(GX, GY, gl, gw, th), aG = gl * gw;
+    function poly(Q) { ctx.beginPath(); Q.forEach(function (p, i) { if (i) ctx.lineTo(X(p[0]), Y(p[1])); else ctx.moveTo(X(p[0]), Y(p[1])); }); ctx.closePath(); }
+    function car(dashed) {
+      poly(G);
+      if (!dashed) { ctx.fillStyle = fg; ctx.globalAlpha = 0.14; ctx.fill(); ctx.globalAlpha = 1; }
+      ctx.strokeStyle = fg; ctx.lineWidth = 2; if (dashed) ctx.setLineDash([6, 4]); ctx.stroke(); ctx.setLineDash([]);
+      var hx = GX + Math.cos(th) * gl * 0.42, hy = GY + Math.sin(th) * gl * 0.42;
+      ctx.beginPath(); ctx.moveTo(X(GX), Y(GY)); ctx.lineTo(X(hx), Y(hy)); ctx.stroke();
+      ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(X(hx), Y(hy), 3.5, 0, 6.3); ctx.fill();
+    }
+    ctx.font = "10px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    var legend;
+    if (mode === "anchors") {
+      var pos = [], ign = [], best = 0;
+      for (var iy = 0; iy < NY; iy++) for (var ix = 0; ix < NX; ix++) {
+        var cx = X0 + (ix + 0.5) * CELL, cy = Y0 + (iy + 0.5) * CELL;
+        ctx.fillStyle = mu; ctx.globalAlpha = 0.6; ctx.fillRect(X(cx) - 1, Y(cy) - 1, 2, 2); ctx.globalAlpha = 1;
+        for (var r = 0; r < 2; r++) {
+          var A = rect(cx, cy, AL, AW, r * Math.PI / 2), inter = area(clip(A, G)), iou = inter / (AL * AW + aG - inter);
+          if (iou > best) best = iou;
+          if (iou >= TP) pos.push(A); else if (iou > TN) ign.push(A);
+        }
+      }
+      car(false);
+      ctx.strokeStyle = mu; ctx.lineWidth = 1.2; ctx.setLineDash([4, 3]);
+      ign.forEach(function (A) { poly(A); ctx.stroke(); });
+      ctx.setLineDash([]); ctx.strokeStyle = ok; ctx.lineWidth = 2;
+      pos.forEach(function (A) { poly(A); ctx.stroke(); });
+      var tot = NX * NY * 2;
+      read.textContent = NX * NY + " cells × 2 rotations = " + tot + " anchors, every one a candidate box.\n" +
+        "Positive (IoU ≥ " + TP + "): " + pos.length + "    ignored: " + ign.length + "    negative (IoU ≤ " + TN + "): " + (tot - pos.length - ign.length) + "\n" +
+        "Best IoU of any anchor with the car: " + best.toFixed(2) + (pos.length ? "" : "  — below the threshold, so no anchor is positive.");
+      legend = [["car (filled, with heading line)", fg], ["positive anchor (solid)", ok], ["ignored anchor (dashed)", mu], ["dots: anchor centres", mu]];
+    } else {
+      var pcx = Math.floor((GX - X0) / CELL), pcy = Math.floor((GY - Y0) / CELL), px = X0 + (pcx + 0.5) * CELL, py = Y0 + (pcy + 0.5) * CELL, sig = 0.75 * f;
+      function val(ix, iy) { var dx = X0 + (ix + 0.5) * CELL - px, dy = Y0 + (iy + 0.5) * CELL - py; return Math.exp(-(dx * dx + dy * dy) / (2 * sig * sig)); }
+      for (var jy = 0; jy < NY; jy++) for (var jx = 0; jx < NX; jx++) {
+        var v = val(jx, jy), x = X(X0 + jx * CELL), y = Y(Y0 + (jy + 1) * CELL);
+        ctx.fillStyle = FG.mix(bg, ac, v); ctx.fillRect(x, y, cs + 0.5, cs + 0.5);
+        if (cs >= 26 && v >= 0.05) { ctx.fillStyle = v > 0.55 ? bg : fg; ctx.fillText(v.toFixed(2).replace(/^0/, ""), x + cs / 2, y + cs / 2); }
+      }
+      ctx.strokeStyle = rule; ctx.lineWidth = 1; ctx.globalAlpha = 0.6; ctx.beginPath();
+      for (var a = 0; a <= NX; a++) { ctx.moveTo(X(X0 + a * CELL), Y(Y0)); ctx.lineTo(X(X0 + a * CELL), Y(Y0 + NY * CELL)); }
+      for (var b = 0; b <= NY; b++) { ctx.moveTo(X(X0), Y(Y0 + b * CELL)); ctx.lineTo(X(X0 + NX * CELL), Y(Y0 + b * CELL)); }
+      ctx.stroke(); ctx.globalAlpha = 1;
+      car(true);
+      ctx.strokeStyle = fg; ctx.lineWidth = 2.5; ctx.strokeRect(X(px - CELL / 2), Y(py + CELL / 2), cs, cs);
+      read.textContent = "Target heatmap for the class car: " + NX * NY + " cells, 1 positive (the peak cell, y = 1.00).\n" +
+        "Cells 1, 2, 3 steps from the peak: y = " + [1, 2, 3].map(function (n) { return Math.exp(-(n * CELL) * (n * CELL) / (2 * sig * sig)).toFixed(2); }).join(", ") + "    (σ = " + sig.toFixed(2) + " m)\n" +
+        "Regressed at the peak: offset (" + (GX - px).toFixed(2) + ", " + (GY - py).toFixed(2) + ") m, size " + gl.toFixed(1) + " × " + gw.toFixed(1) + " m, yaw " + deg + "°";
+      legend = [["target value: stronger shade = closer to 1", ac], ["peak cell (thick outline)", fg], ["car (dashed outline)", fg]];
+    }
+    leg.innerHTML = legend.map(function (it) { return '<span><i style="background:' + it[1] + '"></i>' + it[0] + "</span>"; }).join("");
+  }, function (w) { return w < 460 ? 0.62 : 0.585; });
+  [sh, ss].forEach(function (x) { x.addEventListener("input", redraw); });
+  FG.seg(document.getElementById("cp-mode"), function (v) { mode = v; redraw(); });
+
+  // ---- demo 2: the near-miss weight ----
+  var cv2 = document.getElementById("nm"), sd = document.getElementById("nm-d"), read2 = document.getElementById("nm-read");
+  var SIG = 0.75, BETA = 4, DMAX = 3;
+  var redraw2 = FG.canvas(cv2, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule");
+    var L = 34, R = w - 12, T = 16, B = h - 26, d = +sd.value;
+    var X = function (x) { return L + (R - L) * x / DMAX; }, Y = function (v) { return B - (B - T) * v; };
+    function tgt(x) { return Math.exp(-x * x / (2 * SIG * SIG)); }
+    function wt(x) { return Math.pow(1 - tgt(x), BETA); }
+    ctx.font = "11px sans-serif"; ctx.textBaseline = "middle";
+    ctx.strokeStyle = rule; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(L, T); ctx.lineTo(L, B); ctx.lineTo(R, B); ctx.stroke();
+    ctx.fillStyle = mu; ctx.textAlign = "right"; ctx.fillText("1", L - 6, T); ctx.fillText("0", L - 6, B);
+    ctx.textAlign = "center";
+    for (var m = 0; m <= DMAX; m++) ctx.fillText(m + " m", X(m), B + 13);
+    function curve(fn) { ctx.beginPath(); for (var i = 0; i <= 120; i++) { var x = DMAX * i / 120; if (i) ctx.lineTo(X(x), Y(fn(x))); else ctx.moveTo(X(x), Y(fn(x))); } ctx.stroke(); }
+    ctx.strokeStyle = fg; ctx.lineWidth = 2; curve(tgt);
+    ctx.strokeStyle = ac; ctx.setLineDash([6, 4]); curve(wt); ctx.setLineDash([]);
+    ctx.textAlign = "left"; ctx.fillStyle = fg; ctx.fillText("target y", X(0.95) + 6, Y(0.58));
+    ctx.fillStyle = ac; ctx.textAlign = "right"; ctx.fillText("weight (1 − y)^β", R - 2, Y(0.72));
+    ctx.strokeStyle = mu; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X(d), T); ctx.lineTo(X(d), B); ctx.stroke();
+    ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(X(d), Y(tgt(d)), 4, 0, 6.3); ctx.fill();
+    ctx.fillStyle = ac; ctx.beginPath(); ctx.arc(X(d), Y(wt(d)), 4, 0, 6.3); ctx.fill();
+    var y = tgt(d), k = wt(d);
+    read2.textContent = "False alarm " + d.toFixed(2) + " m from the true centre: target y = " + y.toFixed(2) + ", weight (1 − y)^β = " + (k < 0.001 ? k.toExponential(1) : k.toFixed(3)) + ".\n" +
+      (k < 0.5 ? "A near-miss: its penalty is about " + (k < 0.01 ? Math.round(1 / k).toLocaleString("en-US") + " times" : (1 / k).toFixed(1) + " times") + " smaller than for a guess in empty space."
+               : "Far from any object: the penalty is close to the full one.");
+  }, function (w) { return w < 460 ? 0.55 : 0.3; });
+  sd.addEventListener("input", redraw2);
+});
+</script>
+</body>
+</html>

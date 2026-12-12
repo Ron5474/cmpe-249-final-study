@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>6.2 After UniAD: parallel heads, many futures, vocabulary scoring, diffusion</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m6-2" data-path="m6/2-planning-after-uniad.html" data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 6</a> › Topic 2 of 3</p>
+<p class="kicker">Module 6 · Planning after UniAD · slides L26 p11–16, p19</p>
+<h1>After UniAD: parallel heads, many futures, vocabulary scoring and diffusion</h1>
+<p class="subtitle">Two questions UniAD left open: what must reach the planner, and what should it output when more than one path is right?</p>
+
+<div class="fit">
+  <b class="hd">Where this fits</b>
+  <div class="flow"><span>Cameras</span><i>→</i><span>BEV features</span><i>→</i><span class="here">What reaches the planner</span><i>→</i><span class="here">What the planner outputs</span><i>→</i><span>Trajectory</span></div>
+  <dl>
+    <dt>Builds on</dt><dd><a href="1-uniad.html">UniAD</a>: five chained modules, one regressed trajectory, 1.8 FPS.</dd>
+    <dt>Feeds</dt><dd>The diffusion decoder returns as the action head of the <a href="3-vla-driving.html">VLA models</a>.</dd>
+    <dt>Why driving needs it</dt><dd>Real roads often allow several safe manoeuvres. A planner that blends them drives a path nobody would.</dd>
+  </dl>
+</div>
+
+<details class="layer" open>
+<summary><span class="ln">1</span>Big picture</summary>
+
+<p>The slides sort the work after UniAD by three design decisions. <span class="tag">L26 p11</span></p>
+<div class="scroll"><table>
+  <tr><th>Design axis</th><th>Question</th><th>Representative directions</th></tr>
+  <tr><td>Scene representation</td><td>Which evidence reaches the planner?</td><td>VAD vectors, SparseDrive instances, shared features</td></tr>
+  <tr><td>Action distribution</td><td>How are valid alternatives represented?</td><td>Regression, vocabulary scoring, diffusion / flow</td></tr>
+  <tr><td>Training and validation</td><td>Where do labels and outcome feedback come from?</td><td>Imitation, privileged scoring, simulation, RL</td></tr>
+</table></div>
+<p>This page takes one method per answer. <strong>PARA-Drive</strong> tests the first axis <span class="tag add">my inference</span>: must planning wait for the other modules? The rest is the second axis, and it starts with a failure.</p>
+
+<h3>The failure: one answer for two valid futures</h3>
+<p>An obstacle blocks the lane. Some drivers pass on the left, some on the right. A <strong>regression</strong> planner outputs one trajectory and is trained to be close, on average, to what drivers did. The closest single path to both groups is the middle. "The mean can fall inside an obstacle." <span class="tag">L26 p13</span></p>
+
+<div class="demo">
+  <b class="hd">Demo: two valid paths, one answer</b>
+  <div class="ctl"><span class="seg" id="fork-mode"><button data-v="reg" class="on">Regress one path</button><button data-v="voc">Score a vocabulary</button></span></div>
+  <canvas id="fork"></canvas>
+  <div class="ctl"><label>Drivers who pass on the left <input type="range" id="fork-p" min="0" max="100" value="50" step="5"></label></div>
+  <p class="read" id="fork-read"></p>
+  <p class="note"><span class="tag add">added for intuition</span> Toy model, not to scale. Valid targets are +2 m (left) and −2 m (right), as on the slide. The obstacle is 2 m wide and the car 1.8 m, so a path is clear beyond ±1.9 m. Vocabulary scores are a hand-written closeness to the demonstrations, not a trained network.</p>
+</div>
+
+<p>The fix is to output several candidates and choose. A <strong>trajectory vocabulary</strong> is a fixed list of complete candidate paths that a network scores. <strong>Diffusion</strong> generates candidates by cleaning up noise. Both keep the left pass and the right pass as separate options.</p>
+
+<div class="q" data-correct="t" data-id="d8923cb">
+  <p class="prompt">If −2 m and +2 m are equally common valid lateral targets, squared-error regression prefers 0 m.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. "Squared-error regression prefers their mean, 0 m", a target no driver chose.</div>
+</div>
+
+<div class="q" data-correct="f" data-id="7c32ce6">
+  <p class="prompt">With a trajectory vocabulary, a high enough score lets the planner output a path that is not in the candidate set.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. "The candidate set controls what can be chosen. The scorer controls which candidate wins."</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">2</span>How it works</summary>
+
+<h3>PARA-Drive: "supervision can help without a serial interface"</h3>
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 214" role="img" aria-label="Left: UniAD's serial graph of mapping, motion, occupancy and planning. Right: PARA-Drive's four parallel heads on shared BEV features">
+    <g data-s="1,2">
+      <rect class="d-box" x="4" y="92" width="52" height="30" rx="4"/><text class="d-text" x="30" y="112" text-anchor="middle">BEV</text>
+      <rect class="d-box" x="86" y="10" width="84" height="28" rx="4"/><text class="d-text" x="128" y="29" text-anchor="middle">Mapping</text>
+      <rect class="d-box" x="160" y="52" width="96" height="28" rx="4"/><text class="d-text" x="208" y="71" text-anchor="middle">Occupancy</text>
+      <rect class="d-box" x="86" y="150" width="96" height="28" rx="4"/><text class="d-text" x="134" y="169" text-anchor="middle">Motion</text>
+      <rect class="d-box" x="262" y="93" width="70" height="28" rx="4"/><text class="d-text" x="297" y="112" text-anchor="middle">Planning</text>
+      <path class="d-line" d="M40 92L100 38M56 100L160 70M56 108H262M40 122L100 150M128 38L134 150"/>
+      <path class="d-accent" d="M170 150L200 80M182 158L266 121"/>
+      <path class="d-dash" d="M256 72L290 93"/>
+      <text class="d-text" x="4" y="206">UniAD: serial, planning waits</text>
+    </g>
+    <path class="d-dash" d="M343 6V190"/>
+    <g data-s="2,3">
+      <rect class="d-box" x="356" y="24" width="74" height="28" rx="4"/><text class="d-text" x="393" y="43" text-anchor="middle">Mapping</text>
+      <rect class="d-box" x="436" y="24" width="70" height="28" rx="4"/><text class="d-text" x="471" y="43" text-anchor="middle">Motion</text>
+      <rect class="d-box" x="512" y="24" width="88" height="28" rx="4"/><text class="d-text" x="556" y="43" text-anchor="middle">Occupancy</text>
+      <rect class="d-box" x="606" y="24" width="72" height="28" rx="4"/><text class="d-text" x="642" y="43" text-anchor="middle">Planning</text>
+      <rect class="d-box" x="492" y="140" width="52" height="30" rx="4"/><text class="d-text" x="518" y="160" text-anchor="middle">BEV</text>
+      <path class="d-line" d="M505 140L393 52M512 140L471 52M524 140L556 52M531 140L642 52"/>
+      <text class="d-small" x="518" y="186" text-anchor="middle">no arrows between the heads</text>
+      <text class="d-text" x="356" y="206">PARA-Drive: parallel heads</text>
+    </g>
+  </svg>
+  <div class="step" data-label="Serial"><h4>UniAD: a serial graph</h4><p>Mapping feeds motion. Motion feeds occupancy and planning. The occupancy output reaches planning at test time only. Planning sits last and waits for the others. <span class="tag">L26 p12</span></p></div>
+  <div class="step" data-label="The test"><h4>The architectural test</h4><p>Which of those links matter? "Vary which modules exist, what they pass, and whether planning waits for their outputs." The slide's figure also shows VAD (mapping and motion feed planning) and OccNet (occupancy and detection reach planning at test time only).</p></div>
+  <div class="step" data-label="Parallel"><h4>PARA-Drive: the parallel alternative</h4><p>"Map, motion, occupancy, and planning heads share BEV features. Auxiliary task losses shape those features." No head reads another head's output. The finding: "A module can improve training even when its decoded output is absent from the planning path." <span class="tag add">my inference</span> Since planning does not wait, the other heads need not run before it; the slide gives no speed number.</p></div>
+</div>
+<p class="caption">Thin line: latent features. Thick line: latent features plus compact outputs. Dashed: test time only.</p>
+
+<h3>Vocabulary scoring: VADv2 and Hydra-MDP</h3>
+<p class="formula">τ* = Select( {τ_i}, {score_θ(τ_i, observations)} )</p>
+<p>{τ_i} is the vocabulary. score_θ is a network that rates each candidate against what the sensors see. Select picks one. "A trajectory vocabulary turns continuous planning into candidate evaluation." The two methods differ in where the scores come from. <span class="tag">L26 p14</span></p>
+<div class="scroll"><table>
+  <tr><th>VADv2</th><th>Hydra-MDP</th></tr>
+  <tr><td>"Construct representative complete trajectories."</td><td>"Evaluate candidates with privileged scene information."</td></tr>
+  <tr><td>"Condition candidate scores on scene tokens."</td><td>"Train metric-specific score heads from these labels."</td></tr>
+  <tr><td>"Learn from demonstrations and scene constraints."</td><td>"Rank candidates from sensor features at deployment."</td></tr>
+</table></div>
+<p><span class="tag add">added precision</span> <em>Privileged</em> means information the car does not have while driving, such as the true scene state inside a simulator. It is used only to make training labels.</p>
+
+<h3>Diffusion planning: "corrupt an expert trajectory and learn to reverse the corruption"</h3>
+<p class="formula">z_k = √ᾱ_k · x + √(1 − ᾱ_k) · ε</p>
+<ul>
+  <li><strong>x</strong>: a future expert trajectory, flattened into one vector (all waypoint coordinates in a row).</li>
+  <li><strong>ε</strong>: Gaussian noise of the same size. <strong>k</strong>: the noise level. ᾱ_k sets the blend: <span class="tag add">added precision</span> near 1 the result is mostly trajectory, near 0 mostly noise.</li>
+  <li>The network sees the noisy z_k and scene and navigation features c, and predicts "ε, x, or another equivalent parameterization". At driving time it starts from noise and denoises step by step.</li>
+  <li>"Noise levels index generation, while waypoint timestamps index future driving. They are different axes." <span class="tag">L26 p15</span></li>
+</ul>
+
+<p><strong>DiffusionDrive</strong> = "structured prior + short denoising schedule + candidate selection". <span class="tag">L26 p16</span></p>
+<div class="scroll"><table>
+  <tr><th>Why change vanilla diffusion?</th><th>How the method changes sampling</th></tr>
+  <tr><td>"Many denoising evaluations add latency."</td><td>"Use multimodal anchors as structured priors."</td></tr>
+  <tr><td>"Different samples can collapse to similar maneuvers."</td><td>"Train a truncated diffusion schedule."</td></tr>
+  <tr><td>"Pure fixed anchors limit continuous adaptation."</td><td>"Refine candidate geometry with scene-conditioned decoding."</td></tr>
+</table></div>
+
+<div class="demo">
+  <b class="hd">Demo: denoising from pure noise, or from anchors</b>
+  <div class="ctl"><span class="seg" id="dif-mode"><button data-v="van" class="on">Pure noise (vanilla)</button><button data-v="anc">Noisy anchors (DiffusionDrive)</button></span></div>
+  <canvas id="dif"></canvas>
+  <div class="ctl"><label>Denoising steps done <input type="range" id="dif-k" min="0" max="10" value="0" step="1"></label></div>
+  <p class="read" id="dif-read"></p>
+  <p class="note"><span class="tag add">added for intuition</span> Not a trained model. Each curve slides from its noisy start to a hand-written clean path, and the vanilla samples are set to end on one side to show what "collapse" means. The step counts (10 and 2) are illustrative; the slides give none.</p>
+</div>
+
+<div class="q" data-correct="c" data-id="32c2c61">
+  <p class="prompt">In PARA-Drive, how do the mapping, motion and occupancy tasks affect the plan?</p>
+  <div class="opts">
+    <button data-opt="a">Their decoded outputs are passed to the planning head one after another</button>
+    <button data-opt="b">They do not: the tasks are removed to save time</button>
+    <button data-opt="c">Their auxiliary losses shape the BEV features that the planning head shares</button>
+    <button data-opt="d">Their outputs are used only to refine the plan at test time</button>
+  </div>
+  <div class="explain">The heads sit in parallel on shared BEV features, and "auxiliary task losses shape those features". Option a is the serial design it is tested against.</div>
+</div>
+
+<div class="q" data-correct="a" data-id="cc958ea">
+  <p class="prompt">In Hydra-MDP, what is the privileged scene information used for?</p>
+  <div class="opts">
+    <button data-opt="a">To evaluate candidates and so create the labels that train the metric-specific score heads</button>
+    <button data-opt="b">As an extra input to the scorer while the car drives</button>
+    <button data-opt="c">To add new trajectories to the vocabulary at deployment</button>
+    <button data-opt="d">To replace the perception network</button>
+  </div>
+  <div class="explain">Privileged evaluation makes training labels. At deployment the model must "rank candidates from sensor features".</div>
+</div>
+
+<div class="q" data-correct="b" data-id="ee0ebf3">
+  <p class="prompt">In diffusion planning, what does the noise level k index?</p>
+  <div class="opts">
+    <button data-opt="a">The time of each waypoint along the future path</button>
+    <button data-opt="b">How far the whole trajectory is along the generation process</button>
+    <button data-opt="c">Which candidate in the vocabulary is being scored</button>
+    <button data-opt="d">Which camera the features came from</button>
+  </div>
+  <div class="explain">"Noise levels index generation, while waypoint timestamps index future driving. They are different axes." At any k the trajectory still contains all of its waypoints.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">3</span>Exam detail</summary>
+
+<h3>Regression averaging, in the slide's numbers</h3>
+<p class="formula">argmin_ŷ  ½(ŷ + 2)² + ½(ŷ − 2)²  =  0</p>
+<p>ŷ is the predicted lateral target. Predicting +2 costs ½·16 = 8. Predicting 0 costs ½·4 + ½·4 = 4, the minimum. So the loss itself prefers the path through the obstacle. <span class="tag">L26 p13</span></p>
+<ul>
+  <li>"Commands remove some ambiguity, but not all." <span class="tag add">added for intuition</span> "Go straight" does not say which side to pass.</li>
+  <li>"A distribution needs mode coverage and good selection." A <em>mode</em> is one cluster of valid answers, such as "pass left". <span class="tag add">added precision</span> This "multimodal" means several valid outputs, not several sensors.</li>
+  <li>"Predicting more hypotheses helps only if the model covers and ranks the relevant alternatives."</li>
+</ul>
+
+<h3>Hydra-MDP's three parts</h3>
+<div class="scroll"><table>
+  <tr><th>Part</th><th>What the slide shows</th></tr>
+  <tr><td>Perception network</td><td>TransFuser baseline: an image backbone, a LiDAR backbone, and perception heads for 3D object detection and BEV segmentation</td></tr>
+  <tr><td>Trajectory decoder</td><td>"Following VADv2": the planning vocabulary enters a transformer decoder as queries and reads the environment tokens. Output: an imitation score, taught by the human driver</td></tr>
+  <tr><td>Multi-target Hydra-distillation</td><td>Extra score heads, one per metric (no at-fault collisions, drivable-area compliance, comfort), taught by rule-based teachers that evaluate the candidates in simulation</td></tr>
+</table></div>
+<p><span class="tag">L26 p19</span></p>
+
+<h3>The caution on DiffusionDrive</h3>
+<p>"The sampling distribution must match training. Arbitrarily deleting denoising steps is a different experiment." The short schedule is <em>trained</em>, starting from noisy anchors. It is not a normal diffusion model with steps skipped. <span class="tag">L26 p16</span></p>
+
+<div class="compare" data-title="Pick two planning heads" data-a="VADv2" data-b="DiffusionDrive">
+<script type="application/json">
+{"axes":["How valid alternatives are represented","Where the candidates come from","How one is chosen, and from what it learns","Limit the slides name"],
+ "items":{
+  "Regression (one trajectory)":["They are not: the head outputs a single trajectory","No candidates","Imitation: stay close to the expert trajectory (UniAD adds a collision penalty)","Averages valid modes: 'the mean can fall inside an obstacle'"],
+  "VADv2":["Scores over a fixed vocabulary of complete trajectories","'Construct representative complete trajectories', fixed in advance","Scores conditioned on scene tokens; learns from demonstrations and scene constraints","'The candidate set controls what can be chosen'. ★ 'Pure fixed anchors limit continuous adaptation' is said of DiffusionDrive's anchors; it applies to a fixed vocabulary too"],
+  "Hydra-MDP":["Scores over a vocabulary, with one score head per metric","Trajectory decoder 'following VADv2'","Candidates are evaluated with privileged scene information; metric-specific heads learn from those labels; ranks from sensor features at deployment","The same vocabulary limit. ★ Needs privileged evaluation (simulation, rule-based teachers) to make its labels"],
+  "Vanilla diffusion":["Samples drawn by denoising, conditioned on scene and navigation features","Generated from Gaussian noise, step by step","Learns to reverse the corruption of expert trajectories","'Many denoising evaluations add latency'; 'different samples can collapse to similar maneuvers'"],
+  "DiffusionDrive":["A few candidates denoised from multimodal anchors","Anchors as structured priors, refined with scene-conditioned decoding","A truncated (short) diffusion schedule, then candidate selection","'The sampling distribution must match training': steps cannot simply be deleted"]}}
+</script>
+</div>
+<p>The parts marked ★ are <span class="tag add">my inference</span>. The slides list regression, vocabulary scoring and diffusion as directions, not as a ranking.</p>
+
+<div class="drill sort" data-bins="Scene representation|Action distribution|Training and validation">
+  <p class="prompt"><strong>Sort them.</strong> Which design axis does each direction belong to?</p>
+  <span data-bin="Action distribution" data-why="How valid alternatives are represented: as scores over a fixed list.">Vocabulary scoring</span>
+  <span data-bin="Scene representation" data-why="Which evidence reaches the planner: vectorized map and agents.">VAD vectors</span>
+  <span data-bin="Training and validation" data-why="Where labels come from: an evaluator that sees more than the sensors do.">Privileged scoring</span>
+  <span data-bin="Action distribution" data-why="A single output, so no alternatives at all. Still an answer to this axis.">Regression</span>
+  <span data-bin="Scene representation" data-why="Which evidence reaches the planner: sparse instances instead of a dense grid.">SparseDrive instances</span>
+  <span data-bin="Training and validation" data-why="Outcome feedback from trying actions, in place of copying a driver.">RL</span>
+  <span data-bin="Action distribution" data-why="Alternatives are generated as samples.">Diffusion / flow</span>
+  <span data-bin="Training and validation" data-why="Labels come from human demonstrations.">Imitation</span>
+</div>
+
+<div class="q written" data-id="6a95359">
+  <p class="prompt">A UniAD-style planner is too slow, and in testing it sometimes steers straight at an obstacle that human drivers pass on either side.</p>
+  <div class="part">
+    <p class="pp">(a) Explain what PARA-Drive changes relative to UniAD, and what it finds.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>UniAD is serial: planning reads the other modules' outputs and waits for them</li>
+      <li>PARA-Drive: map, motion, occupancy and planning heads in parallel on shared BEV features</li>
+      <li>The other tasks act through auxiliary losses that shape those shared features</li>
+      <li>Finding: a module can improve training even when its decoded output is absent from the planning path</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Explain why regressing a single trajectory produces the steering failure.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Two valid targets (−2 m and +2 m) appear equally often under the same context</li>
+      <li>Squared-error regression prefers their mean, 0 m</li>
+      <li>The mean can fall inside the obstacle: a path no driver drove</li>
+      <li>Navigation commands remove some ambiguity, but not all</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Compare vocabulary scoring (VADv2, Hydra-MDP) with diffusion planning (DiffusionDrive) as fixes.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Vocabulary: a fixed set of complete candidate trajectories is scored and one is selected; it can only choose what is in the set</li>
+      <li>VADv2 scores from scene tokens and demonstrations; Hydra-MDP trains metric-specific heads from privileged evaluation</li>
+      <li>Diffusion: candidates are generated by denoising, conditioned on the scene; vanilla diffusion is slow and its samples can collapse</li>
+      <li>DiffusionDrive: multimodal anchors, a truncated trained schedule, scene-conditioned refinement, then candidate selection</li>
+    </ul>
+  </div>
+  <div class="explain">Both fixes need the same two things the slide asks of any output distribution: mode coverage and good selection.</div>
+</div>
+</details>
+
+<div class="dots">
+  <b class="hd">Connect the dots</b>
+  <ul>
+    <li><strong>Keep a distribution, not one number.</strong> <a href="../m5/1-lss.html">LSS</a> predicts a spread over depth bins instead of one depth per pixel, for the same reason: an average of two plausible answers is often a wrong one. <span class="tag add">my inference</span></li>
+    <li><strong>A fixed candidate set, scored.</strong> A trajectory vocabulary does for paths what anchors do for boxes in <a href="../m1/index.html">Module 1</a>. DiffusionDrive, like an anchor-based detector, starts from anchors and then refines them.</li>
+    <li><strong>Corrupt the truth, learn to undo it.</strong> <a href="../m1/5-dn-detr-dino.html">DN-DETR</a> trains on noised ground-truth boxes; diffusion planning trains on noised expert trajectories.</li>
+    <li><strong>Auxiliary supervision.</strong> PARA-Drive's extra heads play the role of UniAD's module losses in <a href="1-uniad.html">topic 1</a>: they teach the shared BEV features, here without sitting in the planner's path.</li>
+    <li><strong>Diffusion comes back</strong> as the action decoder of MindVLA and other <a href="3-vla-driving.html">VLA models</a>.</li>
+  </ul>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="1-uniad.html">← UniAD</a><a href="3-vla-driving.html">Next: VLA driving models →</a></nav>
+
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  // Shared toy road. s = metres ahead, y = metres to the left of the lane centre.
+  var S0 = 0, S1 = 40, Y0 = -5.6, Y1 = 5.6;
+  function rise(s) { var t = Math.max(0, Math.min(1, (s - 6) / 12)); return t * t * (3 - 2 * t); }
+  function road(ctx, w, h, right) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), bg = FG.css("--bg");
+    var X = function (s) { return 6 + (s - S0) / (S1 - S0) * (w - 12 - right); }, Y = function (y) { return (Y1 - y) / (Y1 - Y0) * h; };
+    ctx.fillStyle = FG.mix(bg, mu, 0.14); ctx.fillRect(0, Y(4.5), w - right, Y(-4.5) - Y(4.5));
+    ctx.strokeStyle = mu; ctx.lineWidth = 1; ctx.setLineDash([8, 8]); ctx.beginPath();
+    [1.5, -1.5].forEach(function (y) { ctx.moveTo(0, Y(y)); ctx.lineTo(w - right, Y(y)); });
+    ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = FG.mix(bg, mu, 0.55); ctx.fillRect(X(21), Y(1), X(27) - X(21), Y(-1) - Y(1));
+    ctx.font = "11px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = bg; ctx.fillText("obstacle", X(24), Y(0.55));
+    ctx.fillStyle = fg; ctx.fillRect(X(0.4), Y(0.9), X(4.6) - X(0.4), Y(-0.9) - Y(0.9));
+    ctx.textBaseline = "alphabetic";
+    return { X: X, Y: Y };
+  }
+  function curve(ctx, v, fn, color, width, alpha) {
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.globalAlpha = alpha === undefined ? 1 : alpha; ctx.beginPath();
+    for (var s = 4.6; s <= 40; s += 0.4) { if (s === 4.6) ctx.moveTo(v.X(s), v.Y(fn(s))); else ctx.lineTo(v.X(s), v.Y(fn(s))); }
+    ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  var fmt = function (a) { return (a > 0 ? "+" : a < 0 ? "−" : "") + Math.abs(a).toFixed(1) + " m"; };
+
+  // ---- two valid paths, one answer ----
+  var cv = document.getElementById("fork"), ps = document.getElementById("fork-p"), read = document.getElementById("fork-read"), mode = "reg";
+  var VOC = [3, 2, 1, 0, -1, -2, -3];
+  var redraw = FG.canvas(cv, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), ok = FG.css("--ok"), bad = FG.css("--bad"), rule = FG.css("--rule");
+    var p = +ps.value / 100, right = mode === "voc" ? (w < 460 ? 58 : 84) : 0, v = road(ctx, w, h, right);
+    var nL = Math.round(p * 10);
+    for (var i = 0; i < 10; i++) (function (i) {
+      var a = (i < nL ? 2 : -2) + ((i * 7) % 5 - 2) * 0.07;
+      curve(ctx, v, function (s) { return a * rise(s); }, mu, 1, 0.55);
+    })(i);
+    ctx.font = "11px sans-serif"; ctx.textAlign = "left";
+    if (mode === "reg") {
+      var m = 4 * p - 2, hit = Math.abs(m) < 1.9;
+      curve(ctx, v, function (s) { return m * rise(s); }, hit ? bad : ok, 3);
+      ctx.fillStyle = hit ? bad : ok;
+      ctx.fillText("regressed path: " + fmt(m), v.X(28), v.Y(m) + (m >= 0 ? -8 : 16));
+      ctx.fillStyle = mu;
+      if (nL > 0) ctx.fillText("drivers, left: +2 m", v.X(7), v.Y(3.4));
+      if (nL < 10) ctx.fillText("drivers, right: −2 m", v.X(7), v.Y(-3.9));
+      read.textContent = "Left " + Math.round(p * 100) + "%, right " + Math.round((1 - p) * 100) + "%. Squared-error regression outputs the average: " + fmt(m) + ".\n" +
+        (hit ? "That path hits the obstacle. No driver in the data drove it."
+             : "Only one manoeuvre is in the data, so the average is a real path. Regression is fine here.");
+    } else {
+      var sc = VOC.map(function (a) { return p * Math.exp(-(a - 2) * (a - 2) / 0.72) + (1 - p) * Math.exp(-(a + 2) * (a + 2) / 0.72); });
+      var tot = sc.reduce(function (x, y) { return x + y; }, 0), best = 0;
+      sc = sc.map(function (x) { return x / tot; });
+      sc.forEach(function (x, i) { if (x > sc[best] + 1e-9) best = i; });
+      VOC.forEach(function (a, i) {
+        curve(ctx, v, function (s) { return a * rise(s); }, i === best ? ac : fg, i === best ? 3 : 1.5, i === best ? 1 : 0.35 + 0.65 * sc[i]);
+        var x0 = w - right + 6, bw = right - 40, y = v.Y(a);
+        ctx.fillStyle = rule; ctx.fillRect(x0, y - 4, bw, 8);
+        ctx.fillStyle = i === best ? ac : mu; ctx.fillRect(x0, y - 4, bw * Math.min(1, sc[i] / 0.6), 8);
+        ctx.fillStyle = i === best ? ac : mu; ctx.textAlign = "left"; ctx.fillText(sc[i].toFixed(2), x0 + bw + 4, y + 4);
+      });
+      ctx.fillStyle = ac; ctx.textAlign = "left"; ctx.fillText("selected: " + fmt(VOC[best]), v.X(28), v.Y(VOC[best]) - 8);
+      read.textContent = "7 fixed candidates, 1 m apart. Each gets a score; the bars on the right show them.\n" +
+        "Selected: " + fmt(VOC[best]) + " (score " + sc[best].toFixed(2) + "). The middle path is only one more candidate, with score " + sc[3].toFixed(2) + "." +
+        (Math.abs(p - 0.5) < 0.01 ? "\nLeft and right tie here; the demo takes the left." : "");
+    }
+  }, function (w) { return w < 460 ? 0.74 : 0.42; });
+  ps.addEventListener("input", redraw);
+  FG.seg(document.getElementById("fork-mode"), function (v) { mode = v; redraw(); });
+
+  // ---- denoising from noise or from anchors ----
+  var cv2 = document.getElementById("dif"), ks = document.getElementById("dif-k"), read2 = document.getElementById("dif-read"), dm = "van";
+  var M = 19, seed = 11;
+  function rnd() { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; }
+  var NOISE = [];
+  for (var i = 0; i < 6; i++) { NOISE.push([]); for (var j = 0; j < M; j++) NOISE[i].push(rnd() + rnd() + rnd() - 1.5); }
+  var VAN = [1.95, 2.05, 2.1, 2.2, 2.3, 2.4];                    // clean lateral targets of the six vanilla samples: all on the left
+  var ANC = [[3, 2.7, "wide left"], [1.2, 2.0, "tight left"], [-1.2, -2.0, "tight right"], [-3, -2.7, "wide right"]];   // anchor, refined target, name
+  var redraw2 = FG.canvas(cv2, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent");
+    var v = road(ctx, w, h, 0), N = dm === "van" ? 10 : 2, k = Math.min(+ks.value, N), f = Math.pow(1 - k / N, 1.3);
+    var n = dm === "van" ? 6 : 4;
+    for (var i = 0; i < n; i++) {
+      var sel = dm === "anc" && k === N && i === 1;
+      ctx.strokeStyle = sel ? ac : fg; ctx.fillStyle = sel ? ac : fg; ctx.lineWidth = sel ? 3 : 1.4; ctx.globalAlpha = sel ? 1 : 0.75;
+      ctx.beginPath();
+      var pts = [];
+      for (var j = 0; j < M; j++) {
+        var s = 4.6 + j * (35.4 / (M - 1));
+        var clean = (dm === "van" ? VAN[i] : ANC[i][1]) * rise(s);
+        var start = dm === "van" ? 2.6 * NOISE[i][j] : ANC[i][0] * rise(s) + 0.9 * NOISE[i][j];
+        var y = Math.max(-5.2, Math.min(5.2, clean + f * (start - clean)));
+        pts.push([v.X(s), v.Y(y)]);
+        if (j === 0) ctx.moveTo(pts[j][0], pts[j][1]); else ctx.lineTo(pts[j][0], pts[j][1]);
+      }
+      ctx.stroke();
+      pts.forEach(function (q) { ctx.fillRect(q[0] - 1.5, q[1] - 1.5, 3, 3); });
+      ctx.globalAlpha = 1;
+      if (dm === "anc" && k === N && w >= 460) { ctx.font = "11px sans-serif"; ctx.textAlign = "right"; ctx.fillStyle = sel ? ac : mu; ctx.fillText(ANC[i][2] + (sel ? " (selected)" : ""), v.X(40), pts[M - 1][1] + (ANC[i][1] < 0 ? 14 : -6)); }
+    }
+    read2.textContent = dm === "van"
+      ? (k === 0 ? "Vanilla diffusion, step 0 of 10: six samples of pure Gaussian noise. No path yet."
+        : k < N ? "Step " + k + " of 10: every step is one more run of the denoising network. Shapes are emerging."
+        : "Step 10 of 10: six clean paths after ten network runs, and all six pass on the left.\nThe right-hand option was never proposed.")
+      : (k === 0 ? "DiffusionDrive, step 0 of 2: four anchors with a little noise added. The manoeuvres are already there."
+        : k < N ? "Step 1 of 2: the noise is fading and the tight anchors are bending outward."
+        : "Step 2 of 2: both sides are covered after two network runs. The tight anchors were refined to clear the obstacle.\nCandidate selection then picks one (thick line).");
+  }, function (w) { return w < 460 ? 0.74 : 0.42; });
+  ks.addEventListener("input", redraw2);
+  FG.seg(document.getElementById("dif-mode"), function (v) { dm = v; ks.max = v === "van" ? 10 : 2; ks.value = 0; redraw2(); });
+});
+</script>
+</body>
+</html>

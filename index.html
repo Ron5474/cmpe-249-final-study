@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CMPE 249 final exam study guide</title>
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/manifest.js" defer></script>
+<script src="assets/guide.js" defer></script>
+</head>
+<body data-root="">
+<main>
+
+<p class="kicker">CMPE 249 · Intelligent Autonomous Systems · Fall 2026</p>
+<h1>Final exam study guide</h1>
+<p class="subtitle">Start with the big picture. Go deeper when you are ready. Test yourself the way the exam will.</p>
+
+<div class="win">
+<strong>The exam:</strong> closed book, 2 hours. 12 true/false, 12 multiple choice, 10 short answers with sub-parts. Short answers are compare-and-contrast and explain-why, not calculations. About 25% is pre-midterm material and 75% post-midterm.
+</div>
+
+<h2>The course on one page</h2>
+<p>Every topic in the course sits somewhere on this path from sensor to driving decision. Each page in the guide shows you where it is on the path, what it builds on and what it feeds.</p>
+
+<svg class="diagram map" viewBox="0 0 680 412" role="img" aria-label="Course map from sensors to representation to perception tasks to unified 3D scene to decision">
+  <text class="d-mut" x="4" y="16">SENSORS</text>
+  <a href="m4/1-projective-geometry.html"><rect class="d-live" x="110" y="26" width="200" height="40" rx="4"/><text class="d-text" x="210" y="50" text-anchor="middle">Camera · Module 4</text></a>
+  <a href="m2/1-time-of-flight.html"><rect class="d-live" x="370" y="26" width="200" height="40" rx="4"/><text class="d-text" x="470" y="50" text-anchor="middle">LiDAR · Module 2</text></a>
+
+  <text class="d-mut" x="4" y="98">REPRESENTATION</text>
+  <a href="m1/1-backbone-blocks.html"><rect class="d-live" x="110" y="108" width="200" height="40" rx="4"/><text class="d-text" x="210" y="132" text-anchor="middle">Image features · Module 1</text></a>
+  <a href="m2/3-representations.html"><rect class="d-live" x="370" y="108" width="200" height="40" rx="4"/><text class="d-text" x="470" y="125" text-anchor="middle">Points, voxels, pillars,</text><text class="d-text" x="470" y="141" text-anchor="middle">range image · Module 2</text></a>
+
+  <text class="d-mut" x="4" y="180">PERCEPTION TASKS</text>
+  <a href="m1/index.html"><rect class="d-live" x="20" y="190" width="145" height="40" rx="4"/><text class="d-text" x="92" y="214" text-anchor="middle">2D detection · M1</text></a>
+  <a href="m4/index.html"><rect class="d-live" x="180" y="190" width="145" height="40" rx="4"/><text class="d-text" x="252" y="214" text-anchor="middle">Depth · M4</text></a>
+  <a href="m2/4-segmentation-metrics-losses.html"><rect class="d-live" x="355" y="190" width="150" height="40" rx="4"/><text class="d-text" x="430" y="207" text-anchor="middle">Segmentation,</text><text class="d-text" x="430" y="223" text-anchor="middle">panoptic · M2</text></a>
+  <a href="m3/index.html"><rect class="d-live" x="520" y="190" width="145" height="40" rx="4"/><text class="d-text" x="592" y="214" text-anchor="middle">3D detection · M3</text></a>
+
+  <text class="d-mut" x="4" y="262">ONE 3D SCENE</text>
+  <a href="m5/1-lss.html"><rect class="d-live" x="110" y="272" width="200" height="40" rx="4"/><text class="d-text" x="210" y="296" text-anchor="middle">Multi-camera BEV · Module 5</text></a>
+  <a href="m5/5-occupancy-basics.html"><rect class="d-live" x="370" y="272" width="200" height="40" rx="4"/><text class="d-text" x="470" y="296" text-anchor="middle">3D occupancy · Module 5</text></a>
+
+  <text class="d-mut" x="4" y="344">DECISION</text>
+  <a href="m6/index.html"><rect class="d-live" x="190" y="354" width="300" height="40" rx="4"/><text class="d-text" x="340" y="378" text-anchor="middle">End-to-end planning and VLA · Module 6</text></a>
+
+  <path class="d-line" d="M210 66v42M470 66v42M210 148v20M470 148v20M92 168h500M92 168v22M252 168v22M430 168v22M592 168v22"/>
+  <path class="d-line" d="M92 230v20M252 230v20M430 230v20M592 230v20M92 250h500M210 250v22M470 250v22M210 312v20M470 312v20M210 332h260M340 332v22"/>
+</svg>
+<p class="caption">Every box opens the page where that step is taught.</p>
+
+<h2>Modules</h2>
+<ul class="cards">
+  <li><a href="m1/index.html"><strong>Module 1</strong>: Modern 2D detection and transformer detectors</a><span class="prog" data-prog-all="m1-"></span>
+      <span class="meta">About 20% of the exam · backbone blocks, label assignment, DETR, DN-DETR, DINO, RT-DETR · 6 topics, 2 quizzes</span></li>
+  <li><a href="m2/index.html"><strong>Module 2</strong>: LiDAR sensing, 3D segmentation, panoptic perception</a><span class="prog" data-prog-all="m2-"></span>
+      <span class="meta">About 15% · time of flight, 905 vs 1550 nm, representations, metrics and losses, things vs stuff · 5 topics, 1 quiz</span></li>
+  <li><a href="m3/index.html"><strong>Module 3</strong>: 3D LiDAR object detection and benchmarks</a><span class="prog" data-prog-all="m3-"></span>
+      <span class="meta">About 15% · KITTI, Waymo, nuScenes metrics; PointPillars, CenterPoint; sparse detectors · 4 topics, 1 quiz</span></li>
+  <li><a href="m4/index.html"><strong>Module 4</strong>: Monocular, self-supervised and foundation depth</a><span class="prog" data-prog-all="m4-"></span>
+      <span class="meta">About 15% · projection, depth metrics, Monodepth2, DINOv2, Depth Anything V2 · 4 topics, 1 quiz</span></li>
+  <li><a href="m5/index.html"><strong>Module 5</strong>: Multi-camera 3D perception and occupancy</a><span class="prog" data-prog-all="m5-"></span>
+      <span class="meta">About 15% · LSS, BEVDet, BEVDepth, DETR3D, PETR, BEVFormer; TPVFormer, FlashOcc, PanoOcc · 7 topics, 2 quizzes</span></li>
+  <li><a href="m6/index.html"><strong>Module 6</strong>: End-to-end driving and VLA models</a><span class="prog" data-prog-all="m6-"></span>
+      <span class="meta">About 20% · UniAD, PARA-Drive, VADv2, Hydra-MDP, DiffusionDrive, EMMA, OmniDrive, MindVLA · 3 topics, 1 quiz</span></li>
+</ul>
+
+<h2>A study order that builds up</h2>
+<p>The modules are numbered as on the professor's outline, but later ones lean on earlier ones. If the post-midterm material is the weak spot, this order means each page only uses ideas you have already met.</p>
+<ol>
+  <li><a href="m2/index.html">Module 2</a>: what a LiDAR gives you, and how points are arranged for a network.</li>
+  <li><a href="m3/index.html">Module 3</a>: those arrangements turned into 3D detectors, and how detectors are scored.</li>
+  <li><a href="m4/index.html">Module 4</a>: how a camera loses depth, and how a network guesses it back.</li>
+  <li><a href="m1/4-detr-hungarian.html">Module 1, part B</a>: object queries and one-to-one matching. Modules 5 and 6 are built on them.</li>
+  <li><a href="m5/index.html">Module 5</a>: depth plus queries give a 3D scene from cameras alone.</li>
+  <li><a href="m6/index.html">Module 6</a>: every earlier piece inside one network that plans the drive.</li>
+  <li><a href="m1/index.html">Module 1, part A</a>: backbone blocks and label assignment. Pre-midterm, and it stands on its own.</li>
+  <li><a href="mock-a.html">Mock exam A</a>, then <a href="missed.html">review</a>, then <a href="mock-b.html">mock exam B</a> a day later.</li>
+</ol>
+
+<h2>How each topic page works</h2>
+<ol>
+  <li><strong>Where this fits.</strong> A strip at the top places the topic on the course path.</li>
+  <li><strong>Three layers.</strong> Big picture, then how it works, then exam detail. Each layer ends with check questions; answering them opens the next layer. You can also just tap a layer to open it.</li>
+  <li><strong>Things to play with.</strong> Demos with sliders, step-through pipelines, and compare tables. Every compare table has a <em>recall mode</em>: it hides the cells so you can say the answer before you look. The exam is closed book, so use it.</li>
+  <li><strong>Connect the dots.</strong> The end of each page says where the idea shows up again later in the course.</li>
+  <li><strong>Short answers.</strong> Write first, then reveal the rubric and tick what you actually wrote. Under 70% counts as a miss.</li>
+  <li><strong>Module quizzes run in exam mode.</strong> Nothing is marked until you submit, so an early answer cannot give away a later one. Each quiz has a switch to instant feedback if you prefer that.</li>
+  <li><strong>Two mock exams use the real format.</strong> 12 true/false, 12 multiple choice and 10 short answers across all six modules, with a 2-hour clock you start yourself.</li>
+  <li><strong>The review page asks before it tells.</strong> Missed questions come back with the explanation hidden: answer from memory, then check.</li>
+</ol>
+
+<h2>Across modules</h2>
+<ul class="cards">
+  <li><a href="mock-a.html"><strong>Mock exam A</strong></a><span class="prog" data-prog="mock-a"></span>
+      <span class="meta">The full format: 12 true/false, 12 multiple choice, 10 short answers · 2-hour clock · closed book</span></li>
+  <li><a href="mock-b.html"><strong>Mock exam B</strong></a><span class="prog" data-prog="mock-b"></span>
+      <span class="meta">Same format, different questions. Leave a day after mock A</span></li>
+  <li><a href="compare.html">Compare any two methods</a><span class="meta">Every comparison table in the guide on one page, with recall mode. Practice for the "compare A and B" short answers</span></li>
+  <li><a href="threads.html">Threads: ideas that keep coming back</a><span class="meta">Depth, bird's-eye view, empty space, things vs stuff, imbalance, matching, IoU, time, teachers, one answer or many</span></li>
+  <li><a href="missed.html">Review: questions I missed</a><span class="meta">Collected automatically from every page, on this device</span></li>
+</ul>
+
+<p class="aside">Slides are the source of truth: each section cites the lecture and page it comes from (for example "L17 p11"). Anything added for intuition is tagged.</p>
+
+<p class="aside"><strong>About saved scores.</strong> Scores are stored only in your own browser, on this device. Opened from an unzipped folder, Chrome shares them across all pages (tested). Other browsers may keep each local file's scores separate, or block saving in a private window; if the home page never shows your progress, open the guide from its web link instead. Studying works either way.</p>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2.5 Things vs stuff: what LiDAR perception predicts</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+<script src="../assets/scene.js" defer></script>
+</head>
+<body data-page="m2-5" data-path="m2/5-things-vs-stuff.html" data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 2</a> › Topic 5 of 5</p>
+<p class="kicker">Module 2 · Panoptic perception · slides L17 p21, p23 · L18 p4</p>
+<h1>Things vs stuff: what LiDAR perception predicts</h1>
+<p class="subtitle">One scan, four possible answers. Know which one a method gives before you compare it with anything.</p>
+
+<div class="fit">
+  <b class="hd">Where this fits</b>
+  <div class="flow"><span>Sensor</span><i>→</i><span>Representation</span><i>→</i><span>Network</span><i>→</i><span class="here">Perception output</span><i>→</i><span>Planning</span></div>
+  <dl>
+    <dt>Builds on</dt><dd><a href="4-segmentation-metrics-losses.html">Semantic segmentation</a>: a class for every point.</dd>
+    <dt>Feeds</dt><dd>The four output types on this page are the table of contents for the rest of the course: boxes (Module 3), instances (here), voxels (Module 5), and all of them at once (Module 6).</dd>
+    <dt>Why driving needs it</dt><dd>The planner consumes these outputs. What it can avoid depends on what perception is able to describe.</dd>
+  </dl>
+</div>
+
+<details class="layer" open>
+<summary><span class="ln">1</span>Big picture</summary>
+
+<p>"The same LiDAR sweep can be turned into object boxes, point labels, instances, or dense scene states." <span class="tag">L17 p21</span> Switch the output type below. The scan never changes; only the question asked of it does.</p>
+
+<div class="demo">
+  <b class="hd">Demo: one scan, four outputs</b>
+  <div class="ctl">
+    <span class="seg" id="task-mode">
+      <button data-v="detect" class="on">3D detection</button>
+      <button data-v="semantic">Semantic</button>
+      <button data-v="panoptic">Panoptic</button>
+      <button data-v="occ">Occupancy</button>
+    </span>
+  </div>
+  <canvas id="task"></canvas>
+  <div class="legend" id="task-leg"></div>
+  <p class="note" id="task-cap"></p>
+  <p class="note" id="task-rule" hidden><span class="tag add">how this toy grid is filled</span> Flattened to 2D, 1 m cells. <em>Occupied</em>: a beam ended on an object in that cell. <em>Free</em>: looking from the sensor, the cell's centre lies in front of the first object the beams met in that direction (with no object, within the farthest road return). <em>Unknown</em>: everything else, meaning behind or inside an object, outside the field of view, or out of range. A real system does this ray-casting in 3D, voxel by voxel.</p>
+</div>
+
+<h3>Things and stuff</h3>
+<p>Segmentation datasets split their classes into two kinds. The split is a <strong>labelling convention</strong>: it says which classes are labelled object by object and which are labelled by class only.</p>
+<ul>
+  <li><strong>Things</strong> are labelled object by object: vehicles, pedestrians, cyclists. The slide's phrase is "countable objects".</li>
+  <li><strong>Stuff</strong> is labelled by class only: road, sidewalk, vegetation, building. Background regions.</li>
+</ul>
+<p class="aside">Do not lean on everyday English. You could count buildings, yet the slide lists <em>building</em> as stuff: it gets a class and no instance ID. Learn the two lists as given. <span class="tag">L17 p23</span></p>
+<p><strong>Panoptic segmentation</strong> does both jobs at once: every point gets a semantic class, and every point on a <em>thing</em> also gets an instance ID saying which object it belongs to. <span class="tag">L17 p23</span></p>
+
+<div class="drill sort" data-bins="Thing|Stuff">
+  <p class="prompt"><strong>Sort them.</strong> Thing or stuff?</p>
+  <span data-bin="Stuff" data-why="A surface. Class only, no instance ID.">road</span>
+  <span data-bin="Thing" data-why="Countable. Each one gets its own instance ID.">pedestrians</span>
+  <span data-bin="Stuff" data-why="A hedge has no clear 'one unit'. Class only.">vegetation</span>
+  <span data-bin="Thing" data-why="Countable. Each vehicle is a separate instance.">vehicles</span>
+  <span data-bin="Stuff" data-why="You could count buildings in everyday English, but the slide lists building as stuff: class only, no instance ID.">building</span>
+  <span data-bin="Thing" data-why="Countable, like pedestrians and vehicles.">cyclists</span>
+  <span data-bin="Stuff" data-why="A surface, like road.">sidewalk</span>
+</div>
+
+<div class="q" data-correct="f" data-id="7e5325a">
+  <p class="prompt">Semantic segmentation on its own can tell two cars parked side by side apart.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. Both cars' points get the label "vehicle" and nothing more. The slide lists this as what semantic segmentation cannot do alone: "it does not separate object instances".</div>
+</div>
+
+<div class="q" data-correct="t" data-id="ad5ed53">
+  <p class="prompt">In panoptic segmentation, a road point receives a semantic class but no instance ID.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. Road is stuff. Instance IDs are only for countable objects: "every countable object point also receives an instance identity".</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">2</span>How it works</summary>
+
+<h3>The four outputs, side by side</h3>
+<div class="compare" data-title="Pick two output types" data-a="Semantic segmentation" data-b="Panoptic segmentation">
+<script type="application/json">
+{"axes":["What comes out","Best for","Blind spot"],
+ "items":{
+  "3D detection":["A sparse set of boxes: class, centre, size, yaw, score","Tracking and behaviour prediction","★ Only the classes it was trained on, each reduced to a box, so true shape is lost; says nothing about road or free space"],
+  "Semantic segmentation":["A semantic class for every LiDAR point","Drivable surface, vegetation, static scene parsing; also free-space priors and map building","Does not separate object instances, and does not fill in occluded space"],
+  "Panoptic segmentation":["Semantic classes for all points, plus instance IDs for countable objects","Object-level scene parsing without fixed boxes","★ Still labels only the points that were observed; hidden space stays unknown"],
+  "Occupancy prediction":["Every voxel is free, occupied, or a semantic class","Planning, unknown shapes, occlusion-aware scene completion","★ Dense and heavy: every voxel needs an answer, and the ground truth is costly to build"]}}
+</script>
+</div>
+<p><span class="tag">L17 p21, p23</span> Cells marked ★ are <span class="tag add">my inference</span> from the other rows, not slide text. Everything else is the slide's wording.</p>
+
+<h3>Reading the table as a progression</h3>
+<div class="stepper">
+  <div class="step" data-label="Boxes"><h4>Detection: a short list of boxes</h4><p>Compact and easy for a tracker to follow from frame to frame. But a box is a coarse description: a class, a centre, a size and a heading. An irregular object still gets a box drawn around it; the box just says nothing about its real shape. And a detector only outputs the classes it was trained on.</p></div>
+  <div class="step" data-label="Classes"><h4>Semantic: a class for every point</h4><p>Now the background is described too: where the road is, where the vegetation is. But all cars are one blob of "vehicle" points.</p></div>
+  <div class="step" data-label="Instances"><h4>Panoptic: classes plus "which one"</h4><p>Adds instance IDs for things. You get object-level parsing with the true shape of each object's points, with no box forced on it. The tracking extension, <em>panoptic tracking</em>, keeps each instance's identity over time.</p></div>
+  <div class="step" data-label="Voxels"><h4>Occupancy: every piece of space</h4><p>Stops asking "what is each point?" and asks "what is in each cell of space, including cells I could not see?" That is why it suits unknown shapes and occluded regions.</p></div>
+</div>
+
+<div class="q" data-correct="a" data-id="57e1cdc">
+  <p class="prompt">Which output type do the slides call best for tracking and behaviour prediction?</p>
+  <div class="opts">
+    <button data-opt="a">3D detection</button>
+    <button data-opt="b">Semantic segmentation</button>
+    <button data-opt="c">Panoptic segmentation</button>
+    <button data-opt="d">Occupancy prediction</button>
+  </div>
+  <div class="explain">Boxes with class, centre, size, yaw and score are compact objects a tracker can associate over time and a predictor can roll forward.</div>
+</div>
+
+<div class="q" data-correct="d" data-id="171454d">
+  <p class="prompt">A fallen tree trunk lies across the lane. No class in the training set matches it. Which output type is designed to cope?</p>
+  <div class="opts">
+    <button data-opt="a">3D detection</button>
+    <button data-opt="b">Semantic segmentation with a fixed class list</button>
+    <button data-opt="c">Panoptic tracking</button>
+    <button data-opt="d">Occupancy prediction</button>
+  </div>
+  <div class="explain">At its simplest, occupancy only has to say "this space is occupied", with no class needed. (Semantic occupancy adds a class to each occupied voxel on top of that.) The slides list "unknown shapes" among what it is best for. A detector only outputs boxes for the classes it was trained on.</div>
+</div>
+
+<div class="q" data-correct="c" data-id="ec392ce">
+  <p class="prompt">A scan contains three cars on a road beside a building. In its panoptic segmentation, how many instance IDs are there?</p>
+  <div class="opts">
+    <button data-opt="a">0</button>
+    <button data-opt="b">1</button>
+    <button data-opt="c">3</button>
+    <button data-opt="d">5</button>
+  </div>
+  <div class="explain">Three: one per car. Road and building are stuff, so they get a class and no ID. Five would be treating stuff as things.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">3</span>Exam detail</summary>
+
+<h3>Which benchmark grades which output</h3>
+<p>"Always ask whether the method outputs boxes, points, instances, voxels, or future voxels before comparing scores." <span class="tag">L18 p4</span> Each output type has its own datasets, and a number from one cannot be compared with a number from another.</p>
+<div class="scroll"><table>
+  <tr><th>Dataset</th><th>Sensors and labels</th><th>Main tasks</th><th>Why it matters</th></tr>
+  <tr><td>KITTI / KITTI-360</td><td>Front camera + Velodyne; boxes, semantics</td><td>3D detection, scene completion</td><td>Historic baseline; small but interpretable</td></tr>
+  <tr><td>nuScenes</td><td>6 cameras, LiDAR, radar, HD maps, 3D boxes</td><td>Detection, tracking, LiDAR segmentation, panoptic</td><td>Modern 360° urban benchmark</td></tr>
+  <tr><td>Waymo Open</td><td>5 LiDARs + 5 cameras; large-scale boxes</td><td>3D detection, motion</td><td>Scale, density, long-tail urban scenes</td></tr>
+  <tr><td>SemanticKITTI</td><td>KITTI odometry with dense point labels</td><td>LiDAR segmentation, scene completion</td><td>The classic LiDAR semantic benchmark</td></tr>
+  <tr><td>Panoptic nuScenes</td><td>nuScenes point labels + instance IDs</td><td>Panoptic segmentation and tracking</td><td>Connects point semantics with instances</td></tr>
+  <tr><td>Occ3D / OpenOccupancy</td><td>Dense voxel ground truth from multi-sensor logs</td><td>Semantic occupancy</td><td>The modern scene-completion target for planning</td></tr>
+</table></div>
+
+<h3>Panoptic Quality (PQ)</h3>
+<p class="aside"><span class="tag">to be added</span> PQ is on the exam outline, but the shared slides name it only once, in the output table on <span class="tag">L24 p36</span>: the row "Panoptic segmentation · class + instance per point · instance-aware scene parsing" lists its metrics as "PQ, SQ, RQ, PAT". No slide gives a formula or defines SQ, RQ or PAT. What you can safely say from the slides: panoptic segmentation is scored with PQ, semantic segmentation with mIoU (<a href="4-segmentation-metrics-losses.html">2.4</a>), occupancy with "mIoU, geo-IoU, RayIoU" (<a href="../m5/5-occupancy-basics.html">5.5</a>). The formula is not filled in from outside the slides.</p>
+
+<div class="q written" data-id="bd4c26b">
+  <p class="prompt">A planning engineer asks what perception output they should request from the LiDAR team.</p>
+  <div class="part">
+    <p class="pp">(a) Define "things" and "stuff", with two examples of each.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Things: countable objects</li>
+      <li>Two thing examples (vehicles, pedestrians, cyclists)</li>
+      <li>Stuff: background regions that get a class only, with no instance IDs</li>
+      <li>Two stuff examples (road, sidewalk, vegetation, building)</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Compare semantic and panoptic segmentation: what each outputs, and what semantic segmentation cannot do alone.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Semantic: one class per point</li>
+      <li>Panoptic: a class for every point, plus instance IDs for things</li>
+      <li>Semantic alone does not separate object instances</li>
+      <li>Semantic alone does not fill in occluded space</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Contrast 3D detection with occupancy prediction. When would the planner prefer occupancy?</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Detection: a sparse set of boxes (class, centre, size, yaw, score)</li>
+      <li>Detection suits tracking and behaviour prediction</li>
+      <li>Occupancy: every voxel is free, occupied or semantic</li>
+      <li>Prefer occupancy for unknown shapes, occlusion-aware scene completion, or planning around free space</li>
+    </ul>
+  </div>
+  <div class="explain">A good closing line for (c): they are not rivals. Boxes are compact and trackable; occupancy is complete. Modern stacks produce both.</div>
+</div>
+</details>
+
+<div class="dots">
+  <b class="hd">Connect the dots</b>
+  <ul>
+    <li><strong>Boxes</strong> are all of Module 3: PointPillars and CenterPoint take a representation from <a href="3-representations.html">topic 3</a> and output this list. See <a href="../m3/index.html">Module 3</a>.</li>
+    <li><strong>Things vs stuff comes back twice.</strong> Panoptic occupancy (PanoOcc, Panoptic-FlashOcc) is this page's idea applied to voxels. And UniAD's map module treats lanes as things and drivable area as stuff. See <a href="../m5/7-efficient-panoptic-occupancy.html">Module 5</a> and <a href="../m6/1-uniad.html">Module 6</a>.</li>
+    <li><strong>Occupancy</strong> is the answer to the blind spots in the table. In its simplest form (free or occupied) it needs no class list, so an object nobody trained for still shows up as occupied space, and occluded space is part of the output. Semantic occupancy then adds a class to each occupied voxel. It is also what a planner can consume most directly. See <a href="../m5/5-occupancy-basics.html">Module 5</a>.</li>
+    <li><strong>The progression on this page is the course's own arc:</strong> boxes, then dense labels, then a full description of space, then planning straight from it.</li>
+  </ul>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="4-segmentation-metrics-losses.html">← Metrics and losses</a><a href="quiz.html">Module 2 quiz →</a></nav>
+
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var cv = document.getElementById("task"), cap = document.getElementById("task-cap"), leg = document.getElementById("task-leg");
+  var P = Scene.points, V = Scene.view, K = Scene.classes, mode = "detect";
+  var CAPS = {
+    detect: "Sparse objects as boxes: class, centre, size, yaw, score. The road, hedge and building are not described at all.",
+    semantic: "Every point gets a class. Notice the two cars are the same colour: nothing says they are different objects.",
+    panoptic: "Every point still has a class, and each thing's points now also carry an instance ID, drawn as one colour per object: car #1 and car #2 are no longer the same. The stuff (road, building, vegetation) keeps its class and gets no ID. There are no boxes anywhere: an instance is a set of points.",
+    occ: "Space, not points. Each cell is free, occupied, or unknown. Only the faces of each car that the sensor could see are occupied; the rest of the car and the shadow behind it are unknown. Filling those in is what an occupancy network is asked to do."
+  };
+  function legend(items) {
+    leg.innerHTML = items.map(function (it) { return '<span><i style="background:' + it[1] + '"></i>' + it[0] + "</span>"; }).join("");
+  }
+  var things = Scene.objects.filter(function (o) { return K[o.c].thing; });
+  var INST = { car1: "#3f7fd0", car2: "#a06be0", ped1: "#d8473a" };   // one colour per instance
+  var BOX = {};
+  Scene.objects.forEach(function (o) { BOX[o.c + o.id] = o.b; });
+  var redraw = FG.canvas(cv, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule"), bg = FG.css("--bg"), ok = FG.css("--ok");
+    var s = w / (V.x1 - V.x0);
+    var X = function (x) { return (x - V.x0) * s; }, Y = function (y) { return (V.y1 - y) * s; };
+    ctx.font = "12px sans-serif"; ctx.textAlign = "left";
+    function dots(colorOf, alpha) {
+      P.forEach(function (p) {
+        var d = p.c === "road" ? 1.8 : 3.4;
+        ctx.fillStyle = colorOf(p); ctx.globalAlpha = alpha(p); ctx.fillRect(X(p.x) - d / 2, Y(p.y) - d / 2, d, d);
+      });
+      ctx.globalAlpha = 1;
+    }
+    function box(o, color, label, dash) {
+      var b = o.b;
+      ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.setLineDash(dash || []);
+      ctx.strokeRect(X(b[0]) - 7, Y(b[3]) - 7, (b[1] - b[0]) * s + 14, (b[3] - b[2]) * s + 14);
+      ctx.setLineDash([]);
+      ctx.fillStyle = color; ctx.fillText(label, X(b[0]) - 7, Y(b[3]) - 12);
+    }
+    if (mode === "detect") {
+      dots(function () { return mu; }, function () { return 0.4; });
+      things.forEach(function (o) { box(o, ac, K[o.c].name + "  0.9" + (o.id + (o.c === "ped" ? 0 : 2))); });
+      legend([["predicted box with class and score", ac], ["raw points (not labelled)", mu]]);
+    } else if (mode === "semantic") {
+      dots(function (p) { return K[p.c].color; }, function (p) { return p.c === "road" ? 0.6 : 1; });
+      legend(Object.keys(K).map(function (k) { return [K[k].name, K[k].color]; }));
+    } else if (mode === "panoptic") {
+      // Stuff keeps its class colour; every thing instance gets a colour of its own.
+      dots(function (p) { return K[p.c].thing ? INST[p.c + p.id] : K[p.c].color; }, function (p) { return p.c === "road" ? 0.6 : 1; });
+      ctx.fillStyle = fg;
+      things.forEach(function (o) { ctx.fillText(K[o.c].name + " #" + o.id, X(o.b[0]), Y(o.b[3]) - 8); });
+      legend(Object.keys(K).filter(function (k) { return !K[k].thing; }).map(function (k) { return [K[k].name + " (stuff, no ID)", K[k].color]; })
+        .concat(things.map(function (o) { return [K[o.c].name + " #" + o.id + " (thing)", INST[o.c + o.id]]; })));
+    } else {
+      var c = 1, nx = Math.ceil((V.x1 - V.x0) / c), ny = Math.ceil((V.y1 - V.y0) / c), grid = {};
+      function key(x, y) {
+        var ix = Math.floor((x - V.x0) / c), iy = Math.floor((y - V.y0) / c);
+        return (ix < 0 || ix >= nx || iy < 0 || iy >= ny) ? null : ix + "," + iy;
+      }
+      // Flatten the sweep to a 2D scan first: in each azimuth direction, how far can the sensor see
+      // along the ground? Up to the first object any beam met there; with no object, up to the
+      // farthest road return.
+      var reach = [];
+      P.forEach(function (p) {
+        var rho = Math.hypot(p.x, p.y), r = reach[p.ai] || (reach[p.ai] = { obj: Infinity, road: 0 });
+        if (p.c === "road") r.road = Math.max(r.road, rho); else r.obj = Math.min(r.obj, rho);
+      });
+      var limit = function (ai) { var r = reach[ai]; return !r ? 0 : r.obj < Infinity ? r.obj : r.road; };
+      // Free: the cell's centre is inside that visible reach. The two neighbouring directions must
+      // both agree, so a cell half in shadow stays unknown. Everything else is unknown: behind or
+      // inside an object, outside the field of view, or out of range.
+      for (var fx = 0; fx < nx; fx++) for (var fy = 0; fy < ny; fy++) {
+        var cx = V.x0 + (fx + 0.5) * c, cy = V.y0 + (fy + 0.5) * c;
+        var a = (Math.atan2(cy, cx) * 180 / Math.PI - Scene.az0) / Scene.azStep;
+        if (a >= 0 && a <= Scene.W - 1 && Math.hypot(cx, cy) <= Math.min(limit(Math.floor(a)), limit(Math.ceil(a)))) grid[fx + "," + fy] = "free";
+      }
+      // Occupied: the cell where a beam ended on an object. The hit lies exactly on the object's
+      // face, so it is nudged a hair inside the footprint to land in the object's own cell.
+      P.forEach(function (p) {
+        if (p.c === "road") return;
+        var b = BOX[p.c + p.id], e = 0.01;
+        var k = key(Math.min(Math.max(p.x, b[0] + e), b[1] - e), Math.min(Math.max(p.y, b[2] + e), b[3] - e));
+        if (k) grid[k] = p.c;
+      });
+      var freeCol = FG.mix(bg, ok, 0.5), unkCol = FG.mix(bg, mu, 0.22);
+      for (var ix = 0; ix < nx; ix++) for (var iy = 0; iy < ny; iy++) {
+        var v = grid[ix + "," + iy];
+        ctx.fillStyle = !v ? unkCol : v === "free" ? freeCol : K[v].color;
+        ctx.fillRect(X(V.x0 + ix * c) + 0.5, Y(V.y0 + (iy + 1) * c) + 0.5, c * s - 1, c * s - 1);
+      }
+      ctx.globalAlpha = 1;
+      legend([["free", freeCol], ["unknown (occluded or out of range)", unkCol]].concat(
+        Object.keys(K).filter(function (k) { return k !== "road"; }).map(function (k) { return ["occupied: " + K[k].name, K[k].color]; })));
+    }
+    Scene.drawSensor(ctx, { X: X, Y: Y }, fg);
+  }, (V.y1 - V.y0) / (V.x1 - V.x0));
+  FG.seg(document.getElementById("task-mode"), function (v) {
+    mode = v; cap.textContent = CAPS[v];
+    document.getElementById("task-rule").hidden = v !== "occ";
+    redraw();
+  });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Module 5: Multi-camera 3D perception and occupancy</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/manifest.js" defer></script>
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › Module 5</p>
+<p class="kicker">Module 5 · about 15% of the final</p>
+<h1>Multi-camera 3D perception and 3D occupancy networks</h1>
+<p class="subtitle">Getting a 3D scene out of cameras alone: first a top-down grid, then a class for every block of space.</p>
+
+<div class="fit">
+  <b class="hd">Where this module fits in the course</b>
+  <div class="flow"><span>Cameras</span><i>→</i><span>Image features</span><i>→</i><span class="here">Lift to 3D</span><i>→</i><span class="here">BEV grid or voxels</span><i>→</i><span>Planning</span></div>
+  <dl>
+    <dt>The story</dt><dd>LiDAR hands a network 3D points. Cameras hand it flat images with the depth missing. Part A is about building a bird's-eye-view (BEV) grid from several cameras anyway, in one of two directions: push every pixel up into the grid using a depth guess (bottom-up), or start from 3D positions and pull image features to them (top-down). Part B swaps the output: instead of boxes, predict what fills every voxel.</dd>
+    <dt>Builds on</dt><dd>Projection and depth (<a href="../m4/index.html">Module 4</a>), object queries (<a href="../m1/4-detr-hungarian.html">1.4</a>), the BEV and voxel grids that LiDAR gets for free (<a href="../m2/3-representations.html">2.3</a>), and things vs stuff (<a href="../m2/5-things-vs-stuff.html">2.5</a>).</dd>
+    <dt>What it sets up</dt><dd>End-to-end driving (<a href="../m6/index.html">Module 6</a>) runs all of its tasks on BEV features built this way.</dd>
+  </dl>
+</div>
+
+<h2>The module in one picture</h2>
+<svg class="diagram map" viewBox="0 0 680 236" role="img" aria-label="Module 5 flow. Part A: LSS, BEVDet and BEVDepth, DETR3D and PETR, BEVFormer. Part B: occupancy basics, occupancy architectures, efficient and panoptic occupancy.">
+  <text class="d-mut" x="2" y="16">Part A · cameras to bird's-eye view</text>
+  <a href="1-lss.html"><rect class="d-live" x="2" y="26" width="154" height="52" rx="4"/><text class="d-text" x="79" y="48" text-anchor="middle">5.1 Lift-Splat-</text><text class="d-text" x="79" y="64" text-anchor="middle">Shoot</text></a>
+  <a href="2-bevdet-bevdepth.html"><rect class="d-live" x="176" y="26" width="154" height="52" rx="4"/><text class="d-text" x="253" y="48" text-anchor="middle">5.2 BEVDet and</text><text class="d-text" x="253" y="64" text-anchor="middle">BEVDepth</text></a>
+  <a href="3-detr3d-petr.html"><rect class="d-live" x="350" y="26" width="154" height="52" rx="4"/><text class="d-text" x="427" y="48" text-anchor="middle">5.3 DETR3D, PETR,</text><text class="d-text" x="427" y="64" text-anchor="middle">StreamPETR</text></a>
+  <a href="4-bevformer.html"><rect class="d-live" x="524" y="26" width="154" height="52" rx="4"/><text class="d-text" x="601" y="48" text-anchor="middle">5.4 BEVFormer,</text><text class="d-text" x="601" y="64" text-anchor="middle">both paradigms</text></a>
+  <path class="d-line" d="M156 52h20M330 52h20M504 52h20"/>
+  <text class="d-mut" x="166" y="100" text-anchor="middle">bottom-up: pixels pushed into the grid</text>
+  <text class="d-mut" x="514" y="100" text-anchor="middle">top-down: queries pull from the images</text>
+  <path class="d-dash" d="M2 86h328M350 86h328"/>
+
+  <text class="d-mut" x="2" y="136">Part B · 3D occupancy</text>
+  <a href="5-occupancy-basics.html"><rect class="d-live" x="2" y="146" width="212" height="52" rx="4"/><text class="d-text" x="108" y="168" text-anchor="middle">5.5 Occupancy: why,</text><text class="d-text" x="108" y="184" text-anchor="middle">ground truth, metrics</text></a>
+  <a href="6-occupancy-architectures.html"><rect class="d-live" x="234" y="146" width="212" height="52" rx="4"/><text class="d-text" x="340" y="168" text-anchor="middle">5.6 Occupancy networks</text><text class="d-text" x="340" y="184" text-anchor="middle">and TPVFormer</text></a>
+  <a href="7-efficient-panoptic-occupancy.html"><rect class="d-live" x="466" y="146" width="212" height="52" rx="4"/><text class="d-text" x="572" y="168" text-anchor="middle">5.7 FlashOcc, PanoOcc,</text><text class="d-text" x="572" y="184" text-anchor="middle">sparse occupancy</text></a>
+  <path class="d-line" d="M214 172h20M446 172h20"/>
+  <text class="d-mut" x="108" y="220" text-anchor="middle">what is asked, and how it is graded</text>
+  <text class="d-mut" x="340" y="220" text-anchor="middle">how to afford a 3D grid</text>
+  <text class="d-mut" x="572" y="220" text-anchor="middle">cheaper, and with instances</text>
+  <path class="d-dash" d="M2 206h212M234 206h212M466 206h212"/>
+</svg>
+
+<h2>Topics, in order</h2>
+<ul class="cards">
+  <li><a href="1-lss.html">5.1 Lift-Splat-Shoot</a><span class="prog" data-prog="m5-1"></span>
+      <span class="meta">Why cameras are fused in a top-down grid, and how LSS lifts each pixel with a depth distribution and splats it into BEV · L19 p42–44, L20 p7–14</span></li>
+  <li><a href="2-bevdet-bevdepth.html">5.2 BEVDet and BEVDepth</a><span class="prog" data-prog="m5-2"></span>
+      <span class="meta">BEVDet turns lift-splat into a detector; BEVDepth teaches its depth with LiDAR during training · L21 p29–36, L24 p19–21</span></li>
+  <li><a href="3-detr3d-petr.html">5.3 DETR3D, PETR and StreamPETR</a><span class="prog" data-prog="m5-3"></span>
+      <span class="meta">Top-down queries: DETR3D projects reference points, PETR embeds 3D positions, StreamPETR carries queries through time · L21 p37–39, L22 p16–30</span></li>
+  <li><a href="4-bevformer.html">5.4 BEVFormer, and bottom-up vs top-down</a><span class="prog" data-prog="m5-4"></span>
+      <span class="meta">A grid of BEV queries with spatial and temporal attention; all seven models side by side · L22 p31–40, L23 p18–21</span></li>
+  <li><a href="quiz-a.html"><strong>Module 5 quiz, part A</strong></a><span class="prog" data-prog="m5-quiz-a"></span>
+      <span class="meta">6 true/false, 6 multiple choice, 3 short answers · exam mode</span></li>
+  <li><a href="5-occupancy-basics.html">5.5 Occupancy: motivation, ground truth and metrics</a><span class="prog" data-prog="m5-5"></span>
+      <span class="meta">What occupancy gives a planner that boxes do not, how the labels are made, and how it is scored</span></li>
+  <li><a href="6-occupancy-architectures.html">5.6 Occupancy networks and TPVFormer</a><span class="prog" data-prog="m5-6"></span>
+      <span class="meta">The cost of a dense voxel grid, and three planes as a cheaper stand-in</span></li>
+  <li><a href="7-efficient-panoptic-occupancy.html">5.7 FlashOcc, PanoOcc and sparse occupancy</a><span class="prog" data-prog="m5-7"></span>
+      <span class="meta">Making occupancy cheap enough to deploy, and adding instances</span></li>
+  <li><a href="quiz-b.html"><strong>Module 5 quiz, part B</strong></a><span class="prog" data-prog="m5-quiz-b"></span>
+      <span class="meta">6 true/false, 6 multiple choice, 3 short answers · exam mode</span></li>
+</ul>
+
+<h2>What the professor's outline lists</h2>
+<div class="scroll"><table>
+  <tr><th>Outline line</th><th>Where it is covered</th></tr>
+  <tr><td>Bottom-up vs. top-down multi-camera BEV paradigms (LSS, BEVDet/BEVDepth, DETR3D, PETR/StreamPETR, BEVFormer)</td><td><a href="1-lss.html">5.1</a>, <a href="2-bevdet-bevdepth.html">5.2</a>, <a href="3-detr3d-petr.html">5.3</a>, <a href="4-bevformer.html">5.4</a></td></tr>
+  <tr><td>3D semantic and panoptic occupancy: motivation, ground-truth generation, metrics, and efficient architectures (TPVFormer, FlashOcc, PanoOcc, Sparse Occupancy)</td><td><a href="5-occupancy-basics.html">5.5</a>, <a href="6-occupancy-architectures.html">5.6</a>, <a href="7-efficient-panoptic-occupancy.html">5.7</a></td></tr>
+</table></div>
+
+<p class="aside">This module has the most slides of any, for about 15% of the exam. The pages stay on the models the outline names and on the bottom-up versus top-down contrast.</p>
+
+<nav class="lessons"><a href="../index.html">← Guide home</a><a href="1-lss.html">Start: 5.1 →</a></nav>
+
+</main>
+</body>
+</html>

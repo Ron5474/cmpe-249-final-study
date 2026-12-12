@@ -1,0 +1,100 @@
+[
+ {
+  "family": "Multi-camera BEV models: bottom-up vs top-down",
+  "axes": [
+   "Paradigm",
+   "How image features reach 3D",
+   "Depth",
+   "Time",
+   "Strength (slides)",
+   "Risk or limit (slides)"
+  ],
+  "items": {
+   "LSS": [
+    "Bottom-up",
+    "Each pixel's feature is spread along its ray by a depth distribution (lift), then sum-pooled into BEV pillars (splat)",
+    "Latent depth distribution per pixel ★ no depth labels",
+    "★ Single frame on the slides",
+    "Interpretable geometry, efficient pooling, easy multi-task heads",
+    "Depth-bin discretization and pooling can blur thin or distant structures; wrong depth puts features in the wrong cells"
+   ],
+   "BEVDet": [
+    "Bottom-up",
+    "The LSS view transformer with fast BEVPool, then a BEV encoder and a CenterPoint head",
+    "Implicit: learned only through the detection loss (early BEVDet)",
+    "Single frame; BEVDet4D concatenates the ego-aligned previous BEV",
+    "Efficient, modular, deployable",
+    "Depth discretization"
+   ],
+   "BEVDepth": [
+    "Bottom-up",
+    "As BEVDet, with a camera-aware DepthNet for the lift",
+    "Explicit: a depth loss supervised by projected LiDAR, in training only",
+    "★ Single frame on the slides",
+    "Depth quality treated as the bottleneck: fixes the lift geometry",
+    "Can still be dominated by the image backbone and temporal cues; a single frame cannot estimate velocity"
+   ],
+   "DETR3D": [
+    "Top-down ★",
+    "Each object query predicts a 3D reference point, projects it into every camera and samples features there",
+    "None explicit: the network must learn depth implicitly from 2D cues",
+    "★ Single frame on the slides",
+    "No dense BEV grid, no anchors, no NMS",
+    "Camera-only depth is hard; an inaccurate reference point samples features outside the object"
+   ],
+   "PETR": [
+    "Top-down ★",
+    "A 3D position embedding is added to the image features; object queries then use global cross-attention",
+    "Depth hypotheses sampled from a discrete range, inside the position embedding",
+    "Single frame: struggles with velocity and through occlusions",
+    "Computation goes to objects, not to every BEV cell",
+    "Reference-point quality and temporal identity; weak temporal consistency"
+   ],
+   "StreamPETR": [
+    "Top-down ★",
+    "As PETR in each frame ★",
+    "As PETR ★",
+    "Top-K object queries propagated frame to frame in a memory queue, after an ego transform",
+    "Streaming and scalable; temporal alignment without a BEV projection",
+    "Query initialization (the family's risk)"
+   ],
+   "BEVFormer": [
+    "Top-down ★",
+    "A grid of BEV queries projects pillar reference points into the hit views and samples with deformable attention",
+    "No explicit depth bins; relies on geometric reference points",
+    "Temporal self-attention with the ego-aligned previous BEV",
+    "Multi-task BEV memory; long-range context",
+    "Dense query cost; expensive attention"
+   ]
+  }
+ },
+ {
+  "family": "Camera-only 3D detection families (the slide's table)",
+  "axes": [
+   "Examples",
+   "Geometry",
+   "Strength",
+   "Risk"
+  ],
+  "items": {
+   "Depth-lifted BEV": [
+    "BEVDet / BEVDepth",
+    "Explicit depth distribution",
+    "Efficient, modular",
+    "Depth discretization"
+   ],
+   "BEV query transformer": [
+    "BEVFormer",
+    "Metric grid + cross-attention",
+    "Multi-task BEV memory",
+    "Dense query cost"
+   ],
+   "Object-centric queries": [
+    "DETR3D / PETR / StreamPETR / Sparse4D",
+    "Sparse 3D references",
+    "Streaming and scalable",
+    "Query initialization"
+   ]
+  }
+ }
+]

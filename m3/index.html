@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Module 3: 3D LiDAR detection and benchmarks</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/manifest.js" defer></script>
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › Module 3</p>
+<p class="kicker">Module 3 · about 15% of the final</p>
+<h1>3D LiDAR object detection and multi-benchmark evaluation</h1>
+<p class="subtitle">From a point cloud to a list of 3D boxes, and how three benchmarks grade that list.</p>
+
+<div class="fit">
+  <b class="hd">Where this module fits in the course</b>
+  <div class="flow"><span>Sensor</span><i>→</i><span class="here">Representation</span><i>→</i><span class="here">Network</span><i>→</i><span class="here">Perception output</span><i>→</i><span>Planning</span></div>
+  <dl>
+    <dt>The story</dt><dd>Module 2 ended with a label on every point. This module asks for less and more at once: only the objects ("things"), but each as a full 3D box with position, size, heading and often velocity. It starts with how such boxes are graded, then follows the detectors: voxels, pillars, and the switch from anchor boxes to centre heatmaps.</dd>
+    <dt>What it sets up</dt><dd>Module 5 builds the same top-view feature map from cameras and reuses the CenterPoint head and the nuScenes scores. Module 6 feeds detected and tracked objects into planning.</dd>
+  </dl>
+</div>
+
+<h2>The module in one picture</h2>
+<svg class="diagram map" viewBox="0 0 680 150" role="img" aria-label="Module 3 flow: benchmarks, PointPillars, CenterPoint, sparse and modern detectors">
+  <a href="1-benchmarks-metrics.html"><rect class="d-live" x="4" y="30" width="152" height="52" rx="4"/><text class="d-text" x="80" y="52" text-anchor="middle">3.1 Benchmarks</text><text class="d-text" x="80" y="68" text-anchor="middle">and metrics</text></a>
+  <a href="2-pointpillars.html"><rect class="d-live" x="178" y="30" width="152" height="52" rx="4"/><text class="d-text" x="254" y="52" text-anchor="middle">3.2 Voxels to</text><text class="d-text" x="254" y="68" text-anchor="middle">PointPillars</text></a>
+  <a href="3-centerpoint.html"><rect class="d-live" x="352" y="30" width="152" height="52" rx="4"/><text class="d-text" x="428" y="52" text-anchor="middle">3.3 CenterPoint,</text><text class="d-text" x="428" y="68" text-anchor="middle">anchor-free</text></a>
+  <a href="4-sparse-and-modern.html"><rect class="d-live" x="526" y="30" width="150" height="52" rx="4"/><text class="d-text" x="601" y="52" text-anchor="middle">3.4 Sparse and</text><text class="d-text" x="601" y="68" text-anchor="middle">modern families</text></a>
+  <path class="d-line" d="M156 56h22M330 56h22M504 56h22"/>
+  <text class="d-mut" x="80" y="108" text-anchor="middle">how boxes are graded</text>
+  <text class="d-mut" x="254" y="108" text-anchor="middle">anchor-based detection</text>
+  <text class="d-mut" x="428" y="108" text-anchor="middle">centre heatmaps</text>
+  <text class="d-mut" x="601" y="108" text-anchor="middle">what came after</text>
+  <path class="d-dash" d="M4 92h152M178 92h152M352 92h152M526 92h150"/>
+</svg>
+
+<h2>Topics, in order</h2>
+<ul class="cards">
+  <li><a href="1-benchmarks-metrics.html">3.1 3D detection benchmarks and metrics</a><span class="prog" data-prog="m3-1"></span>
+      <span class="meta">KITTI AP and difficulty, Waymo mAP/mAPH and L1/L2, nuScenes centre distance, five TP errors, NDS · L18 p10–16, L19 p31–32, L22 p11, p13</span></li>
+  <li><a href="2-pointpillars.html">3.2 PointPillars and the voxel detectors before it</a><span class="prog" data-prog="m3-2"></span>
+      <span class="meta">VoxelNet, SECOND, pillars, pseudo-image, anchor head, target assignment, loss · L18 p17–29, L19 p3–20</span></li>
+  <li><a href="3-centerpoint.html">3.3 CenterPoint and anchor-free detection</a><span class="prog" data-prog="m3-3"></span>
+      <span class="meta">Centre heatmap, Gaussian target, heatmap loss, regression head, anchor-based vs anchor-free · L19 p21–25, L22 p12</span></li>
+  <li><a href="4-sparse-and-modern.html">3.4 Sparse convolution and modern detector families</a><span class="prog" data-prog="m3-4"></span>
+      <span class="meta">Active coordinates, sparse 3D CNN trade-off, five post-2020 families · L19 p26, L18 p19, p24</span></li>
+  <li><a href="quiz.html"><strong>Module 3 quiz</strong></a><span class="prog" data-prog="m3-quiz"></span>
+      <span class="meta">12 true/false, 12 multiple choice, 6 short answers with parts · exam mode: nothing is marked until you submit</span></li>
+</ul>
+
+<h2>What the professor's outline lists</h2>
+<div class="scroll"><table>
+  <tr><th>Outline line</th><th>Where it is covered</th></tr>
+  <tr><td>3D detection benchmarks and evaluation metrics (KITTI, Waymo Open Dataset, nuScenes)</td><td><a href="1-benchmarks-metrics.html">3.1</a></td></tr>
+  <tr><td>Anchor-based vs. anchor-free 3D LiDAR detectors (e.g., PointPillars, CenterPoint)</td><td><a href="2-pointpillars.html">3.2</a>, <a href="3-centerpoint.html">3.3</a></td></tr>
+  <tr><td>Modern fully sparse 3D detectors and linear-time state space / serialized 3D backbones</td><td><a href="4-sparse-and-modern.html">3.4</a> teaches sparse convolution and the one slide of modern families. Fully sparse detectors and state-space / serialized backbones are parked: the shared slides name a few models without describing them.</td></tr>
+</table></div>
+
+<nav class="lessons"><a href="../index.html">← Guide home</a><a href="1-benchmarks-metrics.html">Start: 3.1 →</a></nav>
+
+</main>
+</body>
+</html>

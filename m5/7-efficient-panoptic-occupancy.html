@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5.7 FlashOcc, PanoOcc and sparse occupancy</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m5-7" data-path="m5/7-efficient-panoptic-occupancy.html" data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 5</a> › Topic 7 of 7</p>
+<p class="kicker">Module 5 · 3D occupancy · slides L23 p25 · L24 p12–13, 18–36</p>
+<h1>FlashOcc, PanoOcc and sparse occupancy</h1>
+<p class="subtitle">Two opposite bets: stay in 2D until the last step, or work in 3D and spend only where something is.</p>
+
+<div class="fit">
+  <b class="hd">Where this fits</b>
+  <div class="flow"><span>Cameras</span><i>→</i><span>Image features</span><i>→</i><span>Lift to 3D</span><i>→</i><span>BEV grid or voxels</span><i>→</i><span class="here">Occupancy head: semantic or panoptic</span><i>→</i><span>Planning</span></div>
+  <dl>
+    <dt>Builds on</dt><dd><a href="6-occupancy-architectures.html">5.6</a>: why dense 3D features are expensive. <a href="2-bevdet-bevdepth.html">BEVDet</a>: the BEV pipeline that FlashOcc reuses. <a href="../m2/5-things-vs-stuff.html">Things vs stuff</a>: what "panoptic" adds.</dd>
+    <dt>Feeds</dt><dd><a href="quiz-b.html">The part B quiz</a>. <a href="../m6/1-uniad.html">UniAD</a>, which predicts instance occupancy into the future.</dd>
+    <dt>Why driving needs it</dt><dd>The network must be "Conveniently Deployable" on the car, and a planner wants to know which voxels form one moving object.</dd>
+  </dl>
+</div>
+
+<details class="layer" open>
+<summary><span class="ln">1</span>Big picture</summary>
+
+<p>The slides set two designs against each other: "Where Panoptic-FlashOcc bends over backwards to avoid heavy 3D operations, PanoOcc directly attacks the 3D space using query-based attention mechanisms." <span class="tag">L24 p30</span></p>
+<ul>
+  <li><strong>FlashOcc: stay in 2D.</strong> "Wherever a contemporary architecture would use a heavy 3D-Conv layer, the FlashOcc paradigm forces a standard, highly optimized 2D-Conv layer." <span class="tag">L24 p24</span> The network works on a BEV map. Height appears only in the last step, <strong>channel-to-height</strong>, a "zero-parameter tensor reshape". <span class="tag">L24 p27</span></li>
+  <li><strong>PanoOcc: work in 3D, but not everywhere.</strong> Voxel queries at a coarse resolution, then "sparse refinement" to "focus computation". <span class="tag">L24 p31</span></li>
+</ul>
+
+<h3>Channel-to-height in words</h3>
+<p>A BEV map stores one list of numbers (its channels) for each ground cell. FlashOcc makes that list C·Z long: C class scores for each of Z height bins. The reshape cuts the list into Z pieces. Piece k holds the class scores of the voxel at height k above that ground cell. Nothing is computed; the numbers are only regrouped.</p>
+
+<div class="demo">
+  <b class="hd">Demo: channel-to-height on one ground cell</b>
+  <div class="ctl">
+    <span class="seg" id="c2h-cell">
+      <button data-v="road" class="on">Open road</button>
+      <button data-v="car">Car</button>
+      <button data-v="branch">Road under a branch</button>
+    </span>
+  </div>
+  <canvas id="c2h"></canvas>
+  <p class="read" id="c2h-read"></p>
+  <p class="note"><span class="tag add">toy sizes</span> C = 4 classes, Z = 4 height bins of 1 m, so 16 channels; channels 0 to 3 are taken as the lowest bin. The outlined score is the largest in its row. The slide's example is 256 channels = 16 height bins × 16 classes, at each of 128 × 128 ground cells. <span class="tag">L24 p22</span></p>
+</div>
+
+<h3>Panoptic occupancy</h3>
+<p>Semantic occupancy gives each voxel a class. Panoptic occupancy also says which object a voxel belongs to: "Panoptic output = semantic occupancy + instance centers + offsets" and "Stuff remains semantic; things gain instance identity." <span class="tag">L24 p31</span> It is the split from <a href="../m2/5-things-vs-stuff.html">2.5</a>, now on voxels. Panoptic-FlashOcc and PanoOcc both produce it.</p>
+
+<div class="q" data-correct="f" data-id="e3101b9">
+  <p class="prompt">Channel-to-height is a learned 3D deconvolution layer that builds the height dimension.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. "Instead of using a complex, learned 3D deconvolution layer to build the height dimension, the network applies a zero-parameter tensor reshape."</div>
+</div>
+
+<div class="q" data-correct="t" data-id="55eeeaf">
+  <p class="prompt">Per the slides, Panoptic-FlashOcc and PanoOcc aim at the same output, a 3D panoptic occupancy volume, with different architectural philosophies.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. PanoOcc has a "fundamentally different architectural philosophy", "even though both aim to solve the exact same problem: generating a 3D panoptic occupancy volume".</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">2</span>How it works</summary>
+
+<h3>FlashOcc, stage by stage</h3>
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 76" role="img" aria-label="FlashOcc: image encoder, view transform, optional temporal fusion, BEV encoder, occupancy head, channel-to-height.">
+    <g data-s="1"><rect class="d-box" x="2" y="10" width="98" height="56" rx="4"/><text class="d-text" x="51" y="34" text-anchor="middle">Image</text><text class="d-text" x="51" y="50" text-anchor="middle">encoder</text></g>
+    <g data-s="2"><rect class="d-box" x="118" y="10" width="98" height="56" rx="4"/><text class="d-text" x="167" y="34" text-anchor="middle">View</text><text class="d-text" x="167" y="50" text-anchor="middle">transform</text></g>
+    <g data-s="3"><rect class="d-box d-dash" x="234" y="10" width="98" height="56" rx="4"/><text class="d-text" x="283" y="30" text-anchor="middle">Temporal</text><text class="d-text" x="283" y="46" text-anchor="middle">fusion</text><text class="d-small" x="283" y="60" text-anchor="middle">optional</text></g>
+    <g data-s="4"><rect class="d-box" x="350" y="10" width="98" height="56" rx="4"/><text class="d-text" x="399" y="30" text-anchor="middle">BEV encoder</text><text class="d-small" x="399" y="46" text-anchor="middle">2D convs only</text></g>
+    <g data-s="5">
+      <rect class="d-box" x="466" y="10" width="98" height="56" rx="4"/><text class="d-text" x="515" y="30" text-anchor="middle">Occupancy</text><text class="d-text" x="515" y="46" text-anchor="middle">head</text><text class="d-small" x="515" y="60" text-anchor="middle">C·Z channels</text>
+      <rect class="d-accent" x="582" y="10" width="96" height="56" rx="4"/><text class="d-acc-text" x="630" y="34" text-anchor="middle">Channel-</text><text class="d-acc-text" x="630" y="50" text-anchor="middle">to-height</text>
+    </g>
+    <path class="d-line" d="M100 38h18M216 38h18M332 38h18M448 38h18M564 38h18"/>
+  </svg>
+  <div class="step" data-label="Images"><h4>Image encoder</h4><p>Extracts features from each camera image. The slide's summary of the whole network: "extracting features from cameras, mapping them to a top-down view (with optional memory of the past), and finally restructuring them into a 3D volume". <span class="tag">L24 p26</span></p></div>
+  <div class="step" data-label="To BEV"><h4>View transform</h4><p>Maps the image features onto the top-down BEV grid. In BEVDet-Occ, the pipeline it plugs into, this is the <a href="1-lss.html">LSS</a> depth lift. <span class="tag">L24 p19, 23</span></p></div>
+  <div class="step" data-label="History"><h4>Temporal fusion (optional)</h4><p>Past BEV features are aligned to the present frame and fused with it: the "optional memory of the past".</p></div>
+  <div class="step" data-label="BEV encoder"><h4>BEV encoder</h4><p>A backbone and a neck of ordinary 2D convolutions on the BEV map. Other networks would hold a "Voxel-Level Feature grid" here and run 3D convolutions on it. <span class="tag">L24 p24</span></p></div>
+  <div class="step" data-label="Reshape"><h4>Occupancy head and channel-to-height</h4><p class="formula">F_2D ∈ ℝ^((C·Z)×X×Y)  →  reshape  →  F_3D ∈ ℝ^(C×X×Y×Z)</p><p>"The final 2D convolutional layer is engineered to output a massive channel dimension equal to C·Z". Before: C·Z numbers for each of X × Y ground cells. After: C class scores for each of X × Y × Z voxels. "Channel-to-height avoids expensive 3D convolutions in the occupancy decoder." <span class="tag">L24 p27</span></p></div>
+</div>
+
+<h3>Panoptic-FlashOcc: add centres, then assign</h3>
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 150" role="img" aria-label="Panoptic-FlashOcc: BEV features feed a semantic branch and a centerness head; instance centres and semantic occupancy go into nearest assigning, which outputs panoptic occupancy.">
+    <rect class="d-box" x="2" y="50" width="96" height="50" rx="4"/><text class="d-text" x="50" y="71" text-anchor="middle">BEV</text><text class="d-text" x="50" y="87" text-anchor="middle">features</text>
+    <g data-s="1">
+      <rect class="d-box" x="130" y="6" width="150" height="50" rx="4"/><text class="d-text" x="205" y="27" text-anchor="middle">Occupancy head +</text><text class="d-text" x="205" y="43" text-anchor="middle">channel-to-height</text>
+      <rect class="d-box" x="310" y="6" width="130" height="50" rx="4"/><text class="d-text" x="375" y="27" text-anchor="middle">Semantic</text><text class="d-text" x="375" y="43" text-anchor="middle">occupancy</text>
+      <path class="d-line" d="M98 66L130 36M280 31h30"/>
+    </g>
+    <g data-s="2">
+      <rect class="d-box" x="130" y="94" width="150" height="50" rx="4"/><text class="d-text" x="205" y="115" text-anchor="middle">Centerness head</text><text class="d-small" x="205" y="131" text-anchor="middle">heatmap + regression</text>
+      <path class="d-line" d="M98 84L130 114"/>
+    </g>
+    <g data-s="3">
+      <rect class="d-box d-dash" x="310" y="94" width="130" height="50" rx="4"/><text class="d-text" x="375" y="115" text-anchor="middle">Instance centres</text><text class="d-small" x="375" y="131" text-anchor="middle">a list, M × 3</text>
+      <rect class="d-box d-dash" x="470" y="50" width="100" height="50" rx="4"/><text class="d-text" x="520" y="71" text-anchor="middle">Nearest</text><text class="d-text" x="520" y="87" text-anchor="middle">assigning</text>
+      <rect class="d-accent" x="596" y="50" width="82" height="50" rx="4"/><text class="d-acc-text" x="637" y="71" text-anchor="middle">Panoptic</text><text class="d-acc-text" x="637" y="87" text-anchor="middle">occupancy</text>
+      <path class="d-line" d="M280 119h30M440 36L470 66M440 114L470 84M570 75h26"/>
+    </g>
+  </svg>
+  <div class="step" data-label="Semantic"><h4>Semantic branch</h4><p>FlashOcc, unchanged: BEV features, occupancy head, channel-to-height. The result is a class for each voxel.</p></div>
+  <div class="step" data-label="Centres"><h4>Centerness head</h4><p>"Inspired by Panoptic-DeepLab", it works in 2D BEV. The <strong>centre heatmap head</strong> predicts, for each BEV location, the probability that an instance centre lies there. The <strong>centre regression head</strong> predicts a 3D (x, y, z) offset per location. <span class="tag">L24 p28</span> <span class="tag add">added link</span> A heatmap of centres is also how <a href="../m3/3-centerpoint.html">CenterPoint</a> finds objects.</p></div>
+  <div class="step" data-label="Assign"><h4>Panoptic occupancy processing</h4><p>Dashed boxes "operate W/O Learnable Param", so they "add almost zero computational overhead during training". <strong>Instance centre proposal</strong> turns high heatmap peaks plus offsets into a list of M centres with 3 coordinates each. <strong>Nearest assigning</strong>: "For every voxel that belongs to a 'thing' class", it "assigns that voxel to the nearest instance center". <span class="tag">L24 p29</span></p></div>
+</div>
+
+<h3>PanoOcc, stage by stage</h3>
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 150" role="img" aria-label="PanoOcc: multi-frame images, view encoder with voxel queries, temporal encoder, voxel upsample, then a task head with a dense semantic path and a sparse instance path.">
+    <g data-s="1"><rect class="d-box" x="2" y="50" width="96" height="50" rx="4"/><text class="d-text" x="50" y="71" text-anchor="middle">Multi-frame</text><text class="d-text" x="50" y="87" text-anchor="middle">images</text></g>
+    <g data-s="2"><rect class="d-box" x="116" y="50" width="104" height="50" rx="4"/><text class="d-text" x="168" y="71" text-anchor="middle">View encoder</text><text class="d-small" x="168" y="87" text-anchor="middle">voxel queries</text></g>
+    <g data-s="3"><rect class="d-box" x="238" y="50" width="104" height="50" rx="4"/><text class="d-text" x="290" y="71" text-anchor="middle">Temporal</text><text class="d-small" x="290" y="87" text-anchor="middle">align + fuse</text></g>
+    <g data-s="4"><rect class="d-box" x="360" y="50" width="104" height="50" rx="4"/><text class="d-text" x="412" y="71" text-anchor="middle">Voxel upsample</text><text class="d-small" x="412" y="87" text-anchor="middle">3D deconv</text></g>
+    <g data-s="5">
+      <rect class="d-box" x="496" y="6" width="182" height="58" rx="4"/><text class="d-text" x="587" y="26" text-anchor="middle">Sparse instance path</text><text class="d-small" x="587" y="42" text-anchor="middle">select voxels → DETR queries</text><text class="d-small" x="587" y="55" text-anchor="middle">→ refine → instance masks</text>
+      <rect class="d-box" x="496" y="88" width="182" height="54" rx="4"/><text class="d-text" x="587" y="110" text-anchor="middle">Dense semantic path</text><text class="d-small" x="587" y="127" text-anchor="middle">MLP → semantic occupancy</text>
+      <path class="d-line" d="M464 68L496 40M464 82L496 112"/>
+    </g>
+    <path class="d-line" d="M98 75h18M220 75h18M342 75h18"/>
+  </svg>
+  <div class="step" data-label="Images"><h4>Multi-frame images</h4><p>"It ingests temporal data right from the start". A CNN backbone extracts 2D features from every image. <span class="tag">L24 p31–32</span></p></div>
+  <div class="step" data-label="Lift"><h4>View encoder</h4><p>"Instead of using a deterministic Lift-Splat-Shoot (LSS) operation", PanoOcc uses a transformer on a coarse 3D grid of <strong>voxel queries</strong>. Self-attention: the queries attend to each other. Cross-attention: they "actively search through the 2D image features" for what lies at their 3D coordinates. <span class="tag">L24 p32</span></p></div>
+  <div class="step" data-label="History"><h4>Temporal encoder</h4><p>Temporal Align "uses vehicle odometry to spatially shift the past voxel grids" into the current frame; Temporal Fuse merges them. <span class="tag">L24 p33</span> "History improves completion and object consistency." <span class="tag">L24 p30</span></p></div>
+  <div class="step" data-label="Upsample"><h4>Voxel upsample</h4><p>"Because the initial Transformer cross-attention is incredibly memory-intensive, it can only be done at a very coarse, low resolution." 3D deconvolution layers then upscale it to a dense, high-resolution voxel grid. <span class="tag">L24 p34</span></p></div>
+  <div class="step" data-label="Heads"><h4>Task head: two paths</h4><p><strong>Dense semantic path:</strong> an MLP on the voxel features gives semantic occupancy. <strong>Sparse instance path:</strong> "the network selects only the active voxels (where objects likely exist) and pools them"; DETR object queries detect 3D boxes and extract object features; the Refine Module fuses these with the voxel features into 3D instance masks. <span class="tag">L24 p35</span></p></div>
+</div>
+
+<div class="drill sort" data-bins="FlashOcc family|PanoOcc">
+  <p class="prompt"><strong>Which design?</strong> Sort each statement.</p>
+  <span data-bin="FlashOcc family" data-why="2D convolutions on BEV features, then channel-to-height.">Height comes from a reshape of BEV channels</span>
+  <span data-bin="PanoOcc" data-why="The view encoder: voxel self-attention and cross-attention.">3D voxel queries attend to image features</span>
+  <span data-bin="FlashOcc family" data-why="Panoptic-FlashOcc: nearest assigning, with no learnable parameters.">A thing voxel takes the ID of the nearest predicted centre</span>
+  <span data-bin="PanoOcc" data-why="The sparse instance path of the task head.">DETR object queries and a refine module give instance masks</span>
+  <span data-bin="FlashOcc family" data-why="The 'conveniently deployable' list on the FlashOcc figure.">No 3D convolution, no voxel-level feature, no transformer module</span>
+  <span data-bin="PanoOcc" data-why="Voxel upsample: attention is only affordable at coarse resolution.">3D deconvolution upsamples a coarse voxel grid</span>
+</div>
+
+<div class="q" data-correct="a" data-id="65e098a">
+  <p class="prompt">A BEV feature map has 256 channels at each of 128 × 128 ground cells. In the slide's example, what does channel-to-height turn it into?</p>
+  <div class="opts">
+    <button data-opt="a">16 class scores at each of 16 height bins, for every ground cell</button>
+    <button data-opt="b">256 height bins with one score each</button>
+    <button data-opt="c">256 class scores at a single height</button>
+    <button data-opt="d">A 128 × 128 × 128 grid with 256 channels per voxel</button>
+  </div>
+  <div class="explain">256 = C·Z with "Z = 16 height bins and C = 16 semantic classes". The reshape only regroups the 256 numbers of each ground cell.</div>
+</div>
+
+<div class="q" data-correct="b" data-id="2af7587">
+  <p class="prompt">In Panoptic-FlashOcc, how does a voxel of a "thing" class get its instance?</p>
+  <div class="opts">
+    <button data-opt="a">A 3D convolution head predicts an instance ID for every voxel</button>
+    <button data-opt="b">It is assigned to the nearest predicted instance centre</button>
+    <button data-opt="c">A DETR object query claims it through a refine module</button>
+    <button data-opt="d">Its ID is copied from the nearest LiDAR point</button>
+  </div>
+  <div class="explain">Nearest assigning, a step with no learnable parameters. DETR queries with a refine module are PanoOcc's way.</div>
+</div>
+
+<div class="q" data-correct="a" data-id="80ff956">
+  <p class="prompt">Why does PanoOcc run its voxel cross-attention on a coarse grid and upsample afterwards?</p>
+  <div class="opts">
+    <button data-opt="a">The cross-attention is very memory-intensive, so it can only be done at low resolution</button>
+    <button data-opt="b">A coarse grid needs no temporal alignment</button>
+    <button data-opt="c">The DETR head only accepts low-resolution input</button>
+    <button data-opt="d">3D deconvolution has no learnable parameters</button>
+  </div>
+  <div class="explain">"Because the initial Transformer cross-attention is incredibly memory-intensive, it can only be done at a very coarse, low resolution." 3D deconvolution then restores a dense grid.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">3</span>Exam detail</summary>
+
+<h3>The shapes, axis by axis</h3>
+<div class="scroll"><table>
+  <tr><th>Symbol</th><th>Meaning</th><th>Slide's example</th></tr>
+  <tr><td>X × Y</td><td>ground cells of the BEV map</td><td>128 × 128</td></tr>
+  <tr><td>C·Z</td><td>channels per ground cell before the reshape</td><td>256</td></tr>
+  <tr><td>Z</td><td>height bins</td><td>16</td></tr>
+  <tr><td>C</td><td>semantic classes</td><td>16</td></tr>
+</table></div>
+<p class="caption"><span class="tag">L24 p22, 27</span></p>
+<p class="aside"><span class="tag add">added precision</span> The Panoptic-FlashOcc figure uses the letters differently: BEV features are H×W×C with C meaning <em>all</em> channels, and the output of channel-to-height is H×W×Z×C/Z. It is the same operation. Check which C a question means.</p>
+
+<h3>Why this family is cheap to adopt</h3>
+<p>BEVDet-Occ shows "how to retro-fit a 3D occupancy head onto an existing, highly optimized 2D BEV pipeline without exploding computational costs". <span class="tag">L24 p18</span> "The representation may remain 2D until the head, or explicitly maintain 3D features." "Engineering advantage: detection and occupancy share the same camera-to-BEV infrastructure." <span class="tag">L24 p23</span> FlashOcc is "fast and memory efficient; easy to branch a CenterHead before channel-to-height", and its figure calls it "plug-and-play". <span class="tag">L24 p24–25</span></p>
+
+<h3>PanoOcc in the slide's three words</h3>
+<div class="scroll"><table>
+  <tr><th>Unified</th><th>Temporal</th><th>Cost</th></tr>
+  <tr><td>"one representation for dense semantics and instances"</td><td>"history improves completion and object consistency"</td><td>"voxel queries remain memory intensive at high resolution"</td></tr>
+</table></div>
+<p class="caption"><span class="tag">L24 p30</span></p>
+
+<h3>Sparse occupancy: what the slides give</h3>
+<p>The outline names sparse occupancy, but no slide shows its architecture. The word appears in four places:</p>
+<div class="scroll"><table>
+  <tr><th>Where</th><th>What "sparse" means there</th></tr>
+  <tr><td>"SparseOcc (RayIoU)" in the timeline lane "temporal / sparse", next to PanoOcc <span class="tag">L23 p25</span></td><td>One method in that lane. Named only.</td></tr>
+  <tr><td>"SparseOcc RayIoU protocol" <span class="tag">L24 p12</span></td><td>Cited in the footer of the metrics slide, beside "Occ3D evaluation", for the RayIoU metric in <a href="5-occupancy-basics.html">5.5</a>.</td></tr>
+  <tr><td>PanoOcc: "Sparse refinement" to "focus computation"; the sparse instance path "selects only the active voxels" <span class="tag">L24 p31, 35</span></td><td>Compute only where objects likely are.</td></tr>
+  <tr><td>"Sparse Occupancy Labels", "Sparse Supervision" <span class="tag">L23 p35, 40</span></td><td>A different sense: labels exist only where LiDAR points fall.</td></tr>
+</table></div>
+<p>The motivation is on the slides: a grid is "overwhelmingly filled with empty air (often &gt;90% of the voxels)". <span class="tag">L24 p13</span> <span class="tag add">my inference</span> So the sparse idea is to stop spending computation on empty space, and its metric, RayIoU, scores surfaces instead of volume.</p>
+<p class="aside"><span class="tag">to be added</span> <strong>How SparseOcc itself is built.</strong> Not on the slides. Parked until confirmed. For the exam, tie "sparse" to the three things above: most voxels are empty, PanoOcc's voxel selection, and the RayIoU protocol.</p>
+<p class="aside"><span class="tag">to be added</span> <strong>Scoring panoptic occupancy.</strong> The slides name "PQ, SQ, RQ, PAT" for panoptic segmentation and give no formula (L24 p36). See the note in <a href="5-occupancy-basics.html">5.5</a>.</p>
+
+<div class="compare" data-title="Pick two designs" data-a="FlashOcc" data-b="PanoOcc">
+<script type="application/json">
+{"axes":["The bet","Where the work happens","Instances","What the slides say about cost"],
+ "items":{
+  "TPVFormer":["Replace the voxel grid by three planes","Deformable attention on top, side and front plane queries; a point's feature is the sum of three plane features","None: semantic occupancy","O(X·Y·Z) becomes O(X·Y + X·Z + Y·Z); about 67 times fewer feature locations for a 200³ grid"],
+  "BEVDet-Occ":["Retro-fit an occupancy head onto an existing 2D BEV detection pipeline","Depth lift (BEVPool), then a shared 2D BEV encoder; 3D decode by channel-to-height or a voxel head","None: a semantic grid X×Y×Z×C","'Without exploding computational costs'; detection and occupancy share the same camera-to-BEV infrastructure"],
+  "FlashOcc":["Stay 2D to the end; reshape channels into height","2D convolutions on BEV features; the occupancy head outputs C·Z channels and channel-to-height reshapes them","None: semantic occupancy (a CenterHead is easy to branch off)","'Fast and memory efficient'; no 3D-Conv, no voxel-level feature, no transformer module; plug-and-play"],
+  "Panoptic-FlashOcc":["FlashOcc plus a centerness head","The same 2D pipeline; a centre heatmap head and a centre regression head in 2D BEV","Each 'thing' voxel is assigned to the nearest predicted instance centre","The panoptic processing has no learnable parameters: 'almost zero computational overhead during training'"],
+  "PanoOcc":["Attack 3D directly with voxel queries; one unified representation","Voxel self- and cross-attention at coarse resolution, temporal align and fuse, 3D deconvolution upsampling","Sparse instance path: active voxels are selected and pooled, DETR object queries find objects, a refine module gives 3D instance masks","'Voxel queries remain memory intensive at high resolution'; cross-attention 'can only be done at a very coarse, low resolution'"]}}
+</script>
+</div>
+<p class="caption"><span class="tag">L23 p33–35 · L24 p18–35</span></p>
+
+<div class="q written" data-id="70f82ff">
+  <p class="prompt">An exam question names three camera occupancy designs: FlashOcc, Panoptic-FlashOcc and PanoOcc.</p>
+  <div class="part">
+    <p class="pp">(a) Explain channel-to-height and why it makes FlashOcc cheap.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>The BEV encoder is 2D; its last layer outputs C·Z channels per ground cell (C classes, Z height bins)</li>
+      <li>A reshape with zero parameters splits the channels into class and height: (C·Z)×X×Y becomes C×X×Y×Z</li>
+      <li>It replaces 3D convolutions (or a learned 3D deconvolution) in the occupancy decoder; no voxel-level features are held</li>
+      <li>Fast and memory efficient; it reuses the camera-to-BEV pipeline of detection (plug-and-play)</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Compare how Panoptic-FlashOcc and PanoOcc obtain instances.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Both output panoptic occupancy: stuff stays semantic, things gain instance identity</li>
+      <li>Panoptic-FlashOcc: a centerness head in 2D BEV (centre heatmap plus centre regression offsets) gives a list of 3D instance centres</li>
+      <li>Each thing voxel is assigned to the nearest centre; this step has no learnable parameters</li>
+      <li>PanoOcc: active voxels are selected and pooled, DETR object queries detect objects, and a refine module fuses object and voxel features into 3D instance masks</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) One of them must run on a low-power embedded computer. Choose one and say what is given up.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>A choice argued from the slides' cost statements, for example the FlashOcc family: 2D convolutions only, no 3D convolution, no transformer module</li>
+      <li>PanoOcc's cost: voxel queries remain memory intensive at high resolution; attention only at coarse resolution, then 3D deconvolution</li>
+      <li>Given up with FlashOcc: explicit 3D features (the representation stays 2D until the head); history is only an optional module in FlashOcc, a core component in PanoOcc</li>
+    </ul>
+  </div>
+  <div class="explain">The slides do not rank these designs by accuracy. Argue from what they say about cost and about what each representation keeps.</div>
+</div>
+</details>
+
+<div class="dots">
+  <b class="hd">Connect the dots</b>
+  <ul>
+    <li><strong>The BEV grid, reused.</strong> Up to its last step FlashOcc is the BEV pipeline of part A: <a href="1-lss.html">LSS</a> lift, <a href="2-bevdet-bevdepth.html">BEVDet</a> encoder. Only the head changes.</li>
+    <li><strong>Things vs stuff.</strong> Panoptic = semantic + instance, as in <a href="../m2/5-things-vs-stuff.html">2.5</a>; here on voxels.</li>
+    <li><strong>Who is responsible for an object.</strong> A centre on a heatmap (<a href="../m3/3-centerpoint.html">CenterPoint</a>, Panoptic-FlashOcc) or an object query (<a href="../m1/4-detr-hungarian.html">DETR</a>, PanoOcc). "Anchor-free center detection and occupancy both move toward dense spatial fields". <span class="tag">L19 p23</span></li>
+    <li><strong>Most of space is empty.</strong> It shaped the loss in <a href="6-occupancy-architectures.html">5.6</a>, the RayIoU metric in <a href="5-occupancy-basics.html">5.5</a>, and the sparse paths here.</li>
+    <li><strong>Into planning.</strong> <a href="../m6/1-uniad.html">UniAD</a> predicts future instance occupancy and keeps the planned path out of occupied cells. <span class="tag">L26 p8–9</span></li>
+  </ul>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="6-occupancy-architectures.html">← Occupancy networks and TPVFormer</a><a href="quiz-b.html">Next: Module 5 quiz, part B →</a></nav>
+
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  // ---- channel-to-height on one ground cell ----
+  (function () {
+    var cv = document.getElementById("c2h"), read = document.getElementById("c2h-read"), sel = "road";
+    var CLS = ["free", "road", "car", "veg."];
+    var DATA = {
+      road:   { name: "open road",           v: [[1, 8, 1, 0], [9, 0, 1, 0], [9, 0, 0, 0], [9, 0, 0, 1]] },
+      car:    { name: "car",                 v: [[1, 2, 8, 0], [2, 0, 7, 0], [8, 0, 1, 0], [9, 0, 0, 0]] },
+      branch: { name: "road under a branch", v: [[1, 8, 0, 0], [9, 0, 0, 1], [7, 0, 0, 2], [2, 0, 0, 7]] }
+    };
+    function win(row) { var b = 0; for (var i = 1; i < row.length; i++) if (row[i] > row[b]) b = i; return b; }
+    function fs(w) { return w < 460 ? 10 : 12; }
+    var redraw = FG.canvas(cv, function (ctx, w, h) {
+      var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rl = FG.css("--rule"), bg = FG.css("--bg"), ok = FG.css("--ok");
+      var v = DATA[sel].v, pad = 8, f = fs(w), gapG = 8, z, c, x, y = 4;
+      var cw = Math.min(30, (w - 2 * pad - 3 * gapG) / 16);
+      var VOX = [FG.mix(bg, ok, 0.22), FG.mix(bg, fg, 0.28), ac, ok], VTX = [fg, fg, bg, bg];
+      ctx.textBaseline = "alphabetic"; ctx.font = f + "px sans-serif";
+      ctx.fillStyle = fg; ctx.textAlign = "left";
+      ctx.fillText("Before: one ground cell, 16 channels in a flat list", pad, y + f);
+      y += f + 6;
+      for (z = 0; z < 4; z++) for (c = 0; c < 4; c++) {
+        x = pad + (z * 4 + c) * cw + z * gapG;
+        ctx.fillStyle = FG.mix(bg, fg, 0.08 + 0.05 * v[z][c]);
+        ctx.fillRect(x + 0.5, y, cw - 1, 20);
+        ctx.fillStyle = v[z][c] >= 6 ? bg : fg; ctx.textAlign = "center";
+        ctx.fillText(v[z][c], x + cw / 2, y + 14);
+      }
+      ctx.fillStyle = mu;
+      for (z = 0; z < 4; z++) ctx.fillText("height bin " + z, pad + z * (4 * cw + gapG) + 2 * cw, y + 20 + f + 2);
+      y += 20 + f + 14;
+      ctx.fillStyle = fg; ctx.textAlign = "left";
+      ctx.fillText("After the reshape: 4 height bins × 4 class scores", pad, y + f);
+      y += f + 6;
+      var lab = w < 460 ? 58 : 76, vw = w < 460 ? 64 : 110, tw = Math.min(52, (w - 2 * pad - lab - 26 - vw) / 4), rh = 22;
+      var vx = pad + lab + 4 * tw + 26;
+      ctx.fillStyle = mu; ctx.textAlign = "center";
+      for (c = 0; c < 4; c++) ctx.fillText(CLS[c], pad + lab + c * tw + tw / 2, y + f);
+      ctx.fillText("voxel column", vx + vw / 2, y + f);
+      y += f + 4;
+      for (var r = 0; r < 4; r++) {
+        z = 3 - r;
+        var yy = y + r * rh, b = win(v[z]);
+        ctx.font = f + "px sans-serif"; ctx.fillStyle = mu; ctx.textAlign = "left";
+        ctx.fillText("height bin " + z, pad, yy + 15);
+        for (c = 0; c < 4; c++) {
+          x = pad + lab + c * tw;
+          ctx.strokeStyle = rl; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, yy + 0.5, tw - 1, rh - 1);
+          ctx.font = (c === b ? "bold " : "") + f + "px sans-serif";
+          ctx.fillStyle = c === b ? fg : mu; ctx.textAlign = "center";
+          ctx.fillText(v[z][c], x + tw / 2, yy + 15);
+        }
+        ctx.strokeStyle = ac; ctx.lineWidth = 2; ctx.strokeRect(pad + lab + b * tw + 1, yy + 1, tw - 2, rh - 2);
+        ctx.font = f + "px sans-serif"; ctx.fillStyle = mu; ctx.fillText("→", vx - 13, yy + 15);
+        ctx.fillStyle = VOX[b]; ctx.fillRect(vx, yy + 1, vw, rh - 2);
+        ctx.fillStyle = VTX[b]; ctx.fillText(CLS[b], vx + vw / 2, yy + 15);
+      }
+      var col = [0, 1, 2, 3].map(function (k) { return CLS[win(v[k])].replace("veg.", "vegetation"); });
+      read.textContent = "Ground cell: " + DATA[sel].name + ".\n" +
+        "16 channels become 4 height bins × 4 class scores.\n" +
+        "Voxel column, bottom to top: " + col.join(", ") + ".\n" +
+        "No layer ran. The 16 numbers were only regrouped.";
+    }, function (w) { return (158 + 4 * fs(w)) / w; });
+    FG.seg(document.getElementById("c2h-cell"), function (val) { sel = val; redraw(); });
+  })();
+});
+</script>
+</body>
+</html>

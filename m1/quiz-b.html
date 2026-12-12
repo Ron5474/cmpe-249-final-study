@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Module 1 quiz, part B</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m1-quiz-b" data-path="m1/quiz-b.html" data-root="../" data-exam>
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 1</a> › Quiz, part B</p>
+<p class="kicker">Module 1 · Transformer detectors: DETR, DN-DETR, DINO, RT-DETR · about 25 minutes</p>
+<h1>Module 1 quiz, part B</h1>
+<p class="subtitle">Same three question types as the final: true/false, multiple choice, short answer with parts. All new questions.</p>
+
+<div class="win">
+<strong>What this is:</strong> a half-module practice set: 6 true/false, 6 multiple choice and 3 short answers, on the transformer detectors (topics 4 to 6). <a href="quiz-a.html">Part A</a> covers topics 1 to 3. It is not the full mock. The full-format, timed mock exams across all modules are <a href="../mock-a.html">mock A</a> and <a href="../mock-b.html">mock B</a>.
+</div>
+<div class="win">
+<strong>How to use this:</strong> closed book, one sitting. Answer everything, then submit. For short answers, write every part; after you submit, reveal each rubric and tick the points you actually wrote. Anything you miss is saved to the <a href="../missed.html">review page</a>.
+</div>
+<p class="note" data-mode-note></p>
+<p class="score"></p>
+
+<h2>Part A: True / False</h2>
+
+<div class="q" data-correct="f" data-id="9c36fbd">
+  <p class="prompt">In DETR's Hungarian loss, the box loss is added for all N queries, including the queries whose target is "no object".</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. The indicator 1{c ≠ ∅} switches the box loss on only for queries matched to a real object. The classification loss is the term that counts for every query. → <a href="4-detr-hungarian.html">1.4</a></div>
+</div>
+
+<div class="q" data-correct="t" data-id="6537310">
+  <p class="prompt">In deformable attention, the number of positions one query reads is set by the number of heads, levels and sampled points, not by the size of the feature map.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. Each query samples K points per head and per level (M = 8, L = 4, K = 4), "regardless of the spatial size of the feature maps". Global attention reads all H × W positions. → <a href="4-detr-hungarian.html">1.4</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="9462345">
+  <p class="prompt">In DINO's contrastive denoising, the copies with larger noise are trained to reconstruct the ground-truth box, and the copies with small noise are trained to answer "no object".</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False, the two are swapped. "Small-noise copies → reconstruct the GT. Larger-noise copies → 'no object'." The larger-noise copies are the near-duplicates the model must learn to reject. → <a href="5-dn-detr-dino.html">1.5</a></div>
+</div>
+
+<div class="q" data-correct="t" data-id="f0714a4">
+  <p class="prompt">The slides report that DINO reaches 49.0 AP with a ResNet-50 in 12 epochs, 40× fewer epochs than the original DETR.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. "DINO (2022) bundled the fixes: 49.0 AP in 12 epochs with R50 — 40× fewer epochs than DETR." DETR needs 500. → <a href="5-dn-detr-dino.html">1.5</a></div>
+</div>
+
+<div class="q" data-correct="t" data-id="d6596db">
+  <p class="prompt">In Varifocal Loss, the target for the ground-truth class is the IoU between the predicted box and the ground-truth box, not simply 1.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. "q = IoU(pred, GT) for the GT class; q = 0 elsewhere." That is how the class score comes to mean "good box". → <a href="6-rt-detr.html">1.6</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="7f36020">
+  <p class="prompt">To reach real-time speed, RT-DETR gives up Hungarian matching and removes duplicate boxes with NMS, as YOLO does.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. "Same one-to-one assignment as DETR; no NMS at test time." Its speed comes from the hybrid encoder, and from running fewer decoder layers when needed. → <a href="6-rt-detr.html">1.6</a></div>
+</div>
+
+<h2>Part B: Multiple choice</h2>
+
+<div class="q" data-correct="c" data-id="f89e6c6">
+  <p class="prompt">A DETR is trained on a dataset with K object classes. How many class scores does it output per query?</p>
+  <div class="opts">
+    <button data-opt="a">K, one per object class</button>
+    <button data-opt="b">N = 100, one per query</button>
+    <button data-opt="c">K + 1: the extra one is "no object" (∅)</button>
+    <button data-opt="d">4: cx, cy, w, h</button>
+  </div>
+  <div class="explain">"Linear → softmax over K + 1 classes (∅ = no object)." Without the extra class, a query that finds nothing would have no answer to give. Option d is the box head. → <a href="4-detr-hungarian.html">1.4</a></div>
+</div>
+
+<div class="q" data-correct="a" data-id="b82ed86">
+  <p class="prompt">What does one query attend to in Deformable DETR's attention?</p>
+  <div class="opts">
+    <button data-opt="a">A small set of learned sample points around its reference point, on every feature level</button>
+    <button data-opt="b">Every pixel of the coarsest feature map</button>
+    <button data-opt="c">Every pixel of every feature level</button>
+    <button data-opt="d">Only the ground-truth boxes of the image</button>
+  </div>
+  <div class="explain">"Attend to a small set of sampled points around reference locations rather than all image tokens." Option b is the original DETR. Option c is the "naive multi-scale attention" the slides call even worse. → <a href="4-detr-hungarian.html">1.4</a></div>
+</div>
+
+<div class="q" data-correct="d" data-id="2bc2fbb">
+  <p class="prompt">According to the slides, why do denoising queries make training faster and more stable?</p>
+  <div class="opts">
+    <button data-opt="a">They replace the encoder, so each step costs less</button>
+    <button data-opt="b">They raise the number of queries used at inference</button>
+    <button data-opt="c">They remove the need for a box loss</button>
+    <button data-opt="d">Their targets are fixed while the Hungarian assignments still flip</button>
+  </div>
+  <div class="explain">"Fixed targets while Hungarian assignments still flip → faster, stabler training." Denoising queries are training-only, so b is wrong. → <a href="5-dn-detr-dino.html">1.5</a></div>
+</div>
+
+<div class="q" data-correct="b" data-id="0e42f10">
+  <p class="prompt">In DINO's mixed query selection, what comes from the encoder and what stays learned?</p>
+  <div class="opts">
+    <button data-opt="a">Position and content both come from the encoder</button>
+    <button data-opt="b">The anchor boxes (position) come from the top-K encoder outputs; the content embedding stays learned</button>
+    <button data-opt="c">The content comes from the encoder; the positions stay learned</button>
+    <button data-opt="d">Both stay learned, as in the original DETR</button>
+  </div>
+  <div class="explain">"Anchor boxes (position) = top-K encoder outputs; content embedding stays learned — encoder content is still ambiguous." Option a is what the slides say of RT-DETR ("positions + content"). → <a href="5-dn-detr-dino.html">1.5</a></div>
+</div>
+
+<div class="q" data-correct="d" data-id="c561cbc">
+  <p class="prompt">RT-DETR's uncertainty of an encoder token is U = ‖P − C‖. What are P and C?</p>
+  <div class="opts">
+    <button data-opt="a">The predicted box and the ground-truth box</button>
+    <button data-opt="b">The position embedding and the content embedding</button>
+    <button data-opt="c">The precision and the confidence threshold</button>
+    <button data-opt="d">The box quality and the class score</button>
+  </div>
+  <div class="explain">U is the "gap between box quality P and class score C". Tokens with a high score and a low U are chosen as the 300 initial queries. → <a href="6-rt-detr.html">1.6</a></div>
+</div>
+
+<div class="q" data-correct="a" data-id="d58dd96">
+  <p class="prompt">What does Varifocal Loss do with an easy background prediction (q = 0, small score p)?</p>
+  <div class="opts">
+    <button data-opt="a">Weights it by α·p<sup>γ</sup>, so it is almost silent</button>
+    <button data-opt="b">Weights it by q, so good boxes matter most</button>
+    <button data-opt="c">Gives every negative the same loss, whatever p is</button>
+    <button data-opt="d">Trains its score toward the IoU of its box</button>
+  </div>
+  <div class="explain">Negatives: "α·p^γ weight (0.75, 2): easy background is almost silent." Options b and d describe the positive branch (q &gt; 0). → <a href="6-rt-detr.html">1.6</a></div>
+</div>
+
+<h2>Part C: Short answer</h2>
+
+<div class="q written" data-id="bac7fe5">
+  <p class="prompt">The original DETR.</p>
+  <div class="part">
+    <p class="pp">(a) State what DETR's two heads output for each query, and what the Hungarian loss adds up.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Class head: a score for each of K + 1 classes, the extra one being "no object"</li>
+      <li>Box head: a 3-layer MLP giving a normalized box (cx, cy, w, h)</li>
+      <li>Loss: a classification loss for every query</li>
+      <li>Plus a box loss (L1 distance and GIoU) only for queries matched to a real object</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Name the three limitations of the original DETR on the slides, and for each one a later fix.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Slow convergence (300–500 epochs): fixed by denoising queries, anchor-box queries, or queries initialised from encoder features</li>
+      <li>Small objects (single-scale, coarse features): fixed by multi-scale deformable attention</li>
+      <li>Computation (global attention over many tokens is expensive): fixed by deformable attention's few sampled points, or RT-DETR's hybrid encoder</li>
+    </ul>
+  </div>
+  <div class="explain">→ <a href="4-detr-hungarian.html">1.4</a> and <a href="5-dn-detr-dino.html">1.5</a></div>
+</div>
+
+<div class="q written" data-id="446717a">
+  <p class="prompt">From DETR to DINO.</p>
+  <div class="part">
+    <p class="pp">(a) For each of Deformable DETR, DAB-DETR and DN-DETR, give the problem it attacks and its fix.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Deformable DETR: global attention, O(HW²) and single scale. Fix: deformable attention, a few sampled points, multi-scale</li>
+      <li>DAB-DETR: queries carry no geometry. Fix: queries are 4-D anchor boxes, refined per decoder layer</li>
+      <li>DN-DETR: Hungarian assignment is unstable early. Fix: denoising queries that reconstruct noised GT boxes</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) State what DINO adds on top of these, and the result the slides report for it.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Contrastive denoising: larger-noise copies must answer "no object" (rejecting near-duplicates)</li>
+      <li>Mixed query selection: anchor positions from the top-K encoder outputs, content embedding learned</li>
+      <li>Look forward twice: a layer's box update also gets gradient from the next layer's loss</li>
+      <li>49.0 AP in 12 epochs with ResNet-50: 40× fewer epochs than DETR</li>
+    </ul>
+  </div>
+  <div class="explain">→ <a href="5-dn-detr-dino.html">1.5</a></div>
+</div>
+
+<div class="q written" data-id="5ecfdf8">
+  <p class="prompt">RT-DETR against a YOLO-style detector.</p>
+  <div class="part">
+    <p class="pp">(a) Write RT-DETR's loss for a matched query, and explain the role of Varifocal Loss, the denoising groups and deep supervision in its training.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>L = VFL + 5·L1 + 2·L_GIoU</li>
+      <li>VFL trains the class score toward the box's IoU, so ranking by score ranks by box quality</li>
+      <li>Denoising groups: 200 noised GT queries with a reconstruction loss; they stabilise training and are dropped at inference</li>
+      <li>Deep supervision: a loss on the encoder's top-K outputs and after each decoder layer</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Explain how each of the two detectors ends with one box per object, and what each lets you tune at deployment.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>YOLO-style: dense predictions, many candidates per object, reduced by NMS after the network</li>
+      <li>Its NMS thresholds must be tuned for deployment</li>
+      <li>RT-DETR: one-to-one Hungarian matching in training, so no NMS at test time</li>
+      <li>Its lever: the number of decoder layers (1–6) trades accuracy for speed without retraining</li>
+    </ul>
+  </div>
+  <div class="explain">→ <a href="6-rt-detr.html">1.6</a> and <a href="4-detr-hungarian.html">1.4</a></div>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="index.html">← Module 1</a><a href="../missed.html">Review what I missed →</a></nav>
+
+</main>
+</body>
+</html>

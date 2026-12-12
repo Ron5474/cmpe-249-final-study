@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>4.3 Monodepth2: depth from video without labels</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m4-3" data-path="m4/3-monodepth2.html" data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 4</a> › Topic 3 of 4</p>
+<p class="kicker">Module 4 · Self-supervised depth · slides L20 p30–35</p>
+<h1>Monodepth2: depth from video without labels</h1>
+<p class="subtitle">If the depth and the camera motion are right, one video frame can be rebuilt from its neighbours. The rebuilding error is the teacher.</p>
+
+<div class="fit">
+  <b class="hd">Where this fits</b>
+  <div class="flow"><span>3D scene</span><i>→</i><span>Camera projection</span><i>→</i><span>Image</span><i>→</i><span class="here">Depth network, trained from video alone</span><i>→</i><span>Depth map</span><i>→</i><span>Back to 3D</span></div>
+  <dl>
+    <dt>Builds on</dt><dd><a href="1-projective-geometry.html">Projective geometry</a>: K⁻¹ lifts a pixel to 3D, K projects it back. <a href="2-depth-types-gt-metrics.html">Topic 2</a>: relative vs metric depth.</dd>
+    <dt>Feeds</dt><dd>The <a href="4-foundation-depth.html">foundation models</a>, which avoid labels in a different way.</dd>
+    <dt>Why driving needs it</dt><dd>LiDAR labels are expensive. Every car records video for free.</dd>
+  </dl>
+</div>
+
+<details class="layer" open>
+<summary><span class="ln">1</span>Big picture</summary>
+
+<p>Supervised depth needs a LiDAR beside every training camera. Monodepth2 is a "self-supervised neural network that learns to estimate depth from monocular video sequences without requiring any ground-truth depth labels." <span class="tag">L20 p30</span></p>
+<p>It treats depth as a <strong>view synthesis</strong> problem: "if the model can accurately predict the depth of the current frame and the camera's movement (pose), it can reconstruct the current frame by warping adjacent frames." So the network guesses depth and motion, rebuilds the frame from a neighbour, and is scored on how well the rebuilt frame matches the real one.</p>
+
+<div class="demo">
+  <b class="hd">Demo: rebuild a frame from its neighbour</b>
+  <canvas id="vs"></canvas>
+  <div class="ctl">
+    <label>Guessed depth of the wall <input type="range" id="vs-d" min="4" max="30" value="6" step="0.5"></label>
+    <label>Guessed camera movement <input type="range" id="vs-t" min="0.25" max="1" value="0.5" step="0.05"></label>
+  </div>
+  <p class="read" id="vs-read"></p>
+  <p class="note">Find the depth where the error row goes blank. Then double the camera movement: the blank moves to double the depth. <span class="tag add">toy</span> One-row images of a flat wall 10 m away; the camera slid 0.5 m sideways between the frames; error is a plain absolute difference.</p>
+</div>
+
+<p>That second slider is the catch. "No depth labels, but no metric scale either: self-supervised depth is correct only up to one global factor." <span class="tag">L20 p30</span> The output is <a href="2-depth-types-gt-metrics.html">relative depth</a>.</p>
+
+<div class="q" data-correct="t" data-id="b5a82a7">
+  <p class="prompt">Monodepth2 uses no ground-truth depth during training; its training signal is how well a frame can be rebuilt from neighbouring frames.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. Depth and pose are predicted, the neighbour is warped, and the photometric difference to the real frame is minimized.</div>
+</div>
+
+<div class="q" data-correct="f" data-id="527b707">
+  <p class="prompt">Because it trains on real driving video, Monodepth2 outputs depth in true metres.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. It "is correct only up to one global factor". A scene twice as large with twice the camera motion produces the same video.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">2</span>How it works</summary>
+
+<h3>The training loop</h3>
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 64" role="img" aria-label="Monodepth2 pipeline: frames, DepthNet, PoseNet, warp, loss">
+    <g data-s="1"><rect class="d-box" x="2" y="10" width="122" height="44" rx="4"/><text class="d-text" x="63" y="29" text-anchor="middle">Frames</text><text class="d-small" x="63" y="45" text-anchor="middle">I(t−1), I(t), I(t+1)</text></g>
+    <path class="d-line" d="M124 32h17"/>
+    <g data-s="2"><rect class="d-box" x="141" y="10" width="122" height="44" rx="4"/><text class="d-text" x="202" y="29" text-anchor="middle">DepthNet</text><text class="d-small" x="202" y="45" text-anchor="middle">→ depth D(t)</text></g>
+    <path class="d-line" d="M263 32h17"/>
+    <g data-s="3"><rect class="d-box" x="280" y="10" width="122" height="44" rx="4"/><text class="d-text" x="341" y="29" text-anchor="middle">PoseNet</text><text class="d-small" x="341" y="45" text-anchor="middle">(I(t), I(s)) → pose T</text></g>
+    <path class="d-line" d="M402 32h17"/>
+    <g data-s="4"><rect class="d-box" x="419" y="10" width="122" height="44" rx="4"/><text class="d-text" x="480" y="29" text-anchor="middle">Warp</text><text class="d-small" x="480" y="45" text-anchor="middle">source → target view</text></g>
+    <path class="d-line" d="M541 32h15"/>
+    <g data-s="5"><rect class="d-box" x="556" y="10" width="122" height="44" rx="4"/><text class="d-text" x="617" y="29" text-anchor="middle">Loss</text><text class="d-small" x="617" y="45" text-anchor="middle">photometric + smooth</text></g>
+  </svg>
+  <div class="step" data-label="Frames"><h4>Three consecutive frames</h4><p>The middle one, I(t), is the <em>target</em>. Its neighbours I(t−1) and I(t+1) are the <em>sources</em>. <span class="tag">L20 p30</span></p></div>
+  <div class="step" data-label="DepthNet"><h4>DepthNet: one image in, one depth map out</h4><p>"A ResNet-18 U-Net architecture predicts a depth map D(t) for the target frame." One depth per pixel.</p></div>
+  <div class="step" data-label="PoseNet"><h4>PoseNet: how did the camera move?</h4><p>"Another ResNet-18 network takes the target frame and a source frame (stacked as 6 channels) to predict the 6-DoF relative camera pose T between them." Six channels: two RGB images stacked. <span class="tag add">added for intuition</span> 6-DoF: three rotations plus three translations.</p></div>
+  <div class="step" data-label="Warp"><h4>View synthesis: warp the source into the target view</h4><p class="formula">p_s ~ K · T_t→s · D_t(p_t) · K⁻¹ · p_t
+I_s→t(p_t) = I_s⟨p_s⟩</p><p>Read right to left. K⁻¹ p_t turns target pixel p_t into a ray. D_t(p_t) picks the 3D point on it. T_t→s moves that point into the source camera's frame. K projects it to source pixel p_s. The colour there is copied back. p_s is fractional, so the colour is interpolated: <em>bilinear sampling</em>, written ⟨ ⟩. <span class="tag">L20 p31</span></p></div>
+  <div class="step" data-label="Loss"><h4>Compare the rebuilt frame with the real one</h4><p class="formula">L = μ · L_p + λ · L_s</p><p>L_p is the photometric loss, μ the auto-mask, L_s the smoothness term. <span class="tag add">my inference</span> One loss trains both networks: wrong depth or wrong pose both spoil the rebuilt frame. <span class="tag">L20 p34</span></p></div>
+</div>
+
+<div class="drill order" data-answer="Three frames|DepthNet: depth of the target|PoseNet: pose to each source|Warp sources into the target view|Photometric error|Minimum over sources, auto-mask|Add smoothness">
+  <p class="prompt"><strong>Rebuild the loop.</strong> Tap the stages in order.</p>
+</div>
+
+<h3>Photometric error: how different are two images?</h3>
+<div class="formula">pe(I_a, I_b) = (α/2) · (1 − SSIM(I_a, I_b)) + (1 − α) · ‖I_a − I_b‖₁
+α = 0.85</div>
+<p><strong>SSIM</strong> (structural similarity index) "measures perceptual differences in lighting and structure". The <strong>L1</strong> term is "the absolute per-pixel color difference". The mix is "heavily favoring SSIM". <span class="tag">L20 p32</span></p>
+<p>The slides number four parts: 1) view synthesis, 2) photometric error, 3) minimum over sources + auto-masking, 4) edge-aware smoothness and total loss. <span class="tag">L20 p31–35</span> <span class="tag add">added for intuition</span> Below, the three mechanisms of parts 3 and 4 are called "fixes"; the slides do not use that word.</p>
+
+<h3>Fix 1: minimum over sources, for occlusion</h3>
+<div class="formula">L_p = min over s ∈ {t−1, t+1} of  pe(I_t, I_s→t)</div>
+<p>"Instead of averaging the photometric error from both the previous and next frames, it takes the minimum error." <span class="tag">L20 p33</span></p>
+
+<div class="demo">
+  <b class="hd">Demo: a pixel hidden in one source frame</b>
+  <div class="ctl"><span class="seg" id="mn-mode"><button data-v="avg" class="on">Average the two sources</button><button data-v="min">Minimum (Monodepth2)</button></span></div>
+  <canvas id="mn"></canvas>
+  <p class="read" id="mn-read"></p>
+  <p class="note">Depth and pose are exactly right here. The wall beside the post was hidden behind it in one neighbour, so that neighbour supplies the post's colour and a large error. The other neighbour sees the wall. <span class="tag add">toy</span> One-row images, a post 5 m away in front of a wall 20 m away, camera sliding sideways.</p>
+</div>
+
+<h3>Fix 2: auto-masking, for pixels that do not move</h3>
+<div class="formula">μ = [ min_s pe(I_t, I_s→t)  &lt;  min_s pe(I_t, I_s) ]</div>
+<p>A binary mask. It is 1 "only if the warped image I_s→t has a lower photometric error than the unwarped, original source image I_s". It drops "static scenes (if the camera isn't moving)" and "objects moving at the exact same speed as the camera (like a car driving steadily ahead)". <span class="tag">L20 p33</span></p>
+
+<div class="demo">
+  <b class="hd">Demo: what the auto-mask throws away</b>
+  <div class="ctl"><span class="seg" id="am-mode"><button data-v="move" class="on">Camera moving, car parked</button><button data-v="stop">Camera stopped</button><button data-v="pace">Car keeps pace with camera</button></span></div>
+  <canvas id="am"></canvas>
+  <p class="read" id="am-read"></p>
+  <p class="note">A pixel is kept only where warping beats doing nothing. <span class="tag add">added for intuition</span> Without the mask, a car that keeps pace looks like something that never shifts between frames, which is what an infinitely distant object does; the network would learn to push it far away. <span class="tag add">toy</span> Same one-row world; the car is 8 m away.</p>
+</div>
+
+<div class="q" data-correct="b" data-id="e407a65">
+  <p class="prompt">What does PoseNet take in, and what does it output?</p>
+  <div class="opts">
+    <button data-opt="a">One frame; a depth map</button>
+    <button data-opt="b">The target and one source frame stacked as 6 channels; the 6-DoF relative camera pose</button>
+    <button data-opt="c">Three frames; the camera intrinsics K</button>
+    <button data-opt="d">A depth map; the warped source image</button>
+  </div>
+  <div class="explain">Option a is DepthNet. K is given, not predicted. The warp is a fixed geometric step, not a network.</div>
+</div>
+
+<div class="q" data-correct="c" data-id="aef4f37">
+  <p class="prompt">A patch of road is hidden behind a pole in frame t−1 but visible in frame t+1. Which mechanism stops that patch from being penalized?</p>
+  <div class="opts">
+    <button data-opt="a">Auto-masking</button>
+    <button data-opt="b">Edge-aware smoothness</button>
+    <button data-opt="c">Minimum over sources</button>
+    <button data-opt="d">The SSIM term</button>
+  </div>
+  <div class="explain">The minimum "selects the valid, unoccluded view". Auto-masking is about pixels that do not move between frames, not about occlusion.</div>
+</div>
+
+<div class="q" data-correct="d" data-id="e40acd6">
+  <p class="prompt">When is the auto-mask μ equal to 1 (pixel kept)?</p>
+  <div class="opts">
+    <button data-opt="a">When the pixel lies on an image edge</button>
+    <button data-opt="b">When the pixel is visible in both source frames</button>
+    <button data-opt="c">When the unwarped source matches the target better than the warped source</button>
+    <button data-opt="d">When the warped source matches the target better than the unwarped source</button>
+  </div>
+  <div class="explain">μ = 1 only if warping lowers the error. Option c is the opposite case: a static camera or a same-speed object, which is dropped.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">3</span>Exam detail</summary>
+
+<h3>Fix 3: edge-aware smoothness, and the total loss</h3>
+<div class="formula">L_s = |∂x d*_t| · e^(−|∂x I_t|)  +  |∂y d*_t| · e^(−|∂y I_t|)
+d*  = d / d̄
+L   = μ · L_p + λ · L_s        λ = 0.001</div>
+<svg class="diagram" viewBox="0 0 680 150" role="img" aria-label="Edge-aware smoothness: the weight drops to zero at an image edge, so depth may jump there">
+  <text class="d-small" x="6" y="30">image brightness I</text>
+  <path class="d-line" d="M150 38H400V14H660"/>
+  <text class="d-small" x="6" y="78">weight e^(−|∂I|)</text>
+  <path class="d-accent" d="M150 62H388L400 92L412 62H660"/>
+  <text class="d-acc-text" x="418" y="94">≈ 0 at the edge: no penalty</text>
+  <text class="d-small" x="6" y="126">depth allowed</text>
+  <path class="d-line" d="M150 134C240 130 330 126 400 124V108C480 106 580 104 660 102"/>
+  <path class="d-dash" d="M400 8V142"/>
+  <text class="d-small" x="160" y="54">flat surface: weight 1, depth must be smooth</text>
+</svg>
+<p class="caption">∂x means "change from one pixel to the next, left to right"; ∂y the same, top to bottom.</p>
+<ul>
+  <li><strong>Smoothness</strong> "regularizes the depth map to prevent noisy predictions. It penalizes large gradients in the mean-normalized inverse depth". <span class="tag">L20 p34</span></li>
+  <li><strong>Edge-aware:</strong> where the image has "a sharp color change" (the edge of a building), the weight is near zero. The depth map may "have sharp jumps at physical object boundaries" but must "be smooth across flat surfaces".</li>
+  <li><span class="tag add">added precision</span> Here d is <em>inverse</em> depth (1/depth), and d̄ is its mean over the image.</li>
+</ul>
+
+<h3>Each mechanism and the failure it fixes</h3>
+<div class="compare" data-title="Pick two mechanisms" data-a="Minimum over sources" data-b="Auto-masking">
+<script type="application/json">
+{"axes":["What it does","Failure it fixes","Formula or number"],
+ "items":{
+  "Photometric error":["Measures how visually different the real target frame is from the one synthesized from a source frame","None: it is the training signal itself, standing in for depth labels","pe = (α/2)(1 − SSIM) + (1 − α)·L1 with α = 0.85, 'heavily favoring SSIM'"],
+  "Minimum over sources":["Per pixel, takes the smaller of the two sources' errors 'instead of averaging'","Occlusion: 'a pixel is hidden in frame t−1 but visible in t+1'. The minimum 'selects the valid, unoccluded view'","L_p = min over s ∈ {t−1, t+1} of pe(I_t, I_s→t)"],
+  "Auto-masking":["A binary mask: 1 only if the warped source has a lower error than the unwarped source","A camera that is not moving, and objects moving at the same speed as the camera; both would corrupt depth learning","μ = [ min pe(I_t, I_s→t) < min pe(I_t, I_s) ]"],
+  "Edge-aware smoothness":["Penalizes large gradients of mean-normalized inverse depth, except where the image itself has an edge","Noisy depth maps, while still allowing sharp jumps at object boundaries","L_s = |∂x d*| e^(−|∂x I|) + |∂y d*| e^(−|∂y I|), weighted by λ = 0.001"]}}
+</script>
+</div>
+
+<h3>Numbers and limits</h3>
+<div class="scroll"><table>
+  <tr><th>Item</th><th>Value on the slides</th></tr>
+  <tr><td>Networks</td><td>DepthNet: ResNet-18 U-Net. PoseNet: another ResNet-18</td></tr>
+  <tr><td>PoseNet input and output</td><td>Target + source "stacked as 6 channels"; 6-DoF relative pose</td></tr>
+  <tr><td>Frames</td><td>I(t−1), I(t), I(t+1)</td></tr>
+  <tr><td>Weights</td><td>α = 0.85 (SSIM vs L1); λ = 0.001 (smoothness)</td></tr>
+  <tr><td>Scale</td><td>"Correct only up to one global factor"</td></tr>
+</table></div>
+<p class="aside"><span class="tag">adjacent, skim</span> Timeline (L20 p27): LiDAR-supervised models went from AbsRel 0.203 (Eigen, 2014) to 0.058 (AdaBins, 2021) on KITTI. Monodepth2 (2019) reached 0.115 "without using depth ground truth during training".</p>
+
+<div class="q written" data-id="826325a">
+  <p class="prompt">Your team has thousands of hours of dash-cam video and no LiDAR.</p>
+  <div class="part">
+    <p class="pp">(a) Explain how Monodepth2 gets a training signal without depth labels.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>DepthNet predicts a depth map for the target frame</li>
+      <li>PoseNet predicts the relative camera pose between the target and a source frame</li>
+      <li>Depth, pose and K warp the source frame into the target view (view synthesis)</li>
+      <li>The photometric difference (SSIM + L1) between the real and synthesized target is minimized</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) For minimum over sources and for auto-masking, state what each does and the failure it fixes.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Minimum: per pixel, take the lower error of the two sources instead of the average</li>
+      <li>It fixes occlusion: a pixel hidden in one source but visible in the other</li>
+      <li>Auto-mask: keep a pixel only if the warped source beats the unwarped source</li>
+      <li>It drops a static camera and objects moving at the camera's speed</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Explain the edge-aware smoothness term, and give one limit of the whole method.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>It penalizes gradients of (mean-normalized inverse) depth, to prevent noisy predictions</li>
+      <li>The penalty is weighted by e^(−|image gradient|): depth may jump at image edges, and must be smooth on flat surfaces</li>
+      <li>Limit: no metric scale; depth is correct only up to one global factor</li>
+    </ul>
+  </div>
+  <div class="explain"><span class="tag add">added for intuition</span> Pattern for the whole topic: one training signal (photometric error) and three guards on it. Occlusion, non-moving pixels and noise are the three ways the signal lies.</div>
+</div>
+</details>
+
+<div class="dots">
+  <b class="hd">Connect the dots</b>
+  <ul>
+    <li><strong>The warp is topic 1 twice:</strong> <a href="1-projective-geometry.html">back-project</a> with K⁻¹ and a depth, then project with K.</li>
+    <li><strong>The output is relative depth.</strong> It needs a scale before driving use, as in <a href="2-depth-types-gt-metrics.html">topic 2</a>.</li>
+    <li><strong>Learning without labels</strong> returns in <a href="4-foundation-depth.html">topic 4</a>: DINOv2 matches two views of one image, Depth Anything learns from a teacher's pseudo-labels.</li>
+    <li><strong>Camera motion between frames</strong> also matters in temporal BEV: "ego motion aligns temporal features". See <a href="../m5/4-bevformer.html">BEVFormer</a>.</li>
+  </ul>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="2-depth-types-gt-metrics.html">← Depth types, ground truth, metrics</a><a href="4-foundation-depth.html">Next: foundation models for depth →</a></nav>
+
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  // A one-row toy world. Depth is "forward", x is sideways, the camera slides along x.
+  var W = 120, F = 100, C = 60, ZB = 20;                       // strip width (px), focal length (px), centre, wall depth (m)
+  function texWall(x) { return 0.5 + 0.28 * Math.sin(1.9 * x + 0.7) + 0.17 * Math.sin(4.7 * x + 2) + 0.1 * Math.sin(10.3 * x + 0.3); }
+  function texObj(x) { return 0.5 + 0.5 * Math.sin(9 * x); }
+  // What a camera at camX sees at (fractional) pixel p. obj = {x0, x1, z} or null; zb = wall depth.
+  // Intensity: wall 0.05..0.6, object 0.72..1. Also returns the depth of the surface hit.
+  function see(camX, p, obj, zb) {
+    var m = (p - C) / F;
+    if (obj) { var xo = camX + m * obj.z; if (xo >= obj.x0 && xo <= obj.x1) return { s: 0.72 + 0.28 * texObj(xo - obj.x0), z: obj.z }; }
+    return { s: 0.05 + 0.55 * Math.max(0, Math.min(1, texWall(camX + m * zb))), z: zb };
+  }
+  function strip(ctx, x, y, w, h, fn) {
+    var cw = w / W;
+    for (var i = 0; i < W; i++) { ctx.fillStyle = fn(i); ctx.fillRect(x + i * cw, y, cw + 0.6, h); }
+  }
+  function tones() {
+    var bg = FG.css("--bg"), fg = FG.css("--fg"), ac = FG.css("--accent"), bad = FG.css("--bad");
+    return {
+      img: function (s) { return s < 0.66 ? FG.mix(bg, fg, 0.08 + 1.1 * s) : FG.mix(bg, ac, 0.45 + 0.55 * (s - 0.72) / 0.28); },
+      err: function (e) { return FG.mix(bg, bad, Math.min(1, 3 * e)); }
+    };
+  }
+  // Lays out labelled rows: label beside the strip on wide screens, above it on phones.
+  function rows(ctx, w, h, list) {
+    var narrow = w < 460, lw = narrow ? 0 : 200, x0 = narrow ? 6 : lw + 8, sw = w - x0 - 6, rh = h / list.length;
+    ctx.font = "12px sans-serif"; ctx.textBaseline = "middle";
+    list.forEach(function (r, i) {
+      var sh = narrow ? rh * 0.42 : rh * 0.62, y = rh * i + (narrow ? rh * 0.5 : (rh - sh) / 2);
+      ctx.fillStyle = FG.css("--muted"); ctx.textAlign = narrow ? "left" : "right";
+      ctx.fillText(r[0], narrow ? x0 : lw, narrow ? rh * i + rh * 0.27 : rh * i + rh / 2);
+      strip(ctx, x0, y, sw, sh, r[1]);
+      ctx.strokeStyle = FG.css("--rule"); ctx.lineWidth = 1; ctx.strokeRect(x0 + 0.5, y + 0.5, sw - 1, sh - 1);
+    });
+  }
+
+  // ---- rebuild a frame from its neighbour ----
+  var cv = document.getElementById("vs"), ds = document.getElementById("vs-d"), ts = document.getElementById("vs-t"),
+      read = document.getElementById("vs-read");
+  var ZT = 10, B = 0.5;                                         // true wall depth and true camera movement
+  var redraw = FG.canvas(cv, function (ctx, w, h) {
+    var T = tones(), D = +ds.value, Tg = +ts.value, shift = F * Tg / D, sum = 0;
+    var tgt = [], reb = [], err = [];
+    for (var i = 0; i < W; i++) {
+      tgt[i] = see(0, i, null, ZT).s; reb[i] = see(B, i - shift, null, ZT).s;
+      err[i] = Math.abs(tgt[i] - reb[i]); sum += err[i];
+    }
+    rows(ctx, w, h, [
+      ["real frame t (target)", function (i) { return T.img(tgt[i]); }],
+      ["neighbour frame (source)", function (i) { return T.img(see(B, i, null, ZT).s); }],
+      ["frame t rebuilt from the source", function (i) { return T.img(reb[i]); }],
+      ["error: |real − rebuilt|", function (i) { return T.err(err[i]); }]
+    ]);
+    var mean = sum / W;
+    read.textContent = "Guess: wall " + D.toFixed(1) + " m away, camera moved " + Tg.toFixed(2) + " m  →  shift each pixel by " + shift.toFixed(1) + " px (true shift 5.0 px)\n" +
+      "Mean photometric error: " + mean.toFixed(3) + (mean < 0.004 ? "   ← rebuilt frame matches" : "") + "\n" +
+      "Error is zero whenever depth ÷ movement = 20, for example 10 m with 0.5 m, or 20 m with 1 m.";
+  }, function (w) { return w < 460 ? 0.72 : 0.3; });
+  ds.addEventListener("input", redraw); ts.addEventListener("input", redraw);
+
+  // ---- shared: warp both sources into the target with the true depth and true pose ----
+  // cams = [camX(t-1), camX(t), camX(t+1)], objs = the object in each of the three frames (it may move), zb = wall depth
+  function warpAll(cams, objs) {
+    var out = { tgt: [], src: [[], []], warp: [[], []], ew: [[], []], eu: [[], []] };
+    for (var i = 0; i < W; i++) {
+      var t = see(cams[1], i, objs[1], ZB);
+      out.tgt[i] = t.s;
+      [0, 2].forEach(function (k, j) {
+        var ps = i - F * (cams[k] - cams[1]) / t.z;               // where target pixel i lands in the source
+        out.src[j][i] = see(cams[k], i, objs[k], ZB).s;
+        out.warp[j][i] = see(cams[k], ps, objs[k], ZB).s;
+        out.ew[j][i] = Math.abs(t.s - out.warp[j][i]);            // error of the warped source
+        out.eu[j][i] = Math.abs(t.s - out.src[j][i]);             // error of the unwarped source
+      });
+    }
+    return out;
+  }
+
+  // ---- a pixel hidden in one source frame ----
+  var cv2 = document.getElementById("mn"), read2 = document.getElementById("mn-read"), mode = "avg";
+  var POST = { x0: -0.4, x1: 0.4, z: 5 };
+  var redraw2 = FG.canvas(cv2, function (ctx, w, h) {
+    var T = tones(), r = warpAll([-0.5, 0, 0.5], [POST, POST, POST]), comb = [], blamed = 0;
+    for (var i = 0; i < W; i++) {
+      comb[i] = mode === "avg" ? (r.ew[0][i] + r.ew[1][i]) / 2 : Math.min(r.ew[0][i], r.ew[1][i]);
+      if (comb[i] > 0.04) blamed++;
+    }
+    rows(ctx, w, h, [
+      ["real frame t (target)", function (i) { return T.img(r.tgt[i]); }],
+      ["frame t−1 warped to t", function (i) { return T.img(r.warp[0][i]); }],
+      ["frame t+1 warped to t", function (i) { return T.img(r.warp[1][i]); }],
+      ["error using t−1", function (i) { return T.err(r.ew[0][i]); }],
+      ["error using t+1", function (i) { return T.err(r.ew[1][i]); }],
+      [mode === "avg" ? "loss: average of the two" : "loss: minimum of the two", function (i) { return T.err(comb[i]); }]
+    ]);
+    read2.textContent = mode === "avg"
+      ? "Average: " + blamed + " wall pixels beside the post are penalized, although their depth is correct."
+      : "Minimum: " + blamed + " pixels are penalized. Each pixel uses the neighbour in which it was visible.";
+  }, function (w) { return w < 460 ? 1.05 : 0.4; });
+  FG.seg(document.getElementById("mn-mode"), function (v) { mode = v; redraw2(); });
+
+  // ---- what the auto-mask throws away ----
+  var cv3 = document.getElementById("am"), read3 = document.getElementById("am-read"), scen = "move";
+  function car(dx) { return { x0: -0.8 + dx, x1: 0.8 + dx, z: 8 }; }
+  var redraw3 = FG.canvas(cv3, function (ctx, w, h) {
+    var T = tones(), ok = FG.css("--ok"), rule = FG.css("--rule");
+    var cams = scen === "stop" ? [0, 0, 0] : [-0.5, 0, 0.5];
+    var objs = scen === "pace" ? [car(-0.5), car(0), car(0.5)] : [car(0), car(0), car(0)];
+    var r = warpAll(cams, objs), ew = [], eu = [], keep = [], kept = 0, carKept = 0, carPx = 0;
+    for (var i = 0; i < W; i++) {
+      ew[i] = Math.min(r.ew[0][i], r.ew[1][i]); eu[i] = Math.min(r.eu[0][i], r.eu[1][i]);
+      keep[i] = ew[i] < eu[i]; if (keep[i]) kept++;
+      if (r.tgt[i] > 0.66) { carPx++; if (keep[i]) carKept++; }
+    }
+    rows(ctx, w, h, [
+      ["real frame t (target)", function (i) { return T.img(r.tgt[i]); }],
+      ["frame t+1, as recorded", function (i) { return T.img(r.src[1][i]); }],
+      ["frame t+1 warped to t", function (i) { return T.img(r.warp[1][i]); }],
+      ["error if warped", function (i) { return T.err(ew[i]); }],
+      ["error if left unwarped", function (i) { return T.err(eu[i]); }],
+      ["mask μ: filled = kept", function (i) { return keep[i] ? ok : rule; }]
+    ]);
+    read3.textContent = (scen === "move" ? "Camera moved, car parked: warping lowers the error almost everywhere."
+      : scen === "stop" ? "Nothing moved: the unwarped frame already matches, so warping cannot beat it. The frame is ignored."
+      : "The car's pixels did not move between frames, so the unwarped frame matches them best. They are dropped; the wall is kept.") +
+      "\nμ = 1 on " + kept + " of " + W + " pixels (" + carKept + " of the car's " + carPx + ").";
+  }, function (w) { return w < 460 ? 1.05 : 0.4; });
+  FG.seg(document.getElementById("am-mode"), function (v) { scen = v; redraw3(); });
+});
+</script>
+</body>
+</html>

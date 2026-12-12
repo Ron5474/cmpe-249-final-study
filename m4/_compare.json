@@ -1,0 +1,235 @@
+[
+ {
+  "family": "Camera calibration: KITTI's three matrices",
+  "axes": [
+   "Shape",
+   "What it does",
+   "Kind"
+  ],
+  "items": {
+   "Tr_velo_to_cam": [
+    "3 × 4 (R | t), padded to 4 × 4",
+    "Euclidean transformation from the LiDAR frame to the reference camera cam0",
+    "Extrinsic: rotation plus translation"
+   ],
+   "R0_rect": [
+    "3 × 3 rotation, padded to 4 × 4",
+    "Accounts for rectification for points in the reference camera; applied after Tr_velo_to_cam",
+    "Rectification rotation"
+   ],
+   "P2": [
+    "3 × 4",
+    "Projective transformation from the rectified reference camera frame to camera 2; followed by a division by depth",
+    "Intrinsics (fx, fy, cx, cy) plus a stereo-baseline shift"
+   ]
+  }
+ },
+ {
+  "family": "Depth types",
+  "axes": [
+   "What it means",
+   "Typical supervision",
+   "Driving use"
+  ],
+  "items": {
+   "Relative depth": [
+    "Ordinal or affine depth: ordering and shape are right, global scale may be wrong",
+    "Mixed datasets, ranking, pseudo labels",
+    "Shape prior, pretraining, lifting cue"
+   ],
+   "Metric depth": [
+    "Depth in metres",
+    "LiDAR, stereo, synthetic, calibrated datasets",
+    "Range, BEV, occupancy, map"
+   ],
+   "Geometry": [
+    "Depth plus normals or 3D points",
+    "Metric depth plus surface constraints",
+    "SLAM, surface, free-space"
+   ],
+   "Video depth": [
+    "Temporally consistent depth",
+    "Video consistency losses",
+    "Tracking, mapping, data labeling"
+   ]
+  }
+ },
+ {
+  "family": "Depth metrics",
+  "axes": [
+   "What it computes",
+   "What it rewards or punishes",
+   "Direction"
+  ],
+  "items": {
+   "AbsRel": [
+    "Mean of |error| divided by the true depth",
+    "Proportional error; scale-normalized. The headline depth metric",
+    "Lower is better"
+   ],
+   "SqRel": [
+    "Mean of squared error divided by the true depth",
+    "Heavily punishes large mistakes; acts as an outlier detector",
+    "Lower is better"
+   ],
+   "RMSE": [
+    "Root of the mean squared error",
+    "Error in absolute metres; dominated by far-field errors; an indicator of metric safety",
+    "Lower is better"
+   ],
+   "RMSE_log": [
+    "Root of the mean squared difference of log depths",
+    "Log-ratio error; helps balance near and far errors",
+    "Lower is better"
+   ],
+   "δ thresholds": [
+    "Fraction of pixels whose ratio to the truth is below 1.25, 1.25² or 1.25³",
+    "How many pixels are basically correct; δ1 is accuracy-like",
+    "Higher is better"
+   ]
+  }
+ },
+ {
+  "family": "Depth training losses",
+  "axes": [
+   "Depth type it trains",
+   "What it compares",
+   "Key property"
+  ],
+  "items": {
+   "SILog loss": [
+    "Metric",
+    "Log of predicted depth against log of ground-truth depth, on valid pixels",
+    "Considers ratios, not absolute differences; a second term offsets global scale errors"
+   ],
+   "Scale-and-shift-invariant loss": [
+    "Relative",
+    "Prediction against ground truth after a least-squares scale and shift alignment, plus a gradient-matching term",
+    "Ignores scale and shift, so datasets with different units or unknown cameras can be mixed"
+   ],
+   "Photometric loss (Monodepth2)": [
+    "Depth up to one global factor",
+    "The real target frame against a neighbouring frame warped with predicted depth and pose (SSIM + L1)",
+    "Needs no depth labels at all"
+   ]
+  }
+ },
+ {
+  "family": "Ways to train a monocular depth network",
+  "axes": [
+   "Training signal",
+   "Data needed",
+   "Depth you get",
+   "Main limit"
+  ],
+  "items": {
+   "Supervised with LiDAR": [
+    "Projected LiDAR depth on the valid pixels, about 4–5% of the image",
+    "Camera images with a calibrated LiDAR",
+    "Metric, in metres",
+    "Usually camera-domain specific"
+   ],
+   "Self-supervised video (Monodepth2)": [
+    "Photometric error between a frame and its neighbours warped with predicted depth and pose",
+    "Monocular video only; no depth labels",
+    "Correct only up to one global factor",
+    "No metric scale; occlusion and non-moving pixels need the minimum and the auto-mask"
+   ],
+   "Foundation relative (Depth Anything V2)": [
+    "A large teacher's pseudo labels; the teacher is trained on about 595K synthetic images",
+    "62M+ real unlabeled images plus synthetic labels",
+    "Relative: sharp and robust",
+    "Needs a scale from intrinsics, a few LiDAR points or multi-view geometry"
+   ],
+   "Metric head on a foundation model": [
+    "Metric tuning of a relative model: ZoeDepth's metric bin head, or DA-V2-Metric-Outdoor's DPT metric head on Virtual KITTI 2",
+    "A relative foundation model plus metric data for the target domain",
+    "Metric (DA-V2-Metric-Outdoor outputs 0–80 m)",
+    "Domain and camera dependent: synthetic-to-real mismatch, intrinsics, long-range scale"
+   ]
+  }
+ },
+ {
+  "family": "Monodepth2 mechanisms",
+  "axes": [
+   "What it does",
+   "Failure it fixes",
+   "Formula or number"
+  ],
+  "items": {
+   "Photometric error": [
+    "Measures how different the real target frame is from the one synthesized from a source frame",
+    "None: it is the training signal that replaces depth labels",
+    "pe = (α/2)(1 − SSIM) + (1 − α)·L1, α = 0.85"
+   ],
+   "Minimum over sources": [
+    "Per pixel, takes the smaller of the two sources' errors instead of the average",
+    "Occlusion: a pixel hidden in one source frame but visible in the other",
+    "L_p = min over s of pe(I_t, I_s→t)"
+   ],
+   "Auto-masking": [
+    "Keeps a pixel only if the warped source has a lower error than the unwarped source",
+    "A camera that is not moving, and objects moving at the camera's speed",
+    "μ = [ min pe(I_t, I_s→t) < min pe(I_t, I_s) ]"
+   ],
+   "Edge-aware smoothness": [
+    "Penalizes gradients of mean-normalized inverse depth, except where the image has an edge",
+    "Noisy depth, while still allowing sharp jumps at object boundaries",
+    "L_s = |∂x d*| e^(−|∂x I|) + |∂y d*| e^(−|∂y I|), λ = 0.001"
+   ]
+  }
+ },
+ {
+  "family": "Teacher–student schemes: DINOv2 vs Depth Anything V2",
+  "axes": [
+   "What the teacher is",
+   "What the student matches",
+   "Labels used",
+   "What comes out"
+  ],
+  "items": {
+   "DINOv2": [
+    "A network with the student's architecture whose weights are an EMA of the student's",
+    "The teacher's output distribution for a different crop of the same image (cross-entropy)",
+    "None at all",
+    "General visual features (an encoder)"
+   ],
+   "Depth Anything V2": [
+    "A separate large depth model trained first on about 595K synthetic images",
+    "The teacher's depth predictions (pseudo labels) on 62M+ real unlabeled images",
+    "Synthetic depth for the teacher; no real depth labels for the student",
+    "Relative depth from small, base and large student models"
+   ]
+  }
+ },
+ {
+  "family": "Depth model ladder",
+  "axes": [
+   "Depth type",
+   "Core idea",
+   "Strength or limit"
+  ],
+  "items": {
+   "MiDaS / DPT": [
+    "Relative",
+    "ViT/CNN dense-prediction model trained on many mixed datasets",
+    "Robust relative geometry across many domains; not a calibrated metric sensor by itself"
+   ],
+   "Depth-Anything-V2": [
+    "Relative",
+    "DINOv2 + DPT, synthetic labels, 62M+ pseudo-labeled real images",
+    "Sharp, robust, efficient; a great pretraining and pseudo-label source"
+   ],
+   "ZoeDepth-KITTI": [
+    "Metric",
+    "Relative pretraining plus a metric bin head and domain-specific metric tuning",
+    "Makes the relative-to-metric transition explicit; no guarantee of cross-domain robustness"
+   ],
+   "DA-V2-Metric-Outdoor": [
+    "Metric",
+    "Depth-Anything-V2 encoder with a simple DPT metric head fine-tuned for outdoor depth",
+    "Open weights and a simple API; synthetic-to-real mismatch and intrinsics still need driving-specific validation"
+   ]
+  }
+ }
+]

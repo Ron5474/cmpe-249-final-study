@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Module 5 quiz, part A</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m5-quiz-a" data-path="m5/quiz-a.html" data-root="../" data-exam>
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 5</a> › Quiz, part A</p>
+<p class="kicker">Module 5 · Multi-camera BEV · about 25 minutes</p>
+<h1>Module 5 quiz, part A</h1>
+<p class="subtitle">Same three question types as the final: true/false, multiple choice, short answer with parts. All new questions.</p>
+
+<div class="win">
+<strong>What this is:</strong> the first half of the Module 5 practice set: 6 true/false, 6 multiple choice and 3 short answers on multi-camera BEV (topics 5.1 to 5.4). Part B covers occupancy. It is not the full mock. The full-format, timed mock exams across all modules are <a href="../mock-a.html">mock A</a> and <a href="../mock-b.html">mock B</a>.
+</div>
+<div class="win">
+<strong>How to use this:</strong> closed book, one sitting. Answer everything, then submit. For short answers, write every part; after you submit, reveal each rubric and tick the points you actually wrote. Anything you miss is saved to the <a href="../missed.html">review page</a>.
+</div>
+<p class="note" data-mode-note></p>
+<p class="score"></p>
+
+<h2>Part A: True / False</h2>
+
+<div class="q" data-correct="t" data-id="9dc297a">
+  <p class="prompt">In a lift-splat BEV grid, making the cells smaller improves localization but increases memory quadratically.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. "Smaller cells improve localization but increase memory quadratically (BEV) or cubically (voxels)." → <a href="1-lss.html">5.1</a></div>
+</div>
+
+<div class="q" data-correct="t" data-id="bb333b2">
+  <p class="prompt">In the slides' BEV design-space table, IPM / homography is fast and interpretable, but it assumes a flat ground.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. Strength "fast, interpretable", weakness "flat-ground assumption". The depth-based lift trades that for "depth uncertainty". → <a href="1-lss.html">5.1</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="a853617">
+  <p class="prompt">In the slides' comparison table, BEVDet optimized the lift operation and BEVDepth optimized the splat operation.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. It is the other way round. BEVDet optimized the splat (fast BEVPool kernels). BEVDepth optimized the lift (the camera-aware DepthNet). → <a href="2-bevdet-bevdepth.html">5.2</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="b514017">
+  <p class="prompt">With accurate enough depth, a single-frame BEVDepth model can estimate how fast an object is moving.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. "A single-frame model cannot determine if an object is moving or estimate its velocity, regardless of how accurate the spatial depth is." Velocity needs a second frame, as in BEVDet4D. → <a href="2-bevdet-bevdepth.html">5.2</a></div>
+</div>
+
+<div class="q" data-correct="t" data-id="aa46c1c">
+  <p class="prompt">The original PETR works on a single frame, and the slides give this as the reason it struggles to estimate velocity.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. It "operates strictly on a single frame. Because it lacks historical context, it inherently struggles to estimate dynamic object properties like velocity". PETRv2 and StreamPETR add time. → <a href="3-detr3d-petr.html">5.3</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="bfd4328">
+  <p class="prompt">BEVFormer's temporal self-attention uses the previous BEV map exactly as it was stored, with no alignment step.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. The previous BEV is first warped "using ego-motion to align the coordinates". Without that, the static world would not line up. → <a href="4-bevformer.html">5.4</a></div>
+</div>
+
+<h2>Part B: Multiple choice</h2>
+
+<div class="q" data-correct="b" data-id="1de3bdc">
+  <p class="prompt">In the Lift-Splat-Shoot paper, what does "shoot" refer to?</p>
+  <div class="opts">
+    <button data-opt="a">Sending each pixel's feature out along its ray</button>
+    <button data-opt="b">Scoring candidate trajectories on the BEV map and acting on the lowest-cost one</button>
+    <button data-opt="c">Firing LiDAR pulses to supervise the depth</button>
+    <button data-opt="d">Sum pooling the frustum points into pillars</button>
+  </div>
+  <div class="explain">Planning: "'shooting' different trajectories, scoring their cost, then acting according to lowest cost trajectory". Option a is the lift, d is the splat. → <a href="1-lss.html">5.1</a></div>
+</div>
+
+<div class="q" data-correct="a" data-id="e825240">
+  <p class="prompt">What does BEVDet4D add to BEVDet?</p>
+  <div class="opts">
+    <button data-opt="a">The previous BEV map, aligned by ego motion and concatenated with the current one</button>
+    <button data-opt="b">A depth loss supervised by projected LiDAR points</button>
+    <button data-opt="c">A 3D position embedding on the image features</button>
+    <button data-opt="d">Object queries trained with Hungarian matching</button>
+  </div>
+  <div class="explain">"Concatenate previous BEV (ego-motion aligned) with current. Velocity = position difference." Option b is BEVDepth, c is PETR, d is DETR3D. → <a href="2-bevdet-bevdepth.html">5.2</a></div>
+</div>
+
+<div class="q" data-correct="c" data-id="1bd2181">
+  <p class="prompt">A DETR3D query predicts a reference point that is some distance from the true object. Which consequence do the slides point out?</p>
+  <div class="opts">
+    <button data-opt="a">The depth distribution of the pixel becomes blurred</button>
+    <button data-opt="b">NMS removes the box</button>
+    <button data-opt="c">The sampled image features can fall outside the object region</button>
+    <button data-opt="d">The BEV pooling becomes slower</button>
+  </div>
+  <div class="explain">"The predicted coordinates of reference point may not that accurate, making the sampled features out of the object region." DETR3D has no depth distribution, no NMS and no BEV pooling. → <a href="3-detr3d-petr.html">5.3</a></div>
+</div>
+
+<div class="q" data-correct="d" data-id="9bf64c2">
+  <p class="prompt">Which pairing of detector and training rule matches the slides?</p>
+  <div class="opts">
+    <button data-opt="a">Dense BEV head (CenterHead): Hungarian matching, no NMS</button>
+    <button data-opt="b">DETR3D: Gaussian heatmap with focal loss, then NMS</button>
+    <button data-opt="c">PETR: cross-entropy on each pixel's depth bins</button>
+    <button data-opt="d">DETR3D: set-based matching, where each ground-truth object is claimed by exactly one query</button>
+  </div>
+  <div class="explain">Dense BEV heads: "many spatial candidates", "NMS often required". Object queries: "fixed sparse set", "set-based matching". Option c is BEVDepth's depth loss. → <a href="3-detr3d-petr.html">5.3</a></div>
+</div>
+
+<div class="q" data-correct="b" data-id="95e7418">
+  <p class="prompt">Which family name and risk do the slides give to BEVFormer?</p>
+  <div class="opts">
+    <button data-opt="a">Depth-lifted BEV; depth discretization</button>
+    <button data-opt="b">BEV query transformer; dense query cost</button>
+    <button data-opt="c">Object-centric queries; query initialization</button>
+    <button data-opt="d">LiDAR-camera fusion; calibration and latency</button>
+  </div>
+  <div class="explain">Its geometry is "metric grid + cross-attention" and its strength "multi-task BEV memory". Option a is BEVDet / BEVDepth, c is DETR3D / PETR / StreamPETR. → <a href="4-bevformer.html">5.4</a></div>
+</div>
+
+<div class="q" data-correct="c" data-id="83f6bdb">
+  <p class="prompt">The previous BEV map has been warped by ego motion. Which part of the scene is still misaligned with the current frame?</p>
+  <div class="opts">
+    <button data-opt="a">The road surface and lane markings</button>
+    <button data-opt="b">Parked cars and buildings</button>
+    <button data-opt="c">Moving objects</button>
+    <button data-opt="d">Nothing: the warp aligns the whole scene</button>
+  </div>
+  <div class="explain">"Ego-motion compensation aligns the static world; moving objects remain misaligned." They need "object-centric memory, tracking, or learned motion compensation". → <a href="4-bevformer.html">5.4</a></div>
+</div>
+
+<h2>Part C: Short answer</h2>
+
+<div class="q written" data-id="a12e291">
+  <p class="prompt">A lift-splat camera model is trained with the detection loss only. Its BEV features come out smeared along the camera rays.</p>
+  <div class="part">
+    <p class="pp">(a) Explain why this happens.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Each pixel's feature is placed along its ray according to a predicted depth distribution</li>
+      <li>With no depth labels, that distribution is learned only implicitly through the task loss</li>
+      <li>Uncertain or wrong depth spreads or misplaces the feature: "if depth is wrong, image features are splatted into the wrong voxels"</li>
+      <li>The slides' lesson: "Without depth supervision, lift-splat learns a blurred BEV"</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Explain how projected LiDAR fixes it, and why sparse LiDAR is enough.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>LiDAR points are projected into each camera and supervise the depth distribution (BEVDepth)</li>
+      <li>A depth cross-entropy "teaches the model where along a camera ray features should land"</li>
+      <li>The feature grid is coarse, so sparse LiDAR is "often dense enough where it matters"</li>
+      <li>LiDAR is needed only in training, not at inference</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Describe the detection head that BEVDet puts on the BEV map: what it predicts and how boxes are decoded.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>The CenterPoint head, on the BEV feature from the BEV encoder</li>
+      <li>A heatmap with one channel per class; each object centre paints a Gaussian target</li>
+      <li>Regression near the centres: offset, z, size, yaw, velocity</li>
+      <li>Decode: top-K centres, then NMS</li>
+    </ul>
+  </div>
+  <div class="explain">The depth guess decides where a feature lands. BEVDepth gives that guess a teacher; the head after it is the same one LiDAR detectors use. → <a href="2-bevdet-bevdepth.html">5.2</a>, <a href="1-lss.html">5.1</a></div>
+</div>
+
+<div class="q written" data-id="e14d37a">
+  <p class="prompt">DETR3D, PETR and StreamPETR all work with a sparse set of object queries.</p>
+  <div class="part">
+    <p class="pp">(a) Explain why sparse queries can be cheaper than a dense BEV grid, and what the slides say is hard about them.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>A dense 200 × 200 BEV grid is memory intensive, and "90% of the grid is empty road or air"</li>
+      <li>Sparse queries allocate computation to (potential) objects rather than to every BEV cell</li>
+      <li>Hard: "camera-only depth is hard"; the network must learn depth implicitly from 2D cues</li>
+      <li>Reference-point quality and temporal identity (or query initialization) become the central design problems</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Describe the steps that turn a pixel (u, v) into PETR's 3D position embedding.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>K⁻¹[u, v, 1]ᵀ converts the pixel into a camera ray</li>
+      <li>Multiplying by sampled depths d gives 3D points along the ray, relative to the camera</li>
+      <li>T_cam→ego moves them into the vehicle's coordinate system</li>
+      <li>An MLP turns the coordinates into an embedding, which is added to the image feature</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Explain how Hungarian matching trains a query detector, and name the three terms of the matching cost.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>It finds the one-to-one assignment of queries to ground-truth objects with the lowest total cost</li>
+      <li>Each ground-truth object is claimed by exactly one query; the leftover queries are assigned "no object"</li>
+      <li>Cost terms: classification (cross-entropy), L1 box distance, and 1 − 3D IoU</li>
+      <li>Consequence: no NMS required</li>
+    </ul>
+  </div>
+  <div class="explain">Sparse queries move the difficulty from "where does this pixel go" to "where should this query look". → <a href="3-detr3d-petr.html">5.3</a></div>
+</div>
+
+<div class="q written" data-id="8ae47ee">
+  <p class="prompt">The course outline contrasts bottom-up and top-down multi-camera BEV methods.</p>
+  <div class="part">
+    <p class="pp">(a) Place LSS, BEVDepth, DETR3D and BEVFormer in the two paradigms, with one line of justification each.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>LSS: bottom-up. It predicts a depth distribution for every pixel, lifts and splats</li>
+      <li>BEVDepth: bottom-up. The same lift-splat, with supervised depth</li>
+      <li>DETR3D: top-down. Object queries predict 3D reference points and project them into the cameras</li>
+      <li>BEVFormer: top-down. A grid of BEV queries samples the images by spatial cross-attention</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) DETR3D and BEVFormer both project 3D reference points into the cameras. Give two differences between them.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Queries: a sparse set of object hypotheses (for example 900) against a dense grid with one query per BEV cell</li>
+      <li>Output: boxes directly, with no dense BEV grid, against a BEV feature map that can feed several heads</li>
+      <li>Time: single frame on the slides against temporal self-attention with the previous BEV</li>
+      <li>Reference points: one predicted by each query against several fixed heights on a pillar above each cell (any two of these four)</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) "No family eliminates projective ambiguity; each chooses where to represent and resolve it." Explain this sentence for a depth-lifted model and for a query model.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Projective ambiguity: a pixel gives a ray, not a distance along it</li>
+      <li>Depth-lifted (LSS, BEVDet, BEVDepth): it is represented explicitly, as a depth distribution per pixel</li>
+      <li>Query models: no explicit depth bins; it is resolved implicitly, by sampling or attention at projected reference points</li>
+      <li>Each can fail there: wrong depth puts features in the wrong cells; an inaccurate reference point samples features outside the object</li>
+    </ul>
+  </div>
+  <div class="explain">The two paradigms differ in the direction of travel, and neither gets the depth for free. → <a href="4-bevformer.html">5.4</a>, <a href="3-detr3d-petr.html">5.3</a></div>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="4-bevformer.html">← BEVFormer</a><a href="5-occupancy-basics.html">Next: Occupancy basics →</a></nav>
+
+</main>
+</body>
+</html>

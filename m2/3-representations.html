@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2.3 Point cloud representations</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+<script src="../assets/scene.js" defer></script>
+</head>
+<body data-page="m2-3" data-path="m2/3-representations.html" data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 2</a> › Topic 3 of 5</p>
+<p class="kicker">Module 2 · LiDAR perception · slides L17 p10–13, p22–35 · L18 p18 · L19 p27</p>
+<h1>Point cloud representations</h1>
+<p class="subtitle">How you arrange the points decides which network you are allowed to use.</p>
+
+<div class="fit">
+  <b class="hd">Where this fits</b>
+  <div class="flow"><span>Sensor</span><i>→</i><span class="here">Representation</span><i>→</i><span>Network</span><i>→</i><span>Perception output</span><i>→</i><span>Planning</span></div>
+  <dl>
+    <dt>Builds on</dt><dd><a href="1-time-of-flight.html">Topic 1</a>: a point cloud is sparse, irregular and unordered.</dd>
+    <dt>Feeds</dt><dd>Every 3D architecture in Modules 3, 5 and 6 starts by choosing one of these. PointPillars, CenterPoint, BEVFormer and occupancy networks are each named after, or built on, a representation from this page.</dd>
+    <dt>Why driving needs it</dt><dd>The choice trades accuracy against speed, and a car has to run in real time.</dd>
+  </dl>
+</div>
+
+<details class="layer" open>
+<summary><span class="ln">1</span>Big picture</summary>
+
+<p>A convolutional network wants a tidy grid: an image is H × W × 3, every pixel has neighbours, and the size never changes. A point cloud is the opposite. It is a list of N points where N changes every sweep, the order means nothing, and most of space is empty.</p>
+<p>So before any learning happens, someone has to answer: <strong>what shape do I pour these points into?</strong> There are four classic answers. Switch between them below. It is the same scan every time: a street with two cars, a pedestrian, a building on the left and a hedge on the right.</p>
+
+<div class="demo">
+  <b class="hd">Demo: one scan, four representations</b>
+  <div class="ctl">
+    <span class="seg" id="rep-mode">
+      <button data-v="points" class="on">Raw points</button>
+      <button data-v="voxel">Voxel grid</button>
+      <button data-v="pillar">Pillars</button>
+      <button data-v="range">Range image</button>
+    </span>
+    <label id="rep-cell-wrap">Cell size <input type="range" id="rep-cell" min="0.4" max="2" value="0.8" step="0.1"></label>
+  </div>
+  <canvas id="rep"></canvas>
+  <p class="read" id="rep-read"></p>
+  <p class="note" id="rep-cap"></p>
+</div>
+
+<p>Two sentences from the slides say why this page matters more than it looks:</p>
+<ul>
+  <li>"The representation determines what neural network can be used." <span class="tag">L17 p10</span></li>
+  <li>"The representation, not the loss, is what separates most 3D architectures." <span class="tag">L19 p27</span></li>
+</ul>
+
+<div class="q" data-correct="f" data-id="d6bc521">
+  <p class="prompt">Pillars keep full 3D detail, because every pillar is divided into height bins.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. A pillar is one tall column with no height bins. Collapsing the vertical axis is what makes pillars fast, and "less vertical detail" is the price. Height bins are what make it a voxel grid.</div>
+</div>
+
+<div class="q" data-correct="t" data-id="c2b9179">
+  <p class="prompt">The two axes of a LiDAR range image are azimuth and elevation of the scan, not camera pixels.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. The slides flag it explicitly: "this is not a camera projection." It is the LiDAR's own firing pattern unrolled into a picture.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">2</span>How it works</summary>
+
+<h3>The trade-off table</h3>
+<p>The slides' one-line summary of the whole table: <strong>geometric fidelity vs. tensor regularity vs. real-time cost</strong>. <span class="tag">L17 p22</span> Each representation gives up one to gain another.</p>
+
+<div class="compare" data-title="Pick two representations" data-a="Voxel grid" data-b="Pillars">
+<script type="application/json">
+{"axes":["What it is","Network it allows","Strength","Weakness","Used by"],
+ "items":{
+  "Raw points":["A set of N points, each (x, y, z, intensity)","PointNet-style or attention networks that accept unordered sets","Exact geometry, no quantization, order does not matter","Unordered with irregular density; hard to scale to dense scenes","PointNet++, PointRCNN, PTv3"],
+  "Voxel grid":["A 3D grid with features stored per occupied cell","Sparse 3D CNN","True 3D locality; convolutions apply","Memory grows with the cube of resolution and most cells are empty, so it needs sparse convolution","VoxelNet, SECOND, CenterPoint"],
+  "Pillars":["Vertical columns on a 2D ground grid, with no height bins","An ordinary 2D CNN in bird's-eye view","Efficient, fast, detection-friendly","Less vertical detail: fine height structure is lost","PointPillars"],
+  "Range image":["An H × W picture: rows are laser beams (elevation), columns are azimuth","An ordinary 2D CNN","Fast, dense, preserves the scan's own layout","Projection artifacts and density distortion; an object's size in the picture changes with range","SqueezeSeg, RangeNet++, SalsaNext"],
+  "BEV grid":["A top-down feature map","2D CNN","It is the planner's own frame; easy to fuse with maps and other sensors","Height is squashed","BEVFusion, BEVFormer, LSS"]}}
+</script>
+</div>
+<p><span class="tag">L17 p11</span> <span class="tag">L19 p27</span> BEV means bird's-eye view: the scene seen from straight above. Pillars are one way to <em>produce</em> a BEV grid from LiDAR.</p>
+
+<h3>How a range image is built</h3>
+<div class="stepper">
+  <div class="step" data-label="Angles"><h4>Turn each point back into its firing angles</h4><p>(x, y, z) → (θ, φ): elevation and azimuth. This is the reverse of the point-formation formulas in topic 1. It is called <em>spherical projection</em>.</p></div>
+  <div class="step" data-label="Grid"><h4>Discretize the angles</h4><p>Divide by the angular resolutions Δθ and Δφ to get a row and a column. Now every point has a pixel address.</p></div>
+  <div class="step" data-label="Tensor"><h4>Fill an H × W × C tensor</h4><p>SqueezeSeg's numbers: H = 64, because the Velodyne sensor has 64 beams. W = 512, covering the front 90° that KITTI labels. C = 5 features per pixel: x, y, z, intensity and range. <span class="tag">L17 p27</span></p></div>
+  <div class="step" data-label="CNN"><h4>Run an image network</h4><p>It is now shaped like a picture, so any 2D segmentation CNN applies. Output: H × W × number of classes.</p></div>
+  <div class="step" data-label="Back"><h4>Send the labels back to the points</h4><p>The pixels are not the points. Several points can share a pixel, and the CNN blurs edges. Getting clean labels back onto the original 3D points is the hard part, and it is the difference between SqueezeSeg and RangeNet++ in the next layer.</p></div>
+</div>
+
+<div class="q" data-correct="b" data-id="df9c0ed">
+  <p class="prompt">Which representation needs <em>sparse 3D convolution</em> to be practical, and why?</p>
+  <div class="opts">
+    <button data-opt="a">Range image, because the picture has holes where no echo returned</button>
+    <button data-opt="b">Voxel grid, because memory grows cubically and almost every cell is empty</button>
+    <button data-opt="c">Pillars, because each column holds a variable number of points</button>
+    <button data-opt="d">Raw points, because the set is unordered</button>
+  </div>
+  <div class="explain">A dense 3D convolution would spend nearly all its work on empty air. Sparse convolution computes only where there are points. Check the "empty" percentage in the demo's voxel mode.</div>
+</div>
+
+<div class="q" data-correct="c" data-id="f9ba6e1">
+  <p class="prompt">"Efficient and detection-friendly, but less vertical detail." Which representation?</p>
+  <div class="opts">
+    <button data-opt="a">Raw points</button>
+    <button data-opt="b">Voxel grid</button>
+    <button data-opt="c">Pillars / BEV</button>
+    <button data-opt="d">Range image</button>
+  </div>
+  <div class="explain">Pillars collapse the vertical axis, so a plain 2D CNN can run in bird's-eye view. Cars do not stack on top of each other, so little is lost for detection.</div>
+</div>
+
+<div class="q" data-correct="a" data-id="9288876">
+  <p class="prompt">What is the main weakness of working directly on raw points?</p>
+  <div class="opts">
+    <button data-opt="a">It is hard to scale to dense scenes</button>
+    <button data-opt="b">Quantization throws away geometry</button>
+    <button data-opt="c">Objects change size with range</button>
+    <button data-opt="d">The vertical axis is collapsed</button>
+  </div>
+  <div class="explain">Raw points keep exact geometry with no quantization (so b is backwards). The cost is that set-based networks get expensive as scenes grow. Options c and d are the weaknesses of range images and pillars.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">3</span>Exam detail</summary>
+
+<h3>Range view is not the camera view</h3>
+<p>Two different things get called "projecting LiDAR to 2D". Mixing them up is an easy mark to lose.</p>
+<div class="compare" data-title="Two kinds of 2D projection">
+<script type="application/json">
+{"axes":["Coordinate axes","Coverage","Density pattern","Common use","Main weakness"],
+ "items":{
+  "Spherical range view":["Azimuth × elevation of the LiDAR scan","360° with a full spinning LiDAR","One sample per laser firing; structured scan lines","LiDAR-only semantic segmentation","Range-image discretization and boundary bleeding"],
+  "LiDAR projected into the camera image":["Camera pixel coordinates, after calibration","Only the camera's field of view; points outside the image are dropped","A very sparse overlay on dense RGB pixels","Camera-LiDAR fusion, depth supervision, point painting","Calibration sensitivity; points outside the camera view are lost"]}}
+</script>
+</div>
+<p><span class="tag">L17 p28</span></p>
+
+<h3>The method that goes with each representation</h3>
+<div class="scroll"><table>
+  <tr><th>Years</th><th>Method</th><th>Representation and trick</th></tr>
+  <tr><td>2016–18</td><td>Apollo CNN Seg</td><td>BEV feature grid + CNN + clustering</td></tr>
+  <tr><td>2018</td><td>SqueezeSeg</td><td>Range image + CNN + recurrent CRF</td></tr>
+  <tr><td>2019</td><td>RangeNet++</td><td>Range image CNN + kNN post-process</td></tr>
+  <tr><td>2020</td><td>PolarNet, SalsaNext</td><td>Polar grids, stronger encoder-decoders</td></tr>
+  <tr><td>2020–21</td><td>KPConv, Cylinder3D, SPVCNN</td><td>3D-native point / voxel sparse convolution</td></tr>
+  <tr><td>2022–26</td><td>BEV / occupancy</td><td>One spatial representation for many tasks</td></tr>
+</table></div>
+<p>The slide's reading of the timeline: "representations became more 3D and more task-centric. Range-view optimized point labeling; BEV/occupancy optimized scene understanding and downstream planning." <span class="tag">L17 p13</span></p>
+
+<div class="compare" data-title="SqueezeSeg vs RangeNet++: same representation, different clean-up">
+<script type="application/json">
+{"axes":["Representation","Backbone","How labels are cleaned up","What that fixes"],
+ "items":{
+  "SqueezeSeg (2018)":["Range image, H × W × 5","Borrowed from SqueezeNet, a lightweight CNN (AlexNet-level accuracy with 50× fewer parameters)","A CRF run as a recurrent layer, in the image domain, then clustering of foreground points into objects","Encourages neighbouring pixels to agree"],
+  "RangeNet++ (2019)":["Range image","RangeNet53, inspired by Darknet53","A fast GPU k-nearest-neighbour search in 3D point space, replacing the CRF","Recovers a label for every original point, even ones that share a pixel or are not in the image, and removes discretization and blur artifacts"]}}
+</script>
+</div>
+<p>The core issue RangeNet++ names: "Multiple points can map to the same range-image pixel; discretization and blur create label artifacts after projection." Its answer is to do the clean-up where the points actually live, in 3D. <span class="tag">L17 p32–33</span></p>
+
+<h3>PolarNet: let the grid match the sensor</h3>
+<p>A spinning LiDAR samples by angle, so a square grid is a poor fit: near cells are packed with points and far cells are almost empty. PolarNet bins points by range and angle instead (ρ = √(x² + y²), φ = atan2(y, x)). <span class="tag">L17 p34–35</span></p>
+<ul>
+  <li>More uniform occupancy under angular scanning, and better use of far-range cells than a Cartesian BEV grid.</li>
+  <li>The feature of each cell is <em>learned</em> by a small PointNet plus max-pooling, not hand-crafted.</li>
+  <li>It does not quantize along z: each cell's learned feature stands for its whole vertical column. That is the pillar idea on a polar grid.</li>
+</ul>
+
+<h3>3D-native methods</h3>
+<p>Voxelize, then run sparse convolutions. Cylinder3D uses a cylindrical partition to match the radial density; SPVCNN adds point-wise refinement to sparse voxel features. The slides give two advantages of voxels over range images: the grid is structured, so CNNs apply directly; and there is no projection onto a 2D viewing plane, so no scale ambiguity or occlusion from projection. The takeaway: more accurate, but heavier, and "they still label only observed points unless converted to dense BEV/occupancy outputs." <span class="tag">L18 p18</span></p>
+
+<div class="aside"><span class="tag">adjacent, skim</span> <strong>Before deep learning</strong> (L17 p12): remove the ground, cluster what is left, fit boxes, track. Fast, interpretable and label-free, but it breaks in clutter and on slopes and has weak semantic categories.</div>
+
+<div class="q written" data-id="6c578c0">
+  <p class="prompt">The slides claim: "The representation, not the loss, is what separates most 3D architectures."</p>
+  <div class="part">
+    <p class="pp">(a) Compare a voxel grid with pillars: what each is, the network each allows, and what each gives up.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Voxels: a 3D grid, processed by a sparse 3D CNN</li>
+      <li>Voxels keep true 3D locality but cost memory and need sparse convolution</li>
+      <li>Pillars: vertical columns with no height bins, processed by a 2D CNN in bird's-eye view</li>
+      <li>Pillars are efficient and fast but lose vertical detail</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Compare a range image with raw points on the same three things.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Range image: an azimuth × elevation picture, processed by a 2D CNN; fast and keeps scan layout</li>
+      <li>Range image suffers projection artifacts or density distortion</li>
+      <li>Raw points: an unordered set, processed by PointNet-style or attention networks; exact geometry, no quantization</li>
+      <li>Raw points are hard to scale to dense scenes</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) SqueezeSeg and RangeNet++ both segment a range image. What problem does RangeNet++ fix, and how?</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Problem: several points can land in one pixel, and discretization and CNN blur leave label artifacts when projecting back</li>
+      <li>SqueezeSeg cleans up with a CRF in the image domain</li>
+      <li>RangeNet++ replaces it with a kNN search in 3D point space, giving every original point a label</li>
+    </ul>
+  </div>
+  <div class="explain">Notice that (a) and (b) have the same skeleton: what it is, which network, what you gain, what you lose. Four of those and you can answer any "compare representations" question the exam can ask.</div>
+</div>
+</details>
+
+<div class="dots">
+  <b class="hd">Connect the dots</b>
+  <ul>
+    <li><strong>Pillars</strong> are the whole idea behind PointPillars; <strong>voxels plus sparse convolution</strong> are VoxelNet, SECOND and CenterPoint. Module 3 is this page turned into detectors. See <a href="../m3/2-pointpillars.html">Module 3</a>.</li>
+    <li><strong>The BEV grid</strong> is the most reused idea in the course. LiDAR gets there by collapsing height. Cameras get there the hard way, by guessing depth first (LSS) or by asking each BEV cell to look into the images (BEVFormer). See <a href="../m5/1-lss.html">Module 5</a>.</li>
+    <li><strong>A voxel grid with a class in every cell</strong>, including the empty ones, is an occupancy map. Same grid, different question. See <a href="../m5/5-occupancy-basics.html">Module 5</a>.</li>
+    <li><strong>The slide's rule of thumb:</strong> "LiDAR gives geometry for free, cameras give semantics for free — fusion combines them." A camera's own representation is a frustum of pixel rays with unknown depth, which is why Module 4 is about depth. See <a href="../m4/1-projective-geometry.html">Module 4</a>.</li>
+    <li>What do networks do with these tensors? Label every point: <a href="4-segmentation-metrics-losses.html">segmentation metrics and losses</a>.</li>
+  </ul>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="2-wavelength-hardware.html">← 905 vs 1550 nm</a><a href="4-segmentation-metrics-losses.html">Next: metrics and losses →</a></nav>
+
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var cv = document.getElementById("rep"), cell = document.getElementById("rep-cell"),
+      cellWrap = document.getElementById("rep-cell-wrap"),
+      read = document.getElementById("rep-read"), cap = document.getElementById("rep-cap");
+  var P = Scene.points, V = Scene.view, ZMAX = 7.2, mode = "points";
+  var CAPS = {
+    points: "Every dot is one echo, drawn from above (top) and from the side (bottom). Exact geometry, but it is only a list: no grid, no neighbours, and the count changes every sweep.",
+    voxel: "Space is cut into small boxes. Convolutions now apply, but look at how many boxes are empty: that wasted memory is why voxel networks need sparse convolution.",
+    pillar: "The same grid with the height bins removed: each cell is one tall column (see the side view). It is now a 2D image seen from above, so a normal 2D CNN works. Height detail inside a column is gone.",
+    range: "The scan unrolled: each row is one laser beam, each column one azimuth step, colour strength is range: the stronger the colour, the closer the return (see the scale under the image). Dense and fast, but the far car is a few pixels while the near car is large."
+  };
+  var redraw = FG.canvas(cv, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule"), bg = FG.css("--bg");
+    ctx.font = "11px sans-serif";
+    if (mode === "range") {
+      var cw = (w - 30) / Scene.W, ch = Math.min(11, (h - 62) / Scene.H), x0 = 24, y0 = 8;
+      // Near returns take the full accent colour and far ones fade into the background, in both
+      // light and dark themes. The scale under the image says so, so nobody has to guess.
+      var shade = function (t) { return FG.mix(ac, bg, Math.sqrt(Math.min(1, t)) * 0.95); };
+      ctx.strokeStyle = rule; ctx.strokeRect(x0, y0, cw * Scene.W, ch * Scene.H);
+      P.forEach(function (p) {
+        ctx.fillStyle = shade(p.r / Scene.maxR);
+        ctx.fillRect(x0 + (Scene.W - 1 - p.ai) * cw, y0 + (Scene.H - 1 - p.ei) * ch, cw + 0.5, ch + 0.5);
+      });
+      ctx.fillStyle = mu; ctx.textAlign = "center";
+      ctx.fillText("← left        azimuth (" + Scene.W + " columns)        right →", x0 + cw * Scene.W / 2, y0 + ch * Scene.H + 16);
+      var sy = y0 + ch * Scene.H + 30, sw = Math.min(180, w - 150), sx = x0 + 34;
+      for (var k = 0; k < sw; k++) { ctx.fillStyle = shade(k / sw); ctx.fillRect(sx + k, sy, 1.5, 9); }
+      ctx.strokeStyle = rule; ctx.strokeRect(sx, sy, sw, 9);
+      ctx.fillStyle = mu; ctx.textAlign = "right"; ctx.fillText("near", sx - 6, sy + 9);
+      ctx.textAlign = "left"; ctx.fillText("far (" + Scene.maxR + " m)", sx + sw + 6, sy + 9);
+      ctx.textAlign = "center";
+      ctx.save(); ctx.translate(13, y0 + ch * Scene.H / 2); ctx.rotate(-Math.PI / 2);
+      ctx.fillText("beams (" + Scene.H + " rows)", 0, 0); ctx.restore();
+      read.textContent = "Tensor: " + Scene.H + " × " + Scene.W + " × C   (C = range, x, y, z, intensity)";
+      return;
+    }
+    var s = w / (V.x1 - V.x0), hTop = s * (V.y1 - V.y0);
+    var X = function (x) { return (x - V.x0) * s; }, Y = function (y) { return (V.y1 - y) * s; };
+    var zBase = h - 6, Z = function (z) { return zBase - z * s; };
+    ctx.strokeStyle = rule; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, hTop + 4); ctx.lineTo(w, hTop + 4); ctx.stroke();
+    ctx.fillStyle = mu; ctx.textAlign = "left";
+    ctx.fillText("top view", 6, 14); ctx.fillText("side view", 6, hTop + 18);
+    var c = +cell.value;
+    if (mode === "points") {
+      P.forEach(function (p) {
+        ctx.fillStyle = p.c === "road" ? mu : ac;
+        ctx.globalAlpha = p.c === "road" ? 0.55 : 0.95;
+        var d = p.c === "road" ? 1.7 : 2.8;
+        ctx.fillRect(X(p.x) - d / 2, Y(p.y) - d / 2, d, d);
+        ctx.fillRect(X(p.x) - d / 2, Z(p.z) - d / 2, d, d);
+      });
+      ctx.globalAlpha = 1;
+      read.textContent = "Tensor: N × 4, with N = " + P.length + " points this sweep (x, y, z, intensity)";
+    } else {
+      var nx = Math.ceil((V.x1 - V.x0) / c), ny = Math.ceil((V.y1 - V.y0) / c), nz = Math.ceil(ZMAX / c);
+      var col = {}, vox = {}, side = {};
+      P.forEach(function (p) {
+        var ix = Math.floor((p.x - V.x0) / c), iy = Math.floor((p.y - V.y0) / c), iz = Math.min(nz - 1, Math.floor(p.z / c));
+        if (ix < 0 || ix >= nx || iy < 0 || iy >= ny) return;
+        col[ix + "," + iy] = (col[ix + "," + iy] || 0) + 1;
+        vox[ix + "," + iy + "," + iz] = 1;
+        side[ix + "," + iz] = 1;
+        side["c" + ix] = 1;
+      });
+      if (c * s >= 5) {
+        ctx.strokeStyle = rule; ctx.globalAlpha = 0.5; ctx.beginPath();
+        for (var i = 0; i <= nx; i++) { ctx.moveTo(X(V.x0 + i * c), 0); ctx.lineTo(X(V.x0 + i * c), hTop); }
+        for (var j = 0; j <= ny; j++) { ctx.moveTo(0, Y(V.y0 + j * c)); ctx.lineTo(w, Y(V.y0 + j * c)); }
+        ctx.stroke(); ctx.globalAlpha = 1;
+      }
+      ctx.fillStyle = ac;
+      Object.keys(col).forEach(function (k) {
+        var a = k.split(","), ix = +a[0], iy = +a[1];
+        ctx.globalAlpha = Math.min(0.95, 0.3 + col[k] / 12);
+        ctx.fillRect(X(V.x0 + ix * c) + 0.5, Y(V.y0 + (iy + 1) * c) + 0.5, c * s - 1, c * s - 1);
+      });
+      ctx.globalAlpha = 0.8;
+      if (mode === "voxel") {
+        Object.keys(side).forEach(function (k) {
+          if (k[0] === "c") return;
+          var a = k.split(",");
+          ctx.fillRect(X(V.x0 + (+a[0]) * c) + 0.5, Z((+a[1] + 1) * c) + 0.5, c * s - 1, c * s - 1);
+        });
+      } else {
+        ctx.globalAlpha = 0.45;
+        Object.keys(side).forEach(function (k) {
+          if (k[0] !== "c") return;
+          ctx.fillRect(X(V.x0 + (+k.slice(1)) * c) + 0.5, Z(ZMAX), c * s - 1, ZMAX * s);
+        });
+      }
+      ctx.globalAlpha = 1;
+      if (mode === "voxel") {
+        var occ = Object.keys(vox).length, tot = nx * ny * nz;
+        read.textContent = "Grid: " + nx + " × " + ny + " × " + nz + " = " + tot.toLocaleString("en-US") + " voxels.  Occupied: " +
+          occ.toLocaleString("en-US") + ".  Empty: " + (100 * (1 - occ / tot)).toFixed(1) + "%";
+      } else {
+        var occ2 = Object.keys(col).length, tot2 = nx * ny;
+        read.textContent = "Grid: " + nx + " × " + ny + " = " + tot2.toLocaleString("en-US") + " pillars.  Occupied: " +
+          occ2.toLocaleString("en-US") + ".  Empty: " + (100 * (1 - occ2 / tot2)).toFixed(1) + "%";
+      }
+    }
+    Scene.drawSensor(ctx, { X: X, Y: Y }, fg);
+  }, function (w) { return mode === "range" ? (w < 460 ? 0.85 : 0.62) : 0.97; });
+  FG.seg(document.getElementById("rep-mode"), function (v) {
+    mode = v;
+    cellWrap.style.visibility = (v === "voxel" || v === "pillar") ? "visible" : "hidden";
+    cap.textContent = CAPS[v];
+    redraw();
+  });
+  cell.addEventListener("input", redraw);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3.1 3D detection benchmarks and metrics</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m3-1" data-path="m3/1-benchmarks-metrics.html" data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 3</a> › Topic 1 of 4</p>
+<p class="kicker">Module 3 · 3D detection · slides L18 p10–16 · L19 p31–32 · L22 p11, p13 · L11 p12, p14 · L12 p3–4</p>
+<h1>3D detection benchmarks and metrics</h1>
+<p class="subtitle">Three benchmarks, three rules for when a box counts as right. Learn the rule before you compare the numbers.</p>
+
+<div class="fit">
+  <b class="hd">Where this fits</b>
+  <div class="flow"><span>LiDAR points</span><i>→</i><span>Voxels or pillars</span><i>→</i><span>Backbone</span><i>→</i><span>Detection head</span><i>→</i><span>3D boxes</span><i>→</i><span class="here">Benchmark score</span></div>
+  <dl>
+    <dt>Builds on</dt><dd><a href="../m2/5-things-vs-stuff.html">Things vs stuff</a>: 3D detection outputs a short list of boxes. <a href="../m2/4-segmentation-metrics-losses.html">Segmentation metrics</a>: IoU means overlap divided by union.</dd>
+    <dt>Feeds</dt><dd>Every score quoted for <a href="2-pointpillars.html">PointPillars</a>, <a href="3-centerpoint.html">CenterPoint</a> and the camera detectors of Module 5 comes from one of the three rule sets on this page.</dd>
+    <dt>Why driving needs it</dt><dd>"A 0.5 m error at 30 m is only 1.7 % relative error — yet it can decide whether the car brakes in time." <span class="tag">L19 p28</span> The metric decides which errors count.</dd>
+  </dl>
+</div>
+
+<details class="layer" open>
+<summary><span class="ln">1</span>Big picture</summary>
+
+<p>A <strong>3D detector</strong> returns "a ranked list of boxes, class labels, velocities, scores, and attributes". <span class="tag">L18 p10</span></p>
+<p class="formula">box = (x, y, z, l, w, h, yaw [, vx, vy])</p>
+<p>Centre, size, heading seen from above (yaw, θ), and optionally velocity over the ground. <span class="tag">L19 p32</span></p>
+
+<p>A <strong>benchmark</strong> is a dataset plus a fixed scoring rule. The rule first <strong>matches</strong> each prediction against the human-labelled <em>ground-truth</em> (GT) boxes, then <strong>summarizes</strong> the matches as average precision. The three benchmarks differ most in the matching step.</p>
+
+<div class="scroll"><table>
+  <tr><th>Benchmark</th><th>The slide's one-line description</th></tr>
+  <tr><td><strong>KITTI</strong></td><td>"A prediction matches a GT box if 3D/BEV IoU exceeds a class-dependent threshold. Strongly punishes orientation and size errors."</td></tr>
+  <tr><td><strong>nuScenes</strong></td><td>"Matching is based on center-distance thresholds, then quality is measured separately by translation, scale, orientation, velocity, and attributes."</td></tr>
+  <tr><td><strong>Waymo</strong></td><td>"Reports mAP / mAPH with heading weighting and difficulty levels; evaluates distance ranges and object types carefully."</td></tr>
+</table></div>
+<p><span class="tag">L18 p11</span> <strong>IoU</strong> (intersection over union) is the volume two boxes share divided by the volume they cover together, IoU(B, B̂) = Vol(B ∩ B̂) / Vol(B ∪ B̂): 1 for identical boxes, 0 for no overlap. BEV (bird's-eye view) IoU is the same test on the footprints.</p>
+
+<div class="demo">
+  <b class="hd">Demo: one prediction, three verdicts</b>
+  <canvas id="mt"></canvas>
+  <div class="ctl">
+    <label>Shift sideways <input type="range" id="mt-d" min="0" max="3" value="0.6" step="0.15"></label>
+    <label>Turn <input type="range" id="mt-r" min="0" max="180" value="0" step="5"></label>
+    <label>Size <input type="range" id="mt-s" min="0.6" max="1.4" value="1" step="0.05"></label>
+  </div>
+  <div class="ctl">
+    <button id="mt-a">A little off to the side</button>
+    <button id="mt-b">Right place, facing backward</button>
+    <button id="mt-c">Right place, too small</button>
+  </div>
+  <div class="legend" id="mt-leg"></div>
+  <p class="read" id="mt-read"></p>
+  <p class="note">Press the three buttons in turn. Off to the side: IoU rejects, centre distance accepts. Facing backward: IoU is perfect; only Waymo's heading weight objects. Too small: IoU fails although the centre is exact.</p>
+  <p class="note"><span class="tag add">how this toy is set up</span> A 4.5 m × 1.9 m car from above. Both boxes share height and ground level, so 3D IoU equals footprint IoU. Car threshold 0.7.</p>
+</div>
+
+<p>Why accept a box that IoU rejects? "In urban driving, a slightly mis-sized box can still be useful if its center and motion are accurate." <span class="tag">L18 p11</span></p>
+
+<div class="q" data-correct="f" data-id="4037be1">
+  <p class="prompt">KITTI and nuScenes use the same rule to decide whether a predicted box matches a ground-truth box.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. KITTI matches by IoU against a class-dependent threshold. nuScenes matches by the distance between the two centres and measures box quality separately.</div>
+</div>
+
+<div class="q" data-correct="t" data-id="c42e2d9">
+  <p class="prompt">A box turned by exactly 180° can still have a perfect IoU with the ground-truth box.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. It covers exactly the same space, so IoU cannot see the error. Waymo's heading weight catches it.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">2</span>How it works</summary>
+
+<h3>The scoring recipe, step by step</h3>
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 64" role="img" aria-label="Scoring pipeline: ranked boxes, match to ground truth, count, precision-recall curve, AP per class, mean">
+    <g data-s="1"><rect class="d-box" x="2" y="12" width="98" height="40" rx="4"/><text class="d-text" x="51" y="37" text-anchor="middle">Ranked boxes</text></g>
+    <g data-s="2"><rect class="d-box" x="118" y="12" width="98" height="40" rx="4"/><text class="d-text" x="167" y="37" text-anchor="middle">Match to GT</text></g>
+    <g data-s="3"><rect class="d-box" x="234" y="12" width="98" height="40" rx="4"/><text class="d-text" x="283" y="37" text-anchor="middle">TP / FP / FN</text></g>
+    <g data-s="4"><rect class="d-box" x="350" y="12" width="98" height="40" rx="4"/><text class="d-text" x="399" y="37" text-anchor="middle">P–R curve</text></g>
+    <g data-s="5"><rect class="d-box" x="466" y="12" width="98" height="40" rx="4"/><text class="d-text" x="515" y="37" text-anchor="middle">AP per class</text></g>
+    <g data-s="6"><rect class="d-box" x="582" y="12" width="96" height="40" rx="4"/><text class="d-text" x="630" y="37" text-anchor="middle">Mean</text></g>
+    <path class="d-line" d="M100 32h18M216 32h18M332 32h18M448 32h18M564 32h18"/>
+  </svg>
+  <div class="step" data-label="Ranked boxes"><h4>Collect every predicted box, sorted by score</h4><p>Each box has a class and a confidence score.</p></div>
+  <div class="step" data-label="Match"><h4>Apply the benchmark's own matching rule</h4><p>KITTI and Waymo: IoU with a GT box must reach the threshold. nuScenes: the centre must lie within the distance threshold. "Always use the benchmark's own matcher." <span class="tag">L19 p32</span></p></div>
+  <div class="step" data-label="Count"><h4>Count TP, FP and FN</h4><p>TP (true positive): a prediction that matched. FP (false positive): a prediction that matched nothing. FN (false negative): a real object nobody matched.</p><p class="formula">Precision = TP / (TP + FP)     Recall = TP / (TP + FN)</p><p>Precision: of the boxes output, how many were right. Recall: of the real objects, how many were found.</p></div>
+  <div class="step" data-label="Curve"><h4>Trace precision against recall</h4><p>Going down the ranked list, recall rises and precision tends to fall. That gives the curve p(r), "precision as a function of recall", drawn below. <span class="tag add">added for intuition</span></p></div>
+  <div class="step" data-label="AP"><h4>Take the area under the curve</h4><p class="formula">AP = ∫₀¹ p(r) dr</p><p>Average precision is "a single score summarizing how well the model balances this trade-off for a specific class". <span class="tag">L18 p11</span></p></div>
+  <div class="step" data-label="Mean"><h4>Average over classes</h4><p class="formula">mAP = (1 / C) · Σ_c AP_c</p><p>Mean average precision "just averages those scores across all C classes". Each benchmark then adds its own breakdowns (table below).</p></div>
+</div>
+
+<svg class="diagram" viewBox="0 0 680 230" role="img" aria-label="Precision-recall curve with the area under it shaded as average precision">
+  <path d="M70 190V40L150 42L220 50L280 66L330 90L370 122L395 156V190Z" style="fill:var(--accent);opacity:.16"/>
+  <path class="d-line" d="M70 24V190H440"/>
+  <path class="d-accent" d="M70 40L150 42L220 50L280 66L330 90L370 122L395 156"/>
+  <text class="d-small" x="64" y="44" text-anchor="end">1</text>
+  <text class="d-small" x="64" y="194" text-anchor="end">0</text>
+  <text class="d-small" x="430" y="206" text-anchor="middle">1</text>
+  <text class="d-small" x="14" y="110">precision</text>
+  <text class="d-small" x="250" y="216" text-anchor="middle">recall →</text>
+  <text class="d-acc-text" x="170" y="140">AP = this area</text>
+  <text class="d-text" x="462" y="52">top of the ranked list:</text>
+  <text class="d-text" x="462" y="68">few boxes kept, nearly all right</text>
+  <text class="d-text" x="462" y="132">further down the list:</text>
+  <text class="d-text" x="462" y="148">more objects found,</text>
+  <text class="d-text" x="462" y="164">more false alarms</text>
+</svg>
+<p class="caption">One curve per class; the shape is illustrative. <span class="tag add">added for intuition</span></p>
+
+<h3>KITTI: strict overlap</h3>
+<p>"If your predicted 3D box does not physically intersect the ground truth box enough, it is considered a False Positive." Cars need IoU ≥ 0.7 because they are "large, rigid bodies". Pedestrians and cyclists need 0.5: they are "smaller, articulate, and harder for LiDAR to capture perfectly". <span class="tag">L18 p12</span></p>
+<p class="formula">AP|R40 = (1 / 40) · Σ_{i=1..40} P(R_i)</p>
+<p>R_i are "40 evenly spaced recall levels (from 1/40 up to 1.0)" and P(R_i) is "the maximum precision achieved" at R_i. KITTI moved from 11 to 40 points in 2019 "to make the evaluation fairer and more precise".</p>
+<p>Three difficulty tiers by "size, occlusion (blocked by other objects), and truncation (partially off-screen)". <strong>Easy</strong>: fully visible, large box (close). <strong>Moderate</strong>: partially occluded, slightly truncated, smaller. <strong>Hard</strong>: heavily occluded, highly truncated, very small (far).</p>
+
+<h3>Waymo: overlap first, then heading</h3>
+<p>In a traditional mAP "like KITTI's", a box that covers a car "gets full credit even if it thinks the car is facing backward". That misleads planning: "if you think a parked car is facing you, you might predict it's going to drive into your lane." <strong>mAPH</strong> (mean average precision with heading) weights each match by its heading accuracy. <span class="tag">L18 p13</span></p>
+<p class="formula">TP_heading = TP × min(1, max(0, cos(Δθ)))</p>
+<p>Δθ is the heading error. Aligned: "full credit". Rotated 90°: "severely penalized". Rotated 180°: "the weight drops to 0. It is treated as if the model missed the object entirely."</p>
+<p class="aside"><span class="tag add">added precision</span> Read literally, this example formula is already 0 at 90°. The slide calls it "a function like" this. For the exam, hold on to the two ends: aligned gets full credit, reversed gets none.</p>
+<p>Difficulty is sensor-driven: "purely by how many LiDAR points actually hit the target". <strong>Level 1</strong>: more than 5 points in the GT box. <strong>Level 2</strong>: at least 1 point, so L2 "includes all L1 objects, plus the extremely sparse ones with 1 to 5 points". <span class="tag">L18 p14</span></p>
+
+<h3>nuScenes: centre distance, then quality</h3>
+<p>A prediction matches "if the 2D distance between their center points on the ground plane is within a certain threshold": 0.5, 1, 2 or 4 m. <span class="tag">L18 p15</span></p>
+<p class="formula">mAP = 1 / (|C|·|D|) · Σ_{c ∈ C} Σ_{d ∈ {0.5, 1, 2, 4}} AP_{c,d}</p>
+<p>|C| is the 10 classes, |D| the four thresholds. Size and heading play no part in matching, so they are measured afterwards on the matched boxes:</p>
+<div class="scroll"><table>
+  <tr><th>Score</th><th>The question it answers</th></tr>
+  <tr><td><strong>mAP</strong></td><td>"Did we find objects across classes and distances?"</td></tr>
+  <tr><td><strong>TP metrics</strong> (five error terms)</td><td>"Are the matched boxes physically useful?"</td></tr>
+  <tr><td><strong>NDS</strong> (nuScenes Detection Score)</td><td>"Is the detector balanced for driving?"</td></tr>
+</table></div>
+
+<div class="compare" data-title="Pick two benchmarks" data-a="KITTI" data-b="nuScenes">
+<script type="application/json">
+{"axes":["Matching rule","Headline score","How results are split up","What it adds beyond overlap","Which to use when (slide)"],
+ "items":{
+  "KITTI":["3D or BEV IoU: cars ≥ 0.7, pedestrians and cyclists ≥ 0.5","AP with 40 recall points, as 3D AP and BEV AP","Easy / Moderate / Hard, by box size, occlusion and truncation","Nothing: a box that covers the car gets full credit even if it faces backward","\"Tight localisation (IoU 0.7), small, saturated\""],
+  "Waymo Open":["Strict 3D IoU: vehicles ≥ 0.7, pedestrians and cyclists ≥ 0.5","mAP and mAPH","Level 1 (more than 5 LiDAR points in the box) and Level 2 (at least 1 point); ranges 0–30, 30–50, 50+ m","mAPH: each true positive is weighted by heading accuracy; a 180° error gets weight 0","\"Largest LiDAR set, long range, heading-aware APH\""],
+  "nuScenes":["2D distance between the centres on the ground plane: thresholds 0.5, 1, 2, 4 m","mAP (mean over 10 classes and 4 thresholds) and NDS","Per class, plus five true-positive error terms","mATE, mASE, mAOE, mAVE, mAAE on the matched boxes; NDS combines them with mAP","\"360° cameras + LiDAR, velocity, 10 classes — the camera-3D benchmark\""]}}
+</script>
+</div>
+<p><span class="tag">L18 p12–15</span> <span class="tag">L19 p32</span></p>
+
+<div class="drill sort" data-bins="KITTI|Waymo|nuScenes">
+  <p class="prompt"><strong>Sort them.</strong> Which benchmark does each belong to?</p>
+  <span data-bin="KITTI" data-why="Three tiers by box size, occlusion and truncation.">Easy / Moderate / Hard</span>
+  <span data-bin="Waymo" data-why="L1: more than 5 LiDAR points in the box. L2: at least 1.">Level 1 / Level 2</span>
+  <span data-bin="nuScenes" data-why="nuScenes Detection Score: mAP plus five true-positive error terms.">NDS</span>
+  <span data-bin="Waymo" data-why="Mean average precision with heading.">mAPH</span>
+  <span data-bin="KITTI" data-why="Sampled at 40 recall levels; reported for 3D boxes and for BEV footprints.">40-point AP, as 3D AP and BEV AP</span>
+  <span data-bin="nuScenes" data-why="Centres within 0.5, 1, 2 or 4 m on the ground plane.">Centre-distance matching</span>
+  <span data-bin="Waymo" data-why="Scores are broken down by range.">0–30, 30–50, 50+ m buckets</span>
+  <span data-bin="nuScenes" data-why="Mean average velocity error, one of the five true-positive terms.">mAVE</span>
+</div>
+
+<div class="q" data-correct="b" data-id="96594e2">
+  <p class="prompt">Which benchmark defines its difficulty levels by how many LiDAR points fall inside the ground-truth box?</p>
+  <div class="opts">
+    <button data-opt="a">KITTI</button><button data-opt="b">Waymo Open</button>
+    <button data-opt="c">nuScenes</button><button data-opt="d">COCO</button>
+  </div>
+  <div class="explain">Waymo: Level 1 is more than 5 points, Level 2 at least 1. KITTI's levels come from box size, occlusion and truncation.</div>
+</div>
+
+<div class="q" data-correct="a" data-id="8fc2e88">
+  <p class="prompt">What does average precision (AP) summarize?</p>
+  <div class="opts">
+    <button data-opt="a">The area under the precision–recall curve of one class</button>
+    <button data-opt="b">The share of predicted boxes that are right at one score threshold</button>
+    <button data-opt="c">The mean IoU of the matched boxes</button>
+    <button data-opt="d">The share of real objects that were found</button>
+  </div>
+  <div class="explain">AP is the integral of p(r). Option b is precision at a single threshold and d is recall; AP sums up the whole trade-off between them.</div>
+</div>
+
+<div class="q" data-correct="b" data-id="7d46b96">
+  <p class="prompt">What do the nuScenes thresholds 0.5, 1, 2 and 4 m apply to?</p>
+  <div class="opts">
+    <button data-opt="a">The largest size error a matched box may have</button>
+    <button data-opt="b">The 2D distance between the predicted centre and the ground-truth centre on the ground plane</button>
+    <button data-opt="c">The distance from the ego vehicle at which objects are evaluated</button>
+    <button data-opt="d">The box sizes that separate the difficulty levels</button>
+  </div>
+  <div class="explain">They are matching thresholds on centre distance. Ranges from the ego vehicle (0–30, 30–50, 50+ m) are Waymo's breakdown.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">3</span>Exam detail</summary>
+
+<h3>The five true-positive errors</h3>
+<p>"Once the model successfully matches a prediction to a ground truth object (a True Positive), nuScenes calculates five distinct error metrics." <span class="tag">L18 p15</span></p>
+<div class="scroll"><table>
+  <tr><th>Term</th><th>Error in</th><th>How the slide defines it</th></tr>
+  <tr><td><strong>mATE</strong></td><td>Translation</td><td>Distance between predicted and actual centre, in metres</td></tr>
+  <tr><td><strong>mASE</strong></td><td>Scale</td><td>"1 minus the 3D IoU after aligning their centers and orientations"</td></tr>
+  <tr><td><strong>mAOE</strong></td><td>Orientation</td><td>Yaw error, in radians</td></tr>
+  <tr><td><strong>mAVE</strong></td><td>Velocity</td><td>Speed error, in metres per second</td></tr>
+  <tr><td><strong>mAAE</strong></td><td>Attribute</td><td>States such as parked or moving: "1 minus the attribute accuracy"</td></tr>
+</table></div>
+
+<h3>NDS: a grade out of ten points</h3>
+<p class="formula">NDS = (1 / 10) · ( 5·mAP + Σ_{m ∈ TP} [ 1 − min(1, m) ] )</p>
+<ul>
+  <li><strong>5·mAP.</strong> mAP takes "exactly 50% (5 out of 10 parts) of the final NDS score".</li>
+  <li><strong>m ∈ TP.</strong> The five errors above. Each becomes an accuracy, 1 − error, worth up to one point.</li>
+  <li><strong>min(1, m).</strong> Each error is clamped at 1. If a velocity error "is wildly off by 50 m/s", that term is "capped and bounded to a 0 contribution so it doesn't completely destroy the overall score". <span class="tag">L18 p16</span></li>
+</ul>
+
+<div class="demo">
+  <b class="hd">Demo: the ten-point rubric</b>
+  <div class="ctl">
+    <span class="seg" id="nds-mode">
+      <button data-v="good" class="on">Velocity and attributes predicted well</button>
+      <button data-v="wild">Velocity wildly off (50 m/s)</button>
+      <button data-v="none">Neither predicted</button>
+    </span>
+  </div>
+  <canvas id="nds"></canvas>
+  <div class="ctl"><label>mAP <input type="range" id="nds-m" min="0" max="1" value="0.6" step="0.05"></label></div>
+  <p class="read" id="nds-read"></p>
+  <p class="note">"Wildly off" empties the velocity slot and stops there. "Neither predicted" empties two slots and NDS falls below mAP: "a model that predicts none caps far below its mAP". <span class="tag">L19 p32</span></p>
+  <p class="note"><span class="tag add">how this toy is set up</span> Translation, scale and orientation errors are fixed at 0.30 m, 0.25 and 0.40 rad. "Predicted well" means 0.30 m/s and 0.20.</p>
+</div>
+
+<h3>Pitfalls the slides list</h3>
+<ul>
+  <li>"Same checkpoint: IoU@0.5 AP 0.008 vs centre-distance car AP 0.271 — always use the benchmark's own matcher." <span class="tag">L19 p32</span></li>
+  <li>"A detector can improve mAP while worsening velocity or orientation—and therefore NDS." <span class="tag">L22 p13</span></li>
+  <li>"Practical lesson: optimize for NDS, but debug with class-wise AP and individual TP errors." <span class="tag">L18 p15</span></li>
+  <li>Waymo breaks scores into 0–30, 30–50 and 50+ m. At 50+ m performance "drops off a cliff" because "laser beams spread out over distance, resulting in very sparse point clouds". <span class="tag">L18 p14</span></li>
+  <li>"Yaw is often regressed as sine/cosine to avoid the ±π discontinuity": +179° and −179° are nearly the same heading but far apart as numbers. <span class="tag">L22 p11</span></li>
+</ul>
+
+<h3>The datasets behind the numbers</h3>
+<div class="scroll"><table>
+  <tr><th></th><th>KITTI</th><th>nuScenes</th><th>Waymo Open</th></tr>
+  <tr><td>Role</td><td>2012; "small but foundational"</td><td>2019; "multi-sensor + 360° driving benchmark"</td><td>2019; "industrial-scale perception benchmark"</td></tr>
+  <tr><td>Sensors</td><td>Stereo cameras, Velodyne LiDAR, GPS/IMU</td><td>6 cameras, LiDAR (one 32-beam), radar, maps</td><td>5 LiDARs (one 64-beam top unit, 4 short-range), 5 cameras</td></tr>
+  <tr><td>Why it matters</td><td>"Historic baseline; small but interpretable"</td><td>"Modern 360° urban benchmark"</td><td>"Scale, density, long-tail urban scenes"</td></tr>
+</table></div>
+<p>"Different benchmarks measure different parts of autonomy." <span class="tag">L12 p3–4</span> <span class="tag">L11 p12</span> <span class="tag">L18 p4</span></p>
+
+<p>The two modern datasets also store the LiDAR-to-camera link differently: "same physics, different storage, frames and timing — the source of many silent bugs". <span class="tag">L19 p31</span></p>
+<div class="compare" data-title="LiDAR to camera mapping">
+<script type="application/json">
+{"axes":["LiDAR storage","Cameras","Timing","LiDAR point to pixel","Typical bug"],
+ "items":{
+  "nuScenes":["A point list (x, y, z, intensity, ring) in the sensor frame","6 cameras of 1600×900 at 12 Hz, covering 360°","Each camera fires as the sweep passes its centre; keyframe offsets of tens of milliseconds","A chain you compute yourself: sensor → ego pose at the LiDAR time → global → ego pose at the camera time → camera → intrinsics K","Skipping the ego-pose step; range images built in the ego frame"],
+  "Waymo Open (v2)":["Range images of shape [64, 2650, 4] per return: range, intensity, elongation, no-label-zone flag","5 cameras, front 1920×1280, no rear camera","The projection is precomputed per return by the dataset","Provided with the data: lidar_camera_projection gives (camera, x, y), for up to 2 cameras per return","Wrong column or row convention; mixing returns 1 and 2"]}}
+</script>
+</div>
+<p>"Always overlay projected points on the image before training anything that uses them." The projection itself is taught in <a href="../m4/1-projective-geometry.html">Module 4</a>.</p>
+
+<div class="q written" data-id="fc7ef05">
+  <p class="prompt">A teammate evaluates one detector checkpoint twice. With an IoU matcher the car AP is 0.008. With a centre-distance matcher it is 0.271. They conclude that one of the two scripts must be broken.</p>
+  <div class="part">
+    <p class="pp">(a) Compare how KITTI and nuScenes decide that a predicted box matches a ground-truth box, and explain why both numbers can be correct.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>KITTI: a match needs the 3D (or BEV) IoU to pass a class-dependent threshold: 0.7 for cars, 0.5 for pedestrians and cyclists</li>
+      <li>nuScenes: a match needs the 2D distance between the centres on the ground plane to be within a threshold (0.5, 1, 2, 4 m)</li>
+      <li>IoU strongly punishes size and orientation errors; centre distance ignores them when matching and measures them separately</li>
+      <li>So the same boxes can fail one rule and pass the other</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Explain what Waymo's mAPH adds to mAP, and why. Then contrast how KITTI and Waymo define difficulty.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>After the IoU match, each true positive is weighted by its heading accuracy instead of counting as a flat 1</li>
+      <li>Aligned gives full credit; a 180° error gives weight 0, as if the object had been missed</li>
+      <li>Why: a box facing the wrong way misleads planning (a parked car that seems to face you)</li>
+      <li>KITTI: Easy / Moderate / Hard by box size, occlusion and truncation. Waymo: Level 1 (more than 5 LiDAR points) and Level 2 (at least 1 point)</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Explain what NDS combines, and how a detector can raise its mAP and still lose NDS.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>NDS = (5·mAP + the sum over five errors of 1 − min(1, error)) / 10: half the score is mAP, half is true-positive quality</li>
+      <li>The five errors: translation, scale, orientation, velocity, attribute (mATE, mASE, mAOE, mAVE, mAAE), measured on matched boxes</li>
+      <li>Each error is clamped at 1, so one catastrophic term contributes 0 and cannot destroy the score</li>
+      <li>mAP can improve while velocity or orientation error gets worse, and that lowers NDS</li>
+    </ul>
+  </div>
+  <div class="explain">A metric is a choice of which mistakes matter. KITTI scores overlap, Waymo adds heading, nuScenes separates "found it" from "described it well".</div>
+</div>
+</details>
+
+<div class="dots">
+  <b class="hd">Connect the dots</b>
+  <ul>
+    <li><strong>IoU, a third time.</strong> It graded 2D boxes in <a href="../m1/3-label-assignment.html">Module 1</a> and sets of points in <a href="../m2/4-segmentation-metrics-losses.html">Module 2</a>. Here it grades 3D boxes, and in <a href="../m5/5-occupancy-basics.html">Module 5</a> voxels. <a href="../m4/2-depth-types-gt-metrics.html">Depth</a> has its own metrics.</li>
+    <li><strong>IoU is used twice in a detector's life.</strong> Here it scores predictions at test time. In <a href="2-pointpillars.html">PointPillars</a> it assigns anchors to objects at training time.</li>
+    <li><strong>Heading keeps coming back.</strong> mAPH and mAOE punish a wrong heading; SECOND and PointPillars add a direction classifier to get it right (<a href="2-pointpillars.html">next page</a>).</li>
+    <li><strong>Velocity is scored, so detectors predict it.</strong> CenterPoint regresses vx and vy and is called "strong for LiDAR and nuScenes velocity metrics" (<a href="3-centerpoint.html">topic 3</a>).</li>
+    <li><strong>NDS is the yardstick for camera 3D detection too.</strong> nuScenes is "the camera-3D benchmark", so <a href="../m5/2-bevdet-bevdepth.html">BEVDet, BEVDepth</a> and <a href="../m5/4-bevformer.html">BEVFormer</a> are compared by mAP and NDS.</li>
+  </ul>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="index.html">← Module 3</a><a href="2-pointpillars.html">Next: PointPillars →</a></nav>
+
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  // ---- rotated rectangles on the ground plane ----
+  function rect(cx, cy, l, w, a) {            // corners, counter-clockwise
+    var c = Math.cos(a), s = Math.sin(a), hl = l / 2, hw = w / 2;
+    return [[hl, hw], [-hl, hw], [-hl, -hw], [hl, -hw]].map(function (p) {
+      return [cx + p[0] * c - p[1] * s, cy + p[0] * s + p[1] * c];
+    });
+  }
+  function side(A, B, P) { return (B[0] - A[0]) * (P[1] - A[1]) - (B[1] - A[1]) * (P[0] - A[0]); }
+  function area(P) {
+    var a = 0;
+    for (var i = 0; i < P.length; i++) { var j = (i + 1) % P.length; a += P[i][0] * P[j][1] - P[j][0] * P[i][1]; }
+    return Math.abs(a) / 2;
+  }
+  function clip(S, C) {                       // the part of polygon S inside convex polygon C
+    var out = S;
+    for (var i = 0; i < C.length && out.length; i++) {
+      var A = C[i], B = C[(i + 1) % C.length], inp = out; out = [];
+      for (var j = 0; j < inp.length; j++) {
+        var P = inp[j], Q = inp[(j + 1) % inp.length], sp = side(A, B, P), sq = side(A, B, Q);
+        if (sp >= 0) out.push(P);
+        if ((sp >= 0) !== (sq >= 0)) { var t = sp / (sp - sq); out.push([P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t]); }
+      }
+    }
+    return out;
+  }
+
+  // ---- demo 1: one prediction, three verdicts ----
+  var cv = document.getElementById("mt"), sd = document.getElementById("mt-d"), sr = document.getElementById("mt-r"),
+      ss = document.getElementById("mt-s"), read = document.getElementById("mt-read"), leg = document.getElementById("mt-leg");
+  var L = 4.5, W = 1.9, RINGS = [0.5, 1, 2, 4];
+  function state() {
+    var d = +sd.value, deg = +sr.value, f = +ss.value, a = deg * Math.PI / 180;
+    var G = rect(0, 0, L, W, 0), P = rect(0, d, L * f, W * f, a), I = clip(P, G);
+    var inter = I.length >= 3 ? area(I) : 0, iou = inter / (L * W + L * W * f * f - inter);
+    return { d: d, deg: deg, f: f, a: a, G: G, P: P, I: I, iou: iou,
+             scaleErr: 1 - Math.min(1, f * f) / Math.max(1, f * f), hw: Math.min(1, Math.max(0, Math.cos(a))) };
+  }
+  var redraw = FG.canvas(cv, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule"), ok = FG.css("--ok");
+    var s = state(), sc = Math.min(w, h) / 9.2;
+    var X = function (x) { return w / 2 + x * sc; }, Y = function (y) { return h / 2 - y * sc; };
+    function poly(P) { ctx.beginPath(); P.forEach(function (p, i) { if (i) ctx.lineTo(X(p[0]), Y(p[1])); else ctx.moveTo(X(p[0]), Y(p[1])); }); ctx.closePath(); }
+    function nose(cx, cy, len, a, color) {     // a line from the centre to the front, with an arrow head
+      var fx = cx + Math.cos(a) * len / 2, fy = cy + Math.sin(a) * len / 2;
+      ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(X(cx), Y(cy)); ctx.lineTo(X(fx), Y(fy)); ctx.stroke();
+      var px = X(fx), py = Y(fy), ux = Math.cos(a), uy = -Math.sin(a);
+      ctx.beginPath(); ctx.moveTo(px + ux * 9, py + uy * 9); ctx.lineTo(px - uy * 5, py + ux * 5); ctx.lineTo(px + uy * 5, py - ux * 5); ctx.closePath(); ctx.fill();
+    }
+    ctx.font = "11px sans-serif"; ctx.textBaseline = "alphabetic";
+    // nuScenes distance rings around the true centre
+    ctx.setLineDash([4, 4]); ctx.strokeStyle = mu; ctx.lineWidth = 1;
+    RINGS.forEach(function (r) { ctx.beginPath(); ctx.arc(X(0), Y(0), r * sc, 0, Math.PI * 2); ctx.stroke(); });
+    ctx.setLineDash([]);
+    ctx.fillStyle = mu; ctx.textAlign = "left";
+    RINGS.forEach(function (r) { ctx.fillText(r + " m", X(r * 0.72) + 3, Y(-r * 0.72) + 11); });
+    // ground truth
+    poly(s.G); ctx.fillStyle = FG.mix(FG.css("--bg"), fg, 0.08); ctx.fill(); ctx.strokeStyle = fg; ctx.lineWidth = 2; ctx.stroke();
+    // overlap
+    if (s.I.length >= 3) { poly(s.I); ctx.fillStyle = ok; ctx.globalAlpha = 0.35; ctx.fill(); ctx.globalAlpha = 1; }
+    // prediction
+    poly(s.P); ctx.strokeStyle = ac; ctx.lineWidth = 2.5; ctx.setLineDash([7, 4]); ctx.stroke(); ctx.setLineDash([]);
+    nose(0, 0, L, 0, fg); nose(0, s.d, L * s.f, s.a, ac);
+    ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(X(0), Y(0), 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = ac; ctx.beginPath(); ctx.arc(X(0), Y(s.d), 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = fg; ctx.textAlign = "right"; ctx.fillText("ground truth", X(-L / 2) - 6, Y(-W / 2) + 4);
+    var top = s.P.reduce(function (m, p) { return p[1] > m[1] ? p : m; });
+    ctx.fillStyle = ac; ctx.textAlign = "center"; ctx.fillText("prediction", Math.min(w - 34, Math.max(34, X(top[0]))), Math.max(12, Y(top[1]) - 6));
+
+    var hit = s.iou >= 0.7, thr = RINGS.filter(function (t) { return s.d < t; });
+    var waymo = !hit ? "no match, so the heading weight never applies."
+      : "match, heading weight " + s.hw.toFixed(2) + (s.hw < 0.005 ? ": counts in mAP, adds nothing to mAPH." : s.hw > 0.995 ? ": full credit in mAP and in mAPH." : ": full credit in mAP, part credit in mAPH.");
+    read.textContent =
+      "IoU " + s.iou.toFixed(2) + "    centre distance " + s.d.toFixed(2) + " m    heading error " + s.deg + "°\n" +
+      "KITTI     car needs IoU ≥ 0.7: " + (hit ? "match. The heading is not checked." : "no match. A false positive, and the car counts as missed.") + "\n" +
+      "Waymo     IoU ≥ 0.7, then heading: " + waymo + "\n" +
+      "nuScenes  centre distance: " + (thr.length ? "match at " + thr.length + " of 4 thresholds (" + thr.join(", ") + " m). Graded separately: translation " +
+        s.d.toFixed(2) + " m, scale " + s.scaleErr.toFixed(2) + ", orientation " + s.a.toFixed(2) + " rad." : "no match at any threshold.");
+    leg.innerHTML = [["ground truth (solid outline)", fg], ["prediction (dashed outline)", ac], ["overlap", ok], ["rings: nuScenes distance thresholds", mu]]
+      .map(function (it) { return '<span><i style="background:' + it[1] + '"></i>' + it[0] + "</span>"; }).join("");
+  }, function (w) { return w < 460 ? 1 : 0.56; });
+  [sd, sr, ss].forEach(function (x) { x.addEventListener("input", redraw); });
+  function preset(d, r, f) { return function () { sd.value = d; sr.value = r; ss.value = f; redraw(); }; }
+  document.getElementById("mt-a").addEventListener("click", preset(0.6, 0, 1));
+  document.getElementById("mt-b").addEventListener("click", preset(0, 180, 1));
+  document.getElementById("mt-c").addEventListener("click", preset(0, 0, 0.75));
+
+  // ---- demo 2: the NDS rubric ----
+  var cv2 = document.getElementById("nds"), sm = document.getElementById("nds-m"), read2 = document.getElementById("nds-read"), mode = "good";
+  var SAY = {
+    good: "All five error terms are below 1, so each adds part of a point.",
+    wild: "The velocity error is 50 m/s. It is clamped to 1, so that slot gives 0 points, not −49.",
+    none: "Velocity and attribute errors both count as 1 or more: two slots give 0 points, and NDS ends up below mAP."
+  };
+  var redraw2 = FG.canvas(cv2, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule"), bad = FG.css("--bad");
+    var mAP = +sm.value;
+    var errs = [["ATE", 0.30], ["ASE", 0.25], ["AOE", 0.40], ["AVE", mode === "good" ? 0.30 : mode === "wild" ? 50 : 1], ["AAE", mode === "none" ? 1 : 0.20]];
+    var pts = errs.map(function (e) { return 1 - Math.min(1, e[1]); });
+    var total = 5 * mAP + pts.reduce(function (a, b) { return a + b; }, 0);
+    var x0 = 6, sw = (w - 12) / 10, y0 = 30, bh = Math.max(34, h - 78);
+    ctx.font = "11px sans-serif"; ctx.textBaseline = "middle"; ctx.textAlign = "center";
+    ctx.fillStyle = mu;
+    ctx.fillText("5 points from mAP", x0 + sw * 2.5, 14); ctx.fillText("1 point for each of the 5 errors", x0 + sw * 7.5, 14);
+    ctx.fillStyle = rule; ctx.fillRect(x0, y0, sw * 10, bh);
+    ctx.fillStyle = ac; ctx.fillRect(x0, y0, sw * 5 * mAP, bh);
+    errs.forEach(function (e, i) {
+      var x = x0 + sw * (5 + i);
+      ctx.fillStyle = fg; ctx.globalAlpha = 0.75; ctx.fillRect(x, y0, sw * pts[i], bh); ctx.globalAlpha = 1;
+      ctx.fillStyle = pts[i] === 0 ? bad : mu; ctx.fillText(e[0], x + sw / 2, y0 + bh + 13);
+      ctx.fillText(pts[i].toFixed(2), x + sw / 2, y0 + bh + 28);
+    });
+    ctx.strokeStyle = FG.css("--bg"); ctx.lineWidth = 2;
+    for (var i = 1; i < 10; i++) { ctx.beginPath(); ctx.moveTo(x0 + sw * i, y0); ctx.lineTo(x0 + sw * i, y0 + bh); ctx.stroke(); }
+    ctx.fillStyle = mu; ctx.fillText("5 × " + mAP.toFixed(2) + " = " + (5 * mAP).toFixed(2), x0 + sw * 2.5, y0 + bh + 13);
+    read2.textContent = "NDS = (" + (5 * mAP).toFixed(2) + " + " + pts.map(function (p) { return p.toFixed(2); }).join(" + ") + ") / 10 = " + (total / 10).toFixed(2) +
+      "      mAP alone = " + mAP.toFixed(2) + "\n" + SAY[mode];
+  }, function (w) { return w < 460 ? 0.42 : 0.2; });
+  sm.addEventListener("input", redraw2);
+  FG.seg(document.getElementById("nds-mode"), function (v) { mode = v; redraw2(); });
+});
+</script>
+</body>
+</html>

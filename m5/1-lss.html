@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5.1 Lift-Splat-Shoot</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m5-1" data-path="m5/1-lss.html" data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 5</a> › Topic 1 of 7</p>
+<p class="kicker">Module 5 · Multi-camera BEV · slides L4 p5–6 · L19 p33–34, 42–44 · L20 p7–14 · L21 p31</p>
+<h1>Why bird's-eye view, and Lift-Splat-Shoot</h1>
+<p class="subtitle">Six cameras, one map seen from above. The catch: a pixel does not say how far away it is.</p>
+
+<div class="fit">
+  <b class="hd">Where this fits</b>
+  <div class="flow"><span>Cameras</span><i>→</i><span>Image features</span><i>→</i><span class="here">Lift to 3D, splat into a BEV grid</span><i>→</i><span>Heads</span><i>→</i><span>Planning</span></div>
+  <dl>
+    <dt>Builds on</dt><dd><a href="../m4/1-projective-geometry.html">Projective geometry</a>: a pixel is a ray, and the camera's calibration says where that ray points. <a href="../m4/2-depth-types-gt-metrics.html">Depth estimation</a>: a camera has to estimate distance. <a href="../m2/3-representations.html">The BEV grid and pillars</a> that LiDAR fills directly.</dd>
+    <dt>Feeds</dt><dd><a href="2-bevdet-bevdepth.html">BEVDet and BEVDepth</a> are this method made practical. The slides also call it "the foundation of our camera occupancy encoder", so it returns in <a href="5-occupancy-basics.html">occupancy</a>.</dd>
+    <dt>Why driving needs it</dt><dd>"Driving decisions are made in the ground plane." The planner wants one map in metres, not six pictures.</dd>
+  </dl>
+</div>
+
+<details class="layer" open>
+<summary><span class="ln">1</span>Big picture</summary>
+
+<h3>Why a top-down grid</h3>
+<p><strong>Bird's-eye view (BEV)</strong> is a grid on the ground around the car, seen from above. Each cell holds a <em>feature</em>: numbers describing what is there. Why fuse the cameras into it: <span class="tag">L4 p5</span></p>
+<ul>
+  <li>"Front-view images are not enough: perspective distortion, occlusion, and scale variation make planning hard."</li>
+  <li>"BEV aligns perception with action: objects, lanes, free space, maps, and trajectories live in one coordinate system."</li>
+  <li>"BEV enables multi-sensor fusion: camera semantics + LiDAR geometry can be fused before task heads."</li>
+</ul>
+
+<h3>Why that is hard for a camera</h3>
+<p>A LiDAR point arrives with x, y, z and drops straight into its <a href="../m2/3-representations.html">grid cell</a>. A pixel only fixes a direction: everything along one line of sight (a <strong>ray</strong>) lands on the same pixel. The slides call camera data "pixel rays with unknown depth". <span class="tag">L19 p27</span></p>
+
+<h3>The bottom-up idea: depth as a distribution</h3>
+<p>Lift-Splat-Shoot (LSS) does not bet on one distance. For each pixel it outputs a probability for every one of a fixed set of depth bins (a <em>softmax</em>, summing to 1). "A pixel feature is distributed along its ray rather than committed to one depth." <span class="tag">L19 p34</span> The slides call this <strong>bottom-up</strong>: start from "every single 2D pixel" and lift it into 3D. <span class="tag">L22 p31</span></p>
+
+<div class="demo">
+  <b class="hd">Demo: where does one pixel's feature land?</b>
+  <canvas id="ray"></canvas>
+  <div class="ctl">
+    <label>Depth the network believes (m) <input type="range" id="ray-mu" min="4" max="44" value="21" step="1"></label>
+    <label>How unsure it is (spread, m) <input type="range" id="ray-sg" min="0.4" max="8" value="1.6" step="0.2"></label>
+  </div>
+  <div class="ctl">
+    <button id="ray-a">Sure and right</button>
+    <button id="ray-b">Unsure</button>
+    <button id="ray-c">Sure and wrong</button>
+  </div>
+  <div class="legend" id="ray-leg"></div>
+  <p class="read" id="ray-read"></p>
+  <p class="note">From above: one pixel sees a car 21 m away. Dots: depth bins on its ray. Bars: the same probabilities. Shaded squares: BEV cells that receive the feature.</p>
+  <p class="note"><span class="tag add">how this toy is simplified</span> One pixel, one camera, 2 m cells, a bell-shaped distribution. The 41 one-metre bins are the slide's. <span class="tag">L19 p43</span></p>
+</div>
+
+<p>The name is the recipe: <strong>lift</strong> each image into a cloud of features in 3D, <strong>splat</strong> all the clouds onto one BEV grid, <strong>shoot</strong> (use the map; in the paper, for planning). <span class="tag">L19 p42</span></p>
+
+<div class="q" data-correct="f" data-id="25e7317">
+  <p class="prompt">LSS predicts one depth value for each pixel and moves the pixel's feature to that single 3D point.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. It predicts a probability for each depth bin; the feature is "distributed along its ray rather than committed to one depth".</div>
+</div>
+
+<div class="q" data-correct="t" data-id="c44e133">
+  <p class="prompt">On its own, a camera pixel fixes a direction in space but not a distance along that direction.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. Every point on the ray projects to the same pixel: "pixel rays with unknown depth".</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">2</span>How it works</summary>
+
+<p>Terms. <strong>Feature map:</strong> a small image whose pixels hold feature vectors. <strong>Ego frame:</strong> the car's own coordinates, in metres. <strong>Intrinsics, extrinsics:</strong> the camera's lens geometry and its mounting pose (<a href="../m4/1-projective-geometry.html">Module 4</a>).</p>
+
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 84" role="img" aria-label="Lift-Splat-Shoot pipeline: image encoder, lift, place in the ego frame, splat, shoot">
+    <g data-s="1"><rect class="d-box" x="2" y="6" width="118" height="46" rx="4"/><text class="d-text" x="61" y="26" text-anchor="middle">Image encoder</text><text class="d-small" x="61" y="42" text-anchor="middle">each camera alone</text><text class="d-small" x="61" y="72" text-anchor="middle">8 × 22 feature pixels</text></g>
+    <path class="d-line" d="M120 29h22"/>
+    <g data-s="2"><rect class="d-box" x="142" y="6" width="118" height="46" rx="4"/><text class="d-text" x="201" y="26" text-anchor="middle">Lift</text><text class="d-small" x="201" y="42" text-anchor="middle">depth × feature</text><text class="d-small" x="201" y="72" text-anchor="middle">41 depths each</text></g>
+    <path class="d-line" d="M260 29h22"/>
+    <g data-s="3"><rect class="d-box" x="282" y="6" width="118" height="46" rx="4"/><text class="d-text" x="341" y="26" text-anchor="middle">Place in 3D</text><text class="d-small" x="341" y="42" text-anchor="middle">camera → ego frame</text><text class="d-small" x="341" y="72" text-anchor="middle">x, y, z per point</text></g>
+    <path class="d-line" d="M400 29h22"/>
+    <g data-s="4"><rect class="d-box" x="422" y="6" width="118" height="46" rx="4"/><text class="d-text" x="481" y="26" text-anchor="middle">Splat</text><text class="d-small" x="481" y="42" text-anchor="middle">sum into pillars</text><text class="d-small" x="481" y="72" text-anchor="middle">200 × 200 BEV cells</text></g>
+    <path class="d-line" d="M540 29h22"/>
+    <g data-s="5"><rect class="d-box" x="562" y="6" width="116" height="46" rx="4"/><text class="d-text" x="620" y="26" text-anchor="middle">Shoot</text><text class="d-small" x="620" y="42" text-anchor="middle">BEV CNN + head</text><text class="d-small" x="620" y="72" text-anchor="middle">one score per cell</text></g>
+  </svg>
+  <div class="step" data-label="Encoder"><h4>Image encoder</h4><p>Every camera image goes through the same CNN and is downsampled 16 times: a 128 × 352 image becomes an 8 × 22 grid of feature pixels. <span class="tag">L20 p7, p10</span></p></div>
+  <div class="step" data-label="Lift"><h4>Lift: depth distribution × context feature</h4><p>For every feature pixel the network outputs 41 depth scores (one per bin, 4 m to 45 m in 1 m steps; softmax makes them the distribution α) and a 64-number <em>context feature</em> c: what the pixel looks like.</p><p class="formula">F_frustum(u, v, k) = f(u, v) · p(d_k | u, v)</p><p>The feature at pixel (u, v), depth bin k, is the pixel's feature scaled by that bin's probability. Every depth times every channel is an <em>outer product</em>: it "creates a feature volume along each camera ray". <span class="tag">L19 p43</span> <span class="tag">L20 p10, p14</span></p></div>
+  <div class="step" data-label="Place in 3D"><h4>Geometry: one frame for all cameras</h4><p>A point is still "pixel (u, v) at depth d" inside its own camera. Intrinsics and extrinsics convert it to x, y, z in the ego frame, a "3-dimensional frame that is shared across all cameras". Fixed geometry: nothing is learned here. <span class="tag">L19 p43</span> <span class="tag">L20 p9</span></p></div>
+  <div class="step" data-label="Splat"><h4>Splat: pillar pooling</h4><p>"'Pillars' are voxels with infinite height": columns on the ground grid, as in <a href="../m3/2-pointpillars.html">PointPillars</a>. "Assign every point to its nearest pillar and perform sum pooling to create a C × H × W tensor."</p><p class="formula">F_BEV(i, j) = Σ F_frustum(u, v, k)</p><p>The sum runs over every frustum point that lands in BEV cell (i, j), from any camera. Six images become one map. <span class="tag">L19 p44</span> <span class="tag">L20 p11, p14</span></p></div>
+  <div class="step" data-label="Shoot"><h4>Shoot: use the map</h4><p>A BEV CNN reads the map like an image and outputs one score per cell ("1 means binary classification in BEV grid"): BEV segmentation. In the paper, "shoot" is planning: "'shooting' different trajectories, scoring their cost, then acting according to lowest cost trajectory", a "classification over a set of K template trajectories". The summary slide just says "task head on BEV". <span class="tag">L19 p44</span> <span class="tag">L20 p12, p14</span></p></div>
+</div>
+
+<h3>The outer product in a picture</h3>
+<svg class="diagram" viewBox="0 0 680 196" role="img" aria-label="Outer product of a depth distribution and a context feature gives a grid of depth bins by feature channels">
+  <text class="d-small" x="190" y="14">α: one probability per depth bin (D = 41 bins; 6 drawn)</text>
+  <g>
+    <rect class="d-box" x="190" y="22" width="44" height="24" style="fill:var(--accent);fill-opacity:.05"/><text class="d-small" x="212" y="38" text-anchor="middle">.05</text>
+    <rect class="d-box" x="234" y="22" width="44" height="24" style="fill:var(--accent);fill-opacity:.15"/><text class="d-small" x="256" y="38" text-anchor="middle">.15</text>
+    <rect class="d-box" x="278" y="22" width="44" height="24" style="fill:var(--accent);fill-opacity:.6"/><text class="d-text" x="300" y="39" text-anchor="middle">.60</text>
+    <rect class="d-box" x="322" y="22" width="44" height="24" style="fill:var(--accent);fill-opacity:.15"/><text class="d-small" x="344" y="38" text-anchor="middle">.15</text>
+    <rect class="d-box" x="366" y="22" width="44" height="24" style="fill:var(--accent);fill-opacity:.04"/><text class="d-small" x="388" y="38" text-anchor="middle">.04</text>
+    <rect class="d-box" x="410" y="22" width="44" height="24" style="fill:var(--accent);fill-opacity:.01"/><text class="d-small" x="432" y="38" text-anchor="middle">.01</text>
+  </g>
+  <text class="d-small" x="20" y="74">c: the pixel's</text>
+  <text class="d-small" x="20" y="88">context feature</text>
+  <text class="d-small" x="20" y="102">(C = 64 channels;</text>
+  <text class="d-small" x="20" y="116">4 drawn)</text>
+  <g>
+    <rect class="d-box" x="134" y="58" width="44" height="26"/><text class="d-small" x="156" y="75" text-anchor="middle">c₁</text>
+    <rect class="d-box" x="134" y="84" width="44" height="26"/><text class="d-small" x="156" y="101" text-anchor="middle">c₂</text>
+    <rect class="d-box" x="134" y="110" width="44" height="26"/><text class="d-small" x="156" y="127" text-anchor="middle">c₃</text>
+    <rect class="d-box" x="134" y="136" width="44" height="26"/><text class="d-small" x="156" y="153" text-anchor="middle">c₄</text>
+  </g>
+  <g>
+    <rect class="d-box" x="190" y="58" width="44" height="104" style="fill:var(--accent);fill-opacity:.05"/>
+    <rect class="d-box" x="234" y="58" width="44" height="104" style="fill:var(--accent);fill-opacity:.15"/>
+    <rect class="d-box" x="278" y="58" width="44" height="104" style="fill:var(--accent);fill-opacity:.6"/>
+    <rect class="d-box" x="322" y="58" width="44" height="104" style="fill:var(--accent);fill-opacity:.15"/>
+    <rect class="d-box" x="366" y="58" width="44" height="104" style="fill:var(--accent);fill-opacity:.04"/>
+    <rect class="d-box" x="410" y="58" width="44" height="104" style="fill:var(--accent);fill-opacity:.01"/>
+    <path class="d-line" style="stroke:var(--rule)" d="M190 84h264M190 110h264M190 136h264"/>
+    <text class="d-text" x="300" y="114" text-anchor="middle">.60 · c</text>
+  </g>
+  <text class="d-small" x="212" y="180" text-anchor="middle">4 m</text><text class="d-small" x="256" y="180" text-anchor="middle">5 m</text><text class="d-small" x="300" y="180" text-anchor="middle">6 m</text><text class="d-small" x="344" y="180" text-anchor="middle">7 m</text><text class="d-small" x="388" y="180" text-anchor="middle">8 m</text><text class="d-small" x="432" y="180" text-anchor="middle">…</text>
+  <text class="d-acc-text" x="474" y="78">column d holds α_d · c</text>
+  <text class="d-text" x="474" y="102">Same feature in every column,</text>
+  <text class="d-text" x="474" y="118">only its strength changes.</text>
+  <text class="d-text" x="474" y="142">Here the pixel is mostly</text>
+  <text class="d-text" x="474" y="158">"placed" 6 m along its ray.</text>
+</svg>
+<p class="caption">One pixel after the lift: D copies of its feature, one per depth bin, each scaled by that bin's probability. The slide writes it c<sub>d</sub> = α<sub>d</sub> c. <span class="tag">L19 p43</span></p>
+
+<h3>The shapes on the code slides, in words</h3>
+<p>A shape lists axis lengths. Read each axis as "how many of what". <span class="tag">L20 p8–12</span></p>
+<div class="scroll"><table>
+  <tr><th>Stage</th><th>Shape</th><th>What each axis is</th></tr>
+  <tr><td>Input images</td><td>[4, 6, 3, 128, 352]</td><td>4 scenes in the batch, 6 cameras each, 3 colours, 128 rows, 352 columns</td></tr>
+  <tr><td>Geometry</td><td>[4, 6, 41, 8, 22, 3]</td><td>for every scene and camera: 41 depths × 8 × 22 feature pixels, each point's x, y, z in the ego frame</td></tr>
+  <tr><td>Lifted features</td><td>[4, 6, 41, 8, 22, 64]</td><td>the same points, each carrying a 64-number feature</td></tr>
+  <tr><td>After the splat</td><td>[4, 64, 200, 200]</td><td>64 features for each of 200 × 200 BEV cells; the camera and depth axes are gone</td></tr>
+  <tr><td>After the BEV CNN</td><td>[4, 1, 200, 200]</td><td>one score for each BEV cell</td></tr>
+</table></div>
+<div class="drill order" data-answer="Image encoder|Depth distribution + context feature|Outer product (lift)|Camera frame → ego frame|Sum pooling into pillars (splat)|BEV CNN + task head">
+  <p class="prompt"><strong>Rebuild the pipeline.</strong> Tap the stages in order.</p>
+</div>
+
+<div class="q" data-correct="b" data-id="49c4670">
+  <p class="prompt">In the lift step, which two things are multiplied together for each pixel?</p>
+  <div class="opts">
+    <button data-opt="a">The image and the camera's intrinsic matrix</button>
+    <button data-opt="b">The pixel's depth distribution and its context feature</button>
+    <button data-opt="c">The features of two neighbouring cameras</button>
+    <button data-opt="d">The BEV map and a set of template trajectories</button>
+  </div>
+  <div class="explain">α (probabilities over depth bins) times c (the context feature): the outer product. The intrinsics are used afterwards, to place the points.</div>
+</div>
+
+<div class="q" data-correct="c" data-id="4f2ca83">
+  <p class="prompt">Frustum points from two different cameras land in the same BEV cell. What does the splat do with them?</p>
+  <div class="opts">
+    <button data-opt="a">Keeps only the point with the highest depth probability</button>
+    <button data-opt="b">Stacks them, so the cell gets twice as many channels</button>
+    <button data-opt="c">Adds their features together (sum pooling)</button>
+    <button data-opt="d">Runs attention between the two cameras</button>
+  </div>
+  <div class="explain">"Assign every point to its nearest pillar and perform sum pooling." The cell keeps C channels however many points land in it.</div>
+</div>
+
+<div class="q" data-correct="b" data-id="7fdf1c4">
+  <p class="prompt">After the splat the tensor is [4, 64, 200, 200]. What are the two 200s?</p>
+  <div class="opts">
+    <button data-opt="a">The rows and columns of each camera image</button>
+    <button data-opt="b">The BEV grid: cells along the ground in two directions</button>
+    <button data-opt="c">The number of depth bins and the number of cameras</button>
+    <button data-opt="d">The number of object queries and their feature size</button>
+  </div>
+  <div class="explain">200 × 200 ground cells. Image rows and columns (8 × 22), depth bins (41) and cameras (6) were all summed away by the pooling.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">3</span>Exam detail</summary>
+
+<h3>Formulas and numbers to recognize</h3>
+<div class="formula">p(d_k | I, u, v) = softmax(z_k),   Σ_k p(d_k) = 1        depth bins        L19 p34
+c_d = α_d · c                                          lift, per pixel   L19 p43
+F_frustum(u, v, k) = f(u, v) · p(d_k | u, v)           lift              L20 p14
+F_BEV(i, j) = Σ F_frustum(u, v, k)                     splat             L20 p14</div>
+<p>Numbers: "4m ~ 45m, 1m grid, total 41 discrete depths"; 128 × 352 images downsampled 16 times to 8 × 22; 64 feature channels; a 200 × 200 BEV grid; "an arbitrary number of cameras". <span class="tag">L19 p42–43</span> <span class="tag">L20 p7–11</span></p>
+
+<h3>Where does the depth come from?</h3>
+<p>The slide's heading for the lift is "Latent Depth Distribution". <span class="tag">L19 p43</span> <em>Latent</em> means hidden inside the network: nobody hands LSS a depth label. <span class="tag add">my inference</span> The depth scores are trained only through the final task loss, as the slides say of early BEVDet. <span class="tag">L21 p36</span> The price: "Without depth supervision, lift-splat learns a blurred BEV." <span class="tag">L21 p32</span></p>
+
+<h3>Strengths and weaknesses</h3>
+<div class="scroll"><table>
+  <tr><th></th><th>Slide wording</th></tr>
+  <tr><td><strong>Pros</strong></td><td>"interpretable geometry, efficient pooling, easy multi-task heads"</td></tr>
+  <tr><td><strong>Cons</strong></td><td>"depth-bin discretization and pooling can blur thin/distant structures"</td></tr>
+  <tr><td><strong>Main weakness</strong></td><td>"if depth is wrong, image features are splatted into the wrong voxels. This motivates depth supervision and render-and-refine."</td></tr>
+</table></div>
+<p><span class="tag">L20 p14</span> <span class="tag">L21 p31</span> The slide's title: LSS "makes geometry an explicit computation graph". The path from pixel to BEV cell is a fixed, readable calculation.</p>
+
+<h3>The grid is a quantizer</h3>
+<div class="formula">i = ⌊(x − x_min) / Δx⌋,   j = ⌊(y − y_min) / Δy⌋
+F_ij = Pool{ w_n f_n : q(X_n) = (i, j) }</div>
+<p>A position (x, y) in metres is rounded down to a cell index (i, j); Δ is the cell size. Points that round to the same cell are pooled. <span class="tag">L21 p31</span></p>
+<ul>
+  <li>"Smaller cells improve localization but increase memory quadratically (BEV) or cubically (voxels)."</li>
+  <li>"sum, mean, max, or learned aggregation encode different assumptions." LSS uses sum.</li>
+</ul>
+
+<h3>What LSS demonstrated</h3>
+<p>The task was "bird's-eye-view segmentation". Calibration is an input, so the same network runs on other camera rigs: with cameras removed at test time ("camera dropout"), and trained on nuScenes but tested on Lyft, where outputs "are fuzzy but still meaningful". <span class="tag">L20 p13</span></p>
+
+<h3>LSS is one way among several to reach BEV</h3>
+<p>"BEV is not one method - it is a representation layer." <span class="tag">L4 p6</span></p>
+<div class="compare" data-title="Pick two ways to build a BEV" data-a="IPM / homography" data-b="Depth-based lift">
+<script type="application/json">
+{"axes":["Strength","Weakness","In one line ★"],
+ "items":{
+  "IPM / homography":["Fast, interpretable","Flat-ground assumption","★ Warps the image onto the road plane, as if every pixel lay on flat ground"],
+  "Depth-based lift":["Camera-only 3D reasoning","Depth uncertainty","★ Predicts depth for each pixel and lifts its feature into 3D: LSS, BEVDet, BEVDepth"],
+  "Transformer BEV queries":["Long-range context","Expensive attention","★ Queries placed in the BEV grid pull image features with attention: BEVFormer"],
+  "LiDAR-camera fusion":["Geometry + semantics","Calibration and latency","★ Camera BEV features and LiDAR BEV features are combined before the task heads"],
+  "Occupancy / voxels":["Free space and occlusion","Memory and supervision","★ Keeps the height axis: a 3D grid of voxels instead of a flat BEV grid"]}}
+</script>
+</div>
+<p>Strength and Weakness are the slide's words; the ★ column is <span class="tag add">my gloss</span>.</p>
+
+<div class="q written" data-id="26b9c68">
+  <p class="prompt">A team has six surround cameras and no LiDAR. They want one map of the scene for planning and choose Lift-Splat-Shoot.</p>
+  <div class="part">
+    <p class="pp">(a) Explain why the cameras are fused in a bird's-eye-view grid, and why that is hard to do from images alone.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Front-view images suffer from perspective distortion, occlusion and scale variation, which make planning hard</li>
+      <li>In BEV, objects, lanes, free space, maps and trajectories live in one coordinate system (driving decisions are made in the ground plane)</li>
+      <li>BEV also makes fusion with LiDAR possible before the task heads</li>
+      <li>Hard because a pixel is a ray with unknown depth: the image does not say how far away the content is, so depth must be inferred</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Explain the lift step and the splat step. Where does the depth come from?</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Lift: for each pixel the network predicts a softmax distribution over depth bins and a context feature</li>
+      <li>Their outer product places the feature along the pixel's ray, weighted by each bin's probability (a frustum of features)</li>
+      <li>Splat: frustum points are placed in the ego frame with the camera intrinsics and extrinsics, then sum-pooled into BEV pillars (cells)</li>
+      <li>Depth is predicted by the network as a latent distribution; in plain LSS there is no depth label, only the task loss</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Give the strengths of this design and its main weakness.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Strengths: interpretable geometry, efficient pooling, easy multi-task heads (any one)</li>
+      <li>Depth-bin discretization and pooling can blur thin or distant structures</li>
+      <li>Main weakness: if the depth is wrong, image features are splatted into the wrong cells</li>
+      <li>Which motivates depth supervision (BEVDepth)</li>
+    </ul>
+  </div>
+  <div class="explain">The thread is the missing distance: BEV needs it, LSS guesses it as a distribution, and its errors trace back to that guess.</div>
+</div>
+</details>
+
+<div class="dots">
+  <b class="hd">Connect the dots</b>
+  <ul>
+    <li><strong>Pillars, again.</strong> The splat "follow[s] the pointpillars architecture". LiDAR pillars pool real points; LSS pools guessed ones. See <a href="../m3/2-pointpillars.html">PointPillars</a> and <a href="../m2/3-representations.html">representations</a>.</li>
+    <li><strong>Depth: measured or guessed.</strong> LiDAR measures it. <a href="../m4/2-depth-types-gt-metrics.html">Depth networks</a> output one number per pixel. LSS keeps a whole distribution per pixel and lets the BEV task sort it out.</li>
+    <li><strong>The fix for wrong depth</strong> is to supervise it with LiDAR: <a href="2-bevdet-bevdepth.html">BEVDepth</a>, next.</li>
+    <li><strong>The opposite direction.</strong> Instead of pushing every pixel out, start from points in 3D and look back into the images: <a href="3-detr3d-petr.html">DETR3D and PETR</a>, then <a href="4-bevformer.html">BEVFormer</a>.</li>
+    <li><strong>From a flat grid to voxels.</strong> Keep the height axis and the same lift-splat machinery predicts <a href="5-occupancy-basics.html">occupancy</a>. "Shoot" already hints at planning from BEV, which is where <a href="../m6/1-uniad.html">end-to-end driving</a> ends up.</li>
+  </ul>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="index.html">← Module 5</a><a href="2-bevdet-bevdepth.html">Next: BEVDet and BEVDepth →</a></nav>
+
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  // ---- one pixel, one ray, one depth distribution ----
+  var cv = document.getElementById("ray"), muS = document.getElementById("ray-mu"), sgS = document.getElementById("ray-sg"),
+      read = document.getElementById("ray-read");
+  var TH = 12 * Math.PI / 180, CT = Math.cos(TH), ST = Math.sin(TH);   // direction of this pixel's ray
+  var TRUE_D = 21, CELL = 2, X1 = 48, Y0 = -3, Y1 = 11, NB = 41, D0 = 4; // metres; 41 bins from 4 m, 1 m apart
+  var CAR = [TRUE_D * CT, TRUE_D * CT + 4.5, TRUE_D * ST - 1, TRUE_D * ST + 1];   // footprint: x0, x1, y0, y1
+  function alpha() {
+    var m = +muS.value, s = +sgS.value, a = [], sum = 0, k, p;
+    for (k = 0; k < NB; k++) { p = Math.exp(-0.5 * Math.pow((D0 + k - m) / s, 2)); a.push(p); sum += p; }
+    return a.map(function (v) { return v / sum; });
+  }
+  function cellOf(d) { return [Math.floor(d * CT / CELL), Math.floor((d * ST - Y0) / CELL)]; }
+  var redraw = FG.canvas(cv, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule"), ok = FG.css("--ok");
+    var s = w / X1, topH = (Y1 - Y0) * s, base = h - 20, histTop = topH + 18, histH = base - histTop;
+    var X = function (x) { return x * s; }, Y = function (y) { return (Y1 - y) * s; };
+    var a = alpha(), cells = {}, k, c, key;
+    for (k = 0; k < NB; k++) { c = cellOf(D0 + k); key = c[0] + "," + c[1]; cells[key] = (cells[key] || 0) + a[k]; }
+    var right = cellOf(TRUE_D), rightKey = right[0] + "," + right[1], share = cells[rightKey] || 0;
+    // shaded BEV cells
+    var best = null, used = 0;
+    Object.keys(cells).forEach(function (kk) {
+      var v = cells[kk], ij = kk.split(",");
+      if (v >= 0.01) used++;
+      if (!best || v > cells[best]) best = kk;
+      if (v < 0.003) return;
+      ctx.globalAlpha = Math.min(0.9, 0.1 + 0.85 * Math.sqrt(v)); ctx.fillStyle = ac;
+      ctx.fillRect(X(ij[0] * CELL), Y(Y0 + (+ij[1] + 1) * CELL), CELL * s, CELL * s);
+    });
+    ctx.globalAlpha = 1;
+    // grid lines
+    ctx.strokeStyle = rule; ctx.lineWidth = 1; ctx.beginPath();
+    for (var gx = 0; gx <= X1; gx += CELL) { ctx.moveTo(X(gx) + 0.5, 0); ctx.lineTo(X(gx) + 0.5, topH); }
+    for (var gy = Y0; gy <= Y1; gy += CELL) { ctx.moveTo(0, Y(gy) + 0.5); ctx.lineTo(w, Y(gy) + 0.5); }
+    ctx.stroke();
+    // the car and the cell its visible face is in
+    ctx.strokeStyle = fg; ctx.lineWidth = 2; ctx.strokeRect(X(CAR[0]), Y(CAR[3]), (CAR[1] - CAR[0]) * s, (CAR[3] - CAR[2]) * s);
+    ctx.strokeStyle = ok; ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
+    ctx.strokeRect(X(right[0] * CELL), Y(Y0 + (right[1] + 1) * CELL), CELL * s, CELL * s); ctx.setLineDash([]);
+    ctx.font = "11px sans-serif"; ctx.textAlign = "left"; ctx.fillStyle = fg;
+    ctx.fillText("car", X(CAR[1]) + 4, Y((CAR[2] + CAR[3]) / 2) + 4);
+    // the ray and its depth bins
+    ctx.strokeStyle = mu; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X(0), Y(0)); ctx.lineTo(X(46 * CT), Y(46 * ST)); ctx.stroke();
+    for (k = 0; k < NB; k++) {
+      var d = D0 + k, r = 1 + 7 * Math.sqrt(a[k]);
+      ctx.fillStyle = a[k] > 0.004 ? ac : mu; ctx.beginPath(); ctx.arc(X(d * CT), Y(d * ST), r, 0, 6.3); ctx.fill();
+    }
+    // camera
+    ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(X(0) + 5, Y(0), 5, 0, 6.3); ctx.fill();
+    ctx.fillStyle = mu; ctx.textAlign = "left"; ctx.fillText("camera", 2, Y(0) + 17);
+    ctx.fillText("one pixel's ray", X(8 * CT), Y(8 * ST) + 20);
+    // share label on the heaviest cell
+    if (best) {
+      var b = best.split(",");
+      ctx.fillStyle = fg; ctx.textAlign = "center"; ctx.font = "bold 11px sans-serif";
+      ctx.fillText(Math.round(cells[best] * 100) + "%", X((+b[0] + 0.5) * CELL), Y(Y0 + (+b[1] + 1) * CELL) - 6);
+    }
+    // histogram, aligned under the dots
+    ctx.font = "11px sans-serif"; ctx.textAlign = "left"; ctx.fillStyle = mu;
+    ctx.fillText("α: probability of each depth bin", 2, histTop - 4);
+    ctx.strokeStyle = rule; ctx.beginPath(); ctx.moveTo(0, base + 0.5); ctx.lineTo(w, base + 0.5); ctx.stroke();
+    var bw = Math.max(2, s * CT * 0.7);
+    for (k = 0; k < NB; k++) {
+      var bh = Math.min(1, a[k] / 0.6) * histH;
+      ctx.fillStyle = ac; ctx.fillRect(X((D0 + k) * CT) - bw / 2, base - Math.max(1, bh), bw, Math.max(1, bh));
+    }
+    ctx.strokeStyle = ok; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(X(TRUE_D * CT), histTop + 4); ctx.lineTo(X(TRUE_D * CT), base); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = ok; ctx.textAlign = "left"; ctx.fillText("true depth 21 m", X(TRUE_D * CT) + 5, histTop + 12);
+    ctx.fillStyle = mu; ctx.textAlign = "center";
+    [10, 20, 30, 40].forEach(function (t) { ctx.fillText(t + " m", X(t * CT), base + 14); });
+    // words
+    var m = +muS.value, off = m - TRUE_D, pct = function (v) { return v < 0.005 ? "under 1%" : Math.round(v * 100) + "%"; };
+    var line2 = "The right BEV cell gets " + pct(share) + " of this pixel's feature. " + used + " cell" + (used === 1 ? "" : "s") + " get 1% or more.";
+    if (Math.abs(off) >= 4 && share < 0.1) line2 += "\nMost of it lands about " + Math.abs(off) + " m too " + (off > 0 ? "far" : "near") + ": features splatted into the wrong cells.";
+    read.textContent = "Believed depth " + m + " m, spread " + (+sgS.value).toFixed(1) + " m. True depth " + TRUE_D + " m.\n" + line2;
+  }, function (w) { return w < 460 ? 0.64 : 0.5; });
+  var lc = function (n) { return FG.css(n); };
+  document.getElementById("ray-leg").innerHTML =
+    '<span><i style="background:' + lc("--accent") + '"></i>share of the feature in a BEV cell (darker = more; the largest share is printed)</span>' +
+    '<span><i style="background:none;border:2px dashed ' + lc("--ok") + '"></i>the cell the pixel really shows (the right cell)</span>' +
+    '<span><i style="background:none;border:2px solid ' + lc("--fg") + '"></i>car</span>';
+  muS.addEventListener("input", redraw); sgS.addEventListener("input", redraw);
+  function preset(id, m, s) { document.getElementById(id).addEventListener("click", function () { muS.value = m; sgS.value = s; redraw(); }); }
+  preset("ray-a", 21, 0.4); preset("ray-b", 21, 7); preset("ray-c", 31, 0.4);
+});
+</script>
+</body>
+</html>

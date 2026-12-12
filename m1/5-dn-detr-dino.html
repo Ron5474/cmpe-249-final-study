@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1.5 DN-DETR and DINO</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m1-5" data-path="m1/5-dn-detr-dino.html" data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 1</a> › Topic 5 of 6</p>
+<p class="kicker">Module 1 · Transformer detectors · slides L12 p10 · L14 p25 · L15 p5, p11 · L16 p12, p18</p>
+<h1>DN-DETR and DINO: training faster</h1>
+<p class="subtitle">"Give queries geometry; give training a target that never flips."</p>
+
+<div class="fit">
+  <b class="hd">Where this fits</b>
+  <div class="flow"><span>Image</span><i>→</i><span>Backbone</span><i>→</i><span>Encoder</span><i>→</i><span>Head: object queries</span><i>→</i><span class="here">Training: matching + denoising</span><i>→</i><span>Boxes, no NMS</span></div>
+  <dl>
+    <dt>Builds on</dt><dd><a href="4-detr-hungarian.html">DETR</a>: one-to-one Hungarian matching, and the fact that it is unstable early in training.</dd>
+    <dt>Feeds</dt><dd><a href="6-rt-detr.html">RT-DETR</a> keeps every fix on this page. Camera 3D detectors in Module 5 reuse "denoising training".</dd>
+    <dt>Why driving needs it</dt><dd>A detector that needs 500 epochs is too costly to retrain on new driving data. <span class="tag add">added for intuition</span> DINO reaches 49.0 AP in 12. <span class="tag">L15 p5</span></dd>
+  </dl>
+</div>
+
+<details class="layer" open>
+<summary><span class="ln">1</span>Big picture</summary>
+
+<p><strong>The problem.</strong> DETR needs about 500 epochs. The slides split the cause into four problems, each with the model that fixed it: <span class="tag">L15 p5</span></p>
+<div class="scroll"><table>
+  <tr><th>Problem</th><th>Fix</th><th>Introduced by</th><th>Kept in</th></tr>
+  <tr><td>Global attention: O(HW²), single scale</td><td>Deformable attention: few sampled points, multi-scale</td><td>Deformable DETR (2021)</td><td>RT-DETR, G-DINO</td></tr>
+  <tr><td>Queries carry no geometry</td><td>Queries = 4-D anchor boxes, refined per layer</td><td>DAB-DETR (2022)</td><td>DINO, RT-DETR</td></tr>
+  <tr><td>Hungarian assignment unstable early</td><td>Denoising queries: reconstruct noised GT boxes</td><td>DN-DETR (2022)</td><td>DINO, RT-DETR</td></tr>
+  <tr><td>Random query initialisation</td><td>Initialise queries from top-K encoder features</td><td>Deformable DETR two-stage, DINO</td><td>RT-DETR, G-DINO</td></tr>
+</table></div>
+<p>Row 1 was the <a href="4-detr-hungarian.html">last page</a>. This page is rows 2 to 4, starting with row 3. (GT = ground truth; G-DINO = Grounding DINO; read HW² as the square of the number of positions.)</p>
+
+<div class="demo">
+  <b class="hd">Demo: a moving target</b>
+  <canvas id="flip"></canvas>
+  <div class="ctl">
+    <label>Training progress <input type="range" id="flip-p" min="0" max="100" value="10" step="10"></label>
+    <button id="flip-step">Next training step</button>
+  </div>
+  <p class="read" id="flip-read"></p>
+  <p class="note">Each step, Hungarian matching picks the query that answers for each object. Early on the predictions are near random, so the pick keeps changing. Slide the progress up and it settles.</p>
+  <p class="note"><span class="tag add">toy</span> Five queries; predictions are random boxes blended toward fixed positions as progress grows; cost is box distance only.</p>
+</div>
+
+<p><strong>The idea: denoising.</strong> Take the labelled boxes, shift and resize them a little, and feed them to the decoder as extra queries. Each must be turned back into the exact box it came from. Its target is known in advance, so no matching is needed. <span class="tag">L15 p11</span></p>
+<div class="win"><strong>Remember:</strong> "Matching gives a moving target early in training; denoising gives a fixed one." <span class="tag">L15 p11</span></div>
+
+<div class="q" data-correct="f" data-id="af3bf88">
+  <p class="prompt">Denoising queries add computation at inference; that is the price of the faster training.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. "Training-only: denoising queries are dropped at inference — zero test-time cost."</div>
+</div>
+
+<div class="q" data-correct="t" data-id="aa0d105">
+  <p class="prompt">A denoising query needs no Hungarian matching, because it is built from one specific ground-truth box and is trained to reconstruct that box.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. "Reconstruct the exact GT — no matching." The normal queries are still matched as in DETR.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">2</span>How it works</summary>
+
+<h3>DN-DETR: the denoising pipeline</h3>
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 64" role="img" aria-label="Denoising pipeline: ground-truth boxes, add box and label noise, extra decoder queries, reconstruct the ground truth, drop at inference">
+    <g data-s="1"><rect class="d-box" x="2" y="12" width="100" height="40" rx="4"/><text class="d-text" x="52" y="37" text-anchor="middle">GT boxes</text></g>
+    <path class="d-line" d="M102 32h16"/>
+    <g data-s="2"><rect class="d-box" x="118" y="12" width="124" height="40" rx="4"/><text class="d-text" x="180" y="29" text-anchor="middle">add box + label</text><text class="d-text" x="180" y="45" text-anchor="middle">noise</text></g>
+    <path class="d-line" d="M242 32h16"/>
+    <g data-s="3"><rect class="d-box" x="258" y="12" width="124" height="40" rx="4"/><text class="d-text" x="320" y="29" text-anchor="middle">extra decoder</text><text class="d-text" x="320" y="45" text-anchor="middle">queries</text></g>
+    <path class="d-line" d="M382 32h16"/>
+    <g data-s="4"><rect class="d-box" x="398" y="12" width="124" height="40" rx="4"/><text class="d-text" x="460" y="37" text-anchor="middle">reconstruct GT</text></g>
+    <path class="d-line" d="M522 32h16"/>
+    <g data-s="5"><rect class="d-box" x="538" y="12" width="140" height="40" rx="4"/><text class="d-text" x="608" y="37" text-anchor="middle">drop at inference</text></g>
+  </svg>
+  <div class="step" data-label="Copy"><h4>Start from the answers</h4><p>"Copy GT boxes", with their class labels. <span class="tag">L15 p11</span></p></div>
+  <div class="step" data-label="Noise"><h4>Spoil them a little</h4><p>"Add noise to centre / size, flip some labels." A flipped label is a wrong class on purpose. RT-DETR's recipe: "jitter boxes; flip 50 % labels". <span class="tag">L15 p11 · L16 p18</span></p></div>
+  <div class="step" data-label="Extra queries"><h4>Feed them in beside the normal queries</h4><p>The noised boxes enter the decoder as extra queries, in several groups. An attention mask keeps them apart from the normal (matching) queries; see the grid below. <span class="tag">L15 p11 · L16 p18</span></p></div>
+  <div class="step" data-label="Reconstruct"><h4>Each one must return its own box</h4><p>The loss compares every denoising query with the box and label it was copied from ("loss vs own GT"). The normal queries are still trained through Hungarian matching. <span class="tag">L16 p18</span></p></div>
+  <div class="step" data-label="Drop"><h4>Throw them away after training</h4><p>"Training-only: denoising queries are dropped at inference — zero test-time cost." <span class="tag">L16 p18</span></p></div>
+</div>
+
+<div class="demo">
+  <b class="hd">Demo: put the box back</b>
+  <div class="ctl">
+    <span class="seg" id="dn-mode">
+      <button data-v="dn" class="on">DN-DETR: denoising</button>
+      <button data-v="cdn">DINO: contrastive denoising</button>
+    </span>
+  </div>
+  <canvas id="dn"></canvas>
+  <div class="ctl">
+    <label>Noise <input type="range" id="dn-n" min="0" max="100" value="40" step="5"></label>
+    <button id="dn-new">New noise</button>
+  </div>
+  <div class="legend" id="dn-leg"></div>
+  <p class="read" id="dn-read"></p>
+  <p class="note">Every dashed box is tied to the solid box it was copied from. Press "New noise" as often as you like: the pairing never changes. The DINO mode is explained in the next layer.</p>
+  <p class="note"><span class="tag add">toy noise</span> The slides give no noise values. Here the larger noise in DINO mode is up to twice the smaller.</p>
+</div>
+
+<h3>The attention mask</h3>
+<svg class="diagram" viewBox="0 0 680 196" role="img" aria-label="Decoder self-attention mask. Matching queries see only matching queries. Each denoising group sees the matching queries and itself, not the other group.">
+  <text class="d-small" x="415" y="12" text-anchor="middle">who is looked at</text>
+  <text class="d-text" x="265" y="32" text-anchor="middle">matching queries</text>
+  <text class="d-text" x="415" y="32" text-anchor="middle">DN group 1</text>
+  <text class="d-text" x="565" y="32" text-anchor="middle">DN group 2</text>
+  <text class="d-text" x="180" y="68" text-anchor="end">matching queries look at</text>
+  <text class="d-text" x="180" y="118" text-anchor="end">DN group 1 looks at</text>
+  <text class="d-text" x="180" y="168" text-anchor="end">DN group 2 looks at</text>
+  <rect class="d-live" x="194" y="42" width="142" height="42" rx="3"/><text class="d-acc-text" x="265" y="68" text-anchor="middle">allowed</text>
+  <rect class="d-off" x="344" y="42" width="142" height="42" rx="3"/><text class="d-small" x="415" y="68" text-anchor="middle">blocked</text>
+  <rect class="d-off" x="494" y="42" width="142" height="42" rx="3"/><text class="d-small" x="565" y="68" text-anchor="middle">blocked</text>
+  <rect class="d-live" x="194" y="92" width="142" height="42" rx="3"/><text class="d-acc-text" x="265" y="118" text-anchor="middle">allowed</text>
+  <rect class="d-live" x="344" y="92" width="142" height="42" rx="3"/><text class="d-acc-text" x="415" y="118" text-anchor="middle">allowed</text>
+  <rect class="d-off" x="494" y="92" width="142" height="42" rx="3"/><text class="d-small" x="565" y="118" text-anchor="middle">blocked</text>
+  <rect class="d-live" x="194" y="142" width="142" height="42" rx="3"/><text class="d-acc-text" x="265" y="168" text-anchor="middle">allowed</text>
+  <rect class="d-off" x="344" y="142" width="142" height="42" rx="3"/><text class="d-small" x="415" y="168" text-anchor="middle">blocked</text>
+  <rect class="d-live" x="494" y="142" width="142" height="42" rx="3"/><text class="d-acc-text" x="565" y="168" text-anchor="middle">allowed</text>
+</svg>
+<p class="caption">The decoder's self-attention mask, redrawn. <span class="tag">L16 p18</span></p>
+<ul>
+  <li><strong>Why mask the matching queries:</strong> "They must not see the DN queries — those carry the answers and would leak them."</li>
+  <li><strong>Why mask groups from each other:</strong> "Each group is an independent noisy view of the same GT set."</li>
+</ul>
+
+<h3>DAB-DETR: a query is an anchor box</h3>
+<p>The other 2022 fix gives queries geometry, the table's row 2. <span class="tag">L15 p11</span></p>
+<ul>
+  <li>The query's position is a 4-D box (x, y, w, h), not a free vector.</li>
+  <li>"Each decoder layer predicts Δ(x, y, w, h); the refined box feeds the next layer."</li>
+  <li>"Box width / height scale the attention region."</li>
+</ul>
+<p>Denoising fits this directly: a noised GT box is already an anchor-box query. <span class="tag add">my inference</span></p>
+
+<div class="drill order" data-answer="GT boxes|add box + label noise|extra decoder queries|reconstruct GT|drop at inference"><p class="prompt"><strong>Rebuild the denoising pipeline.</strong> Tap the stages in order.</p></div>
+
+<div class="q" data-correct="b" data-id="e319203">
+  <p class="prompt">In training with denoising, which queries go through Hungarian matching?</p>
+  <div class="opts">
+    <button data-opt="a">All queries, normal and denoising</button>
+    <button data-opt="b">Only the normal queries; a denoising query already knows its target</button>
+    <button data-opt="c">Only the denoising queries</button>
+    <button data-opt="d">None; denoising replaces matching</button>
+  </div>
+  <div class="explain">Denoising queries "reconstruct the exact GT — no matching". The normal queries keep DETR's one-to-one matching, so d is wrong: denoising is added beside matching.</div>
+</div>
+
+<div class="q" data-correct="c" data-id="6ee7037">
+  <p class="prompt">Why are the matching queries masked from the denoising queries?</p>
+  <div class="opts">
+    <button data-opt="a">To cut the cost of attention at inference</button>
+    <button data-opt="b">Because the two kinds of query have different sizes</button>
+    <button data-opt="c">Because the denoising queries carry the answers and would leak them</button>
+    <button data-opt="d">So that each ground-truth box is matched twice</button>
+  </div>
+  <div class="explain">A denoising query is a slightly spoiled copy of a ground-truth box. A matching query that could read it would not have to find the object itself. Option a fails because denoising queries do not exist at inference.</div>
+</div>
+
+<div class="q" data-correct="a" data-id="7696047">
+  <p class="prompt">What does DAB-DETR change about a query?</p>
+  <div class="opts">
+    <button data-opt="a">It becomes a 4-D anchor box (x, y, w, h) that every decoder layer refines</button>
+    <button data-opt="b">It becomes a noised copy of a ground-truth box</button>
+    <button data-opt="c">It is picked from the top-K encoder features</button>
+    <button data-opt="d">It samples K points on every feature level</button>
+  </div>
+  <div class="explain">"Query = anchor box." Option b is DN-DETR, c is query selection (Deformable DETR two-stage, DINO), d is deformable attention.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">3</span>Exam detail</summary>
+
+<h3>DINO: the fixes in one model, plus three additions</h3>
+<p>"DINO (2022) bundled the fixes: 49.0 AP in 12 epochs with R50 — 40× fewer epochs than DETR." <span class="tag">L15 p5</span> It is "the DETR recipe that RT-DETR and Grounding DINO both build on". <span class="tag">L16 p12</span></p>
+<div class="scroll"><table>
+  <tr><th>Addition</th><th>The slide's words</th><th>In plain words</th></tr>
+  <tr><td><strong>Contrastive denoising</strong></td><td>"Small-noise copies → reconstruct the GT. Larger-noise copies → 'no object'. Teaches the model to reject near-duplicates."</td><td>Noised copies at two noise levels. The close ones are positives. The farther ones are negatives: almost right, and they must still answer ∅. Try it in the demo above.</td></tr>
+  <tr><td><strong>Mixed query selection</strong></td><td>"Anchor boxes (position) = top-K encoder outputs; content embedding stays learned — encoder content is still ambiguous."</td><td>Where to look comes from the image. What to look for stays a learned vector.</td></tr>
+  <tr><td><strong>Look forward twice</strong></td><td>"Layer i's box update also gets gradient from layer i+1's loss, so early layers learn better boxes."</td><td>A layer is corrected by its own loss and by the next layer's.</td></tr>
+</table></div>
+<p>In the slide's figure the positives have noise below λ₁ and the negatives have noise between λ₁ and λ₂. <span class="tag">L16 p12</span></p>
+
+<h3>Numbers to know</h3>
+<div class="scroll"><table>
+  <tr><th>DINO result</th><th>Setting</th></tr>
+  <tr><td>49.0 AP</td><td>ResNet-50, 12 epochs</td></tr>
+  <tr><td>63.3 AP</td><td>COCO test-dev, Swin-L backbone + Objects365 data</td></tr>
+  <tr><td>40×</td><td>fewer epochs than DETR</td></tr>
+</table></div>
+<p><span class="tag">L16 p12</span> One more summary line from the slides: "Denoising queries, improved anchors, and multi-scale deformable attention reduce DETR training cost." <span class="tag">L12 p10</span></p>
+<p class="aside"><span class="tag add">added precision</span> One slide says "DINO introduces denoising queries" (L14 p25). The table credits DN-DETR (2022), with DINO keeping them. Safe wording: denoising came with DN-DETR, and DINO made it contrastive.</p>
+
+<svg class="diagram" viewBox="0 0 680 84" role="img" aria-label="Timeline: DETR 2020, Deformable 2021, DAB and DN 2022, DINO 2022, RT-DETR 2023, D-FINE and DEIM 2025">
+  <rect class="d-box" x="2" y="8" width="96" height="40" rx="4"/><text class="d-text" x="50" y="33" text-anchor="middle">DETR 2020</text>
+  <rect class="d-box" x="114" y="8" width="104" height="40" rx="4"/><text class="d-text" x="166" y="25" text-anchor="middle">Deformable</text><text class="d-text" x="166" y="41" text-anchor="middle">2021</text>
+  <rect class="d-live" x="234" y="8" width="96" height="40" rx="4"/><text class="d-text" x="282" y="25" text-anchor="middle">DAB / DN</text><text class="d-text" x="282" y="41" text-anchor="middle">2022</text>
+  <rect class="d-live" x="346" y="8" width="96" height="40" rx="4"/><text class="d-text" x="394" y="33" text-anchor="middle">DINO 2022</text>
+  <rect class="d-box" x="458" y="8" width="96" height="40" rx="4"/><text class="d-text" x="506" y="25" text-anchor="middle">RT-DETR</text><text class="d-text" x="506" y="41" text-anchor="middle">2023</text>
+  <rect class="d-box" x="570" y="8" width="108" height="40" rx="4"/><text class="d-text" x="624" y="25" text-anchor="middle">D-FINE / DEIM</text><text class="d-text" x="624" y="41" text-anchor="middle">2025</text>
+  <path class="d-line" d="M98 28h16M218 28h16M330 28h16M442 28h16M554 28h16"/>
+  <text class="d-small" x="50" y="66" text-anchor="middle">set prediction</text>
+  <text class="d-small" x="166" y="66" text-anchor="middle">few sampled points</text>
+  <text class="d-small" x="282" y="66" text-anchor="middle">anchors, denoising</text>
+  <text class="d-small" x="394" y="66" text-anchor="middle">bundles the fixes</text>
+  <text class="d-small" x="506" y="66" text-anchor="middle">real time</text>
+  <text class="d-small" x="624" y="66" text-anchor="middle">after RT-DETR</text>
+</svg>
+<p class="caption">The slide's timeline. This page is the two outlined boxes. <span class="tag">L15 p5</span></p>
+
+<div class="drill sort" data-bins="Deformable DETR|DAB-DETR|DN-DETR|DINO">
+  <p class="prompt"><strong>Who introduced it?</strong></p>
+  <span data-bin="DN-DETR" data-why="Denoising queries: reconstruct noised GT boxes.">Reconstruct noised GT boxes</span>
+  <span data-bin="DAB-DETR" data-why="Queries = 4-D anchor boxes, refined per layer.">A query is a 4-D anchor box</span>
+  <span data-bin="DINO" data-why="Contrastive denoising: larger-noise copies are negatives.">Larger-noise copies must answer "no object"</span>
+  <span data-bin="Deformable DETR" data-why="Deformable attention: few sampled points, multi-scale.">Sample a few points, not every pixel</span>
+  <span data-bin="DINO" data-why="Layer i's box update also gets gradient from layer i+1's loss.">Look forward twice</span>
+  <span data-bin="DINO" data-why="Mixed query selection: positions from top-K encoder outputs, content learned.">Mixed query selection</span>
+</div>
+
+<div class="compare" data-title="Pick two models" data-a="DN-DETR" data-b="DINO">
+<script type="application/json">
+{"axes":["Problem it attacks","The fix","Kept in","Numbers on the slides"],
+ "items":{
+  "DETR":["Dense anchors plus NMS: it recasts detection as set prediction","N learned object queries and one-to-one Hungarian matching","Everything after DETR keeps the set-prediction loss","42.0 AP with ResNet-50; 500 epochs on COCO"],
+  "Deformable DETR":["Global attention: O(HW²), single scale","Deformable attention: few sampled points per query, multi-scale","RT-DETR, Grounding DINO","About 50 epochs instead of 500; better small-object AP"],
+  "DAB-DETR":["Queries carry no geometry","Queries = 4-D anchor boxes (x, y, w, h), refined by every decoder layer; box width and height scale the attention region","DINO, RT-DETR","None given"],
+  "DN-DETR":["Hungarian assignment is unstable early: a moving target","Denoising queries: noised copies of GT boxes, fed as extra queries and trained to reconstruct the exact GT, with no matching; masked from the normal queries","DINO, RT-DETR","None given; zero test-time cost"],
+  "DINO":["All of the above in one model, plus random query initialisation and near-duplicates","Contrastive denoising, mixed query selection (anchor positions from top-K encoder outputs, content learned), look forward twice","RT-DETR and Grounding DINO both build on it","49.0 AP in 12 epochs with ResNet-50, 40× fewer epochs than DETR; 63.3 AP with Swin-L + Objects365"]}}
+</script>
+</div>
+<p><span class="tag">L15 p3, p5, p10, p11 · L16 p12</span></p>
+
+<div class="q written" data-id="920b3a6">
+  <p class="prompt">A teammate wants to train the original DETR on your driving data. You propose DINO.</p>
+  <div class="part">
+    <p class="pp">(a) Explain why Hungarian matching is unstable early in training, and what denoising queries are.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Early predictions are near random (queries start without spatial meaning), so the lowest-cost pairing keeps changing: a moving target</li>
+      <li>Denoising queries: copies of GT boxes with noise on centre and size, and some labels flipped, fed to the decoder as extra queries</li>
+      <li>Each must reconstruct its own exact GT, with no matching: a fixed target</li>
+      <li>Training-only: dropped at inference, zero test-time cost</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Explain why denoising needs an attention mask.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Matching queries must not see the denoising queries</li>
+      <li>Because those carry the answers and would leak them</li>
+      <li>Denoising groups are masked from each other: each is an independent noisy view of the same GT set</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Compare DN-DETR's denoising with DINO's contrastive denoising, and name the two other things DINO adds.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>DN-DETR: every noised copy is to be reconstructed</li>
+      <li>DINO: small-noise copies reconstruct the GT; larger-noise copies must answer "no object", which teaches rejecting near-duplicates</li>
+      <li>Mixed query selection: anchor positions from top-K encoder outputs, content embedding stays learned</li>
+      <li>Look forward twice: a layer's box update also gets gradient from the next layer's loss</li>
+    </ul>
+  </div>
+  <div class="explain">The payoff on the slide: 49.0 AP in 12 epochs with ResNet-50, 40× fewer epochs than DETR.</div>
+</div>
+</details>
+
+<div class="dots">
+  <b class="hd">Connect the dots</b>
+  <ul>
+    <li><strong>RT-DETR keeps all of it.</strong> Anchor-box queries, 200 denoising queries and top-K query selection are parts of <a href="6-rt-detr.html">the next page's</a> model.</li>
+    <li><strong>Denoising moves into 3D.</strong> The slide on 3D assignment lists "denoising training" among the traits of hybrid query systems. <span class="tag">L22 p12</span> See <a href="../m5/3-detr3d-petr.html">DETR3D and PETR</a>.</li>
+    <li><strong>Who is responsible for this object?</strong> <a href="3-label-assignment.html">Label assignment</a> picks the responsible predictions by a rule; Hungarian matching picks one by cost. A denoising query skips the question: it was born from its object.</li>
+    <li><strong>Top-K queries travel through time.</strong> StreamPETR carries its top-K object queries from frame to frame. <span class="tag">L22 p10</span> See <a href="../m5/3-detr3d-petr.html">Module 5</a>.</li>
+  </ul>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="4-detr-hungarian.html">← DETR and Hungarian matching</a><a href="6-rt-detr.html">Next: RT-DETR →</a></nav>
+
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var W = 100, H = 50;
+  var GT = [
+    { n: "A", lab: "car", kind: "car", b: [6, 24, 40, 44] },
+    { n: "B", lab: "ped", kind: "ped", b: [52, 14, 62, 44] },
+    { n: "C", lab: "cyc", kind: "cyc", b: [70, 18, 88, 44] }
+  ];
+  function rng(seed) {      // small seeded generator, so the page looks the same on every load
+    return function () {
+      seed = seed + 0x6D2B79F5 | 0;
+      var t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function iou(a, b) {
+    var x0 = Math.max(a[0], b[0]), y0 = Math.max(a[1], b[1]), x1 = Math.min(a[2], b[2]), y1 = Math.min(a[3], b[3]);
+    var inter = Math.max(0, x1 - x0) * Math.max(0, y1 - y0);
+    var uni = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter;
+    return { v: inter / uni, uni: uni };
+  }
+  function drawThing(ctx, kind, b, X, Y, col) {
+    var x0 = X(b[0]), y0 = Y(b[1]), w = X(b[2]) - x0, h = Y(b[3]) - y0;
+    ctx.fillStyle = col;
+    if (kind === "car") {
+      ctx.fillRect(x0 + w * 0.03, y0 + h * 0.42, w * 0.94, h * 0.4);
+      ctx.beginPath(); ctx.moveTo(x0 + w * 0.2, y0 + h * 0.42); ctx.lineTo(x0 + w * 0.3, y0 + h * 0.06); ctx.lineTo(x0 + w * 0.72, y0 + h * 0.06); ctx.lineTo(x0 + w * 0.86, y0 + h * 0.42); ctx.fill();
+      [0.24, 0.76].forEach(function (f) { ctx.beginPath(); ctx.arc(x0 + w * f, y0 + h * 0.82, h * 0.17, 0, 7); ctx.fill(); });
+    } else {
+      ctx.beginPath(); ctx.arc(x0 + w / 2, y0 + h * 0.12, Math.min(w * 0.3, h * 0.1), 0, 7); ctx.fill();
+      ctx.fillRect(x0 + w * 0.22, y0 + h * 0.25, w * 0.56, h * 0.42);
+      ctx.fillRect(x0 + w * 0.26, y0 + h * 0.67, w * 0.19, h * 0.32);
+      ctx.fillRect(x0 + w * 0.55, y0 + h * 0.67, w * 0.19, h * 0.32);
+      if (kind === "cyc") {
+        ctx.lineWidth = Math.max(1.5, h * 0.05); ctx.strokeStyle = col;
+        [0.12, 0.88].forEach(function (f) { ctx.beginPath(); ctx.arc(x0 + w * f, y0 + h * 0.82, h * 0.16, 0, 7); ctx.stroke(); });
+      }
+    }
+  }
+  function rect(ctx, b, X, Y, col, lw, dash) {
+    ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.setLineDash(dash || []);
+    ctx.strokeRect(X(b[0]), Y(b[1]), X(b[2]) - X(b[0]), Y(b[3]) - Y(b[1]));
+    ctx.setLineDash([]);
+  }
+  function scene(ctx, w, X, Y, fg, mu, rule, bg) {      // ground line, objects, solid ground-truth boxes with their letters
+    ctx.strokeStyle = rule; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, Y(46.5)); ctx.lineTo(w, Y(46.5)); ctx.stroke();
+    GT.forEach(function (g) { drawThing(ctx, g.kind, g.b, X, Y, FG.mix(bg, mu, 0.4)); });
+    ctx.font = "bold 12px sans-serif"; ctx.textBaseline = "alphabetic";
+    GT.forEach(function (g) {
+      rect(ctx, g.b, X, Y, fg, 2);
+      ctx.fillStyle = bg; ctx.fillRect(X(g.b[0]) + 2, Y(g.b[3]) - 16, 14, 14);
+      ctx.fillStyle = fg; ctx.textAlign = "left"; ctx.fillText(g.n, X(g.b[0]) + 5, Y(g.b[3]) - 5);
+    });
+    ctx.font = "11px sans-serif";
+  }
+  var mid = function (b) { return [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; };
+
+  // ---------- demo 1: the matched query keeps changing early in training ----------
+  (function () {
+    var cv = document.getElementById("flip"), ps = document.getElementById("flip-p"), read = document.getElementById("flip-read");
+    // Where each query's prediction ends up once training has settled.
+    var HOME = [[7, 23, 41, 45], [51, 15, 62, 43], [71, 17, 87, 45], [28, 3, 44, 14], [84, 4, 97, 16]];
+    var rnd = rng(11), P = [], match = [], hist = [];
+    function cost(g, q) {
+      var r = iou(g, q), c = (Math.max(g[2], q[2]) - Math.min(g[0], q[0])) * (Math.max(g[3], q[3]) - Math.min(g[1], q[1]));
+      var d = Math.abs(g[0] + g[2] - q[0] - q[2]) / 2 / W + Math.abs(g[1] + g[3] - q[1] - q[3]) / 2 / H + Math.abs(g[2] - g[0] - q[2] + q[0]) / W + Math.abs(g[3] - g[1] - q[3] + q[1]) / H;
+      return d + 1 - (r.v - (c - r.uni) / c);
+    }
+    function stepOnce() {
+      var a = Math.pow(+ps.value / 100, 0.8);      // 0: predictions are random boxes. 1: they sit at their settled positions.
+      P = HOME.map(function (hb) {
+        var bw = 10 + rnd() * 26, bh = 10 + rnd() * 22, x = 1 + rnd() * (W - bw - 2), y = 1 + rnd() * (H - bh - 4), r = [x, y, x + bw, y + bh];
+        return hb.map(function (v, i) { return r[i] + (v - r[i]) * a; });
+      });
+      var best = null, n = P.length, i, j, k, t;
+      for (i = 0; i < n; i++) for (j = 0; j < n; j++) for (k = 0; k < n; k++) {
+        if (i === j || i === k || j === k) continue;
+        t = cost(GT[0].b, P[i]) + cost(GT[1].b, P[j]) + cost(GT[2].b, P[k]);
+        if (!best || t < best.t) best = { t: t, m: [i, j, k] };
+      }
+      match = best.m; hist.push(match);
+      if (hist.length > 6) hist.shift();
+    }
+    function restart() { hist = []; for (var i = 0; i < 6; i++) stepOnce(); }
+    restart();
+    var redraw = FG.canvas(cv, function (ctx, w, h) {
+      var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule"), bg = FG.css("--bg");
+      var s = w / W, X = function (x) { return x * s; }, Y = function (y) { return y * s; };
+      scene(ctx, w, X, Y, fg, mu, rule, bg);
+      P.forEach(function (q, j) {
+        var gi = match.indexOf(j), on = gi >= 0, col = on ? ac : mu;
+        rect(ctx, q, X, Y, col, on ? 1.8 : 1.2, [5, 3]);
+        if (on) {
+          var a = mid(q), b = mid(GT[gi].b);
+          ctx.strokeStyle = ac; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X(a[0]), Y(a[1])); ctx.lineTo(X(b[0]), Y(b[1])); ctx.stroke();
+          ctx.fillStyle = ac; ctx.beginPath(); ctx.arc(X(b[0]), Y(b[1]), 3, 0, 7); ctx.fill();
+        }
+        ctx.fillStyle = col; ctx.textAlign = "left";
+        ctx.fillText("q" + (j + 1) + (on ? " → " + GT[gi].n : " ∅"), X(q[0]) + 3, Y(q[1]) + 12);
+      });
+      var total = 0;
+      var rows = GT.map(function (g, i) {
+        var ch = 0;
+        hist.forEach(function (m, k) { if (k && m[i] !== hist[k - 1][i]) ch++; });
+        total += ch;
+        return g.n + " " + g.lab + "  " + hist.map(function (m) { return "q" + (m[i] + 1); }).join(" ") + "  changed " + ch + "×";
+      });
+      read.textContent = "Progress " + ps.value + "%. The query answering for each object, last " + hist.length + " steps:\n" + rows.join("\n") + "\n" +
+        (total ? "The target keeps moving: a query told \"you are the car\" can be told ∅ one step later."
+               : "Settled: every step gives each query the same target.");
+    }, 0.5);
+    ps.addEventListener("input", function () { restart(); redraw(); });
+    document.getElementById("flip-step").addEventListener("click", function () { stepOnce(); redraw(); });
+  })();
+
+  // ---------- demo 2: denoising, and DINO's contrastive version ----------
+  (function () {
+    var cv = document.getElementById("dn"), ns = document.getElementById("dn-n"), read = document.getElementById("dn-read"), leg = document.getElementById("dn-leg");
+    var mode = "dn", rnd = rng(5), U = [];
+    function newNoise() { U = GT.map(function () { var u = []; for (var i = 0; i < 8; i++) u.push(rnd() * 2 - 1); return u; }); }
+    newNoise();
+    // A noised copy of box b. lo..hi is the range of the noise, as a fraction of the box size; u holds numbers in -1..1.
+    function noised(b, u, lo, hi) {
+      var bw = b[2] - b[0], bh = b[3] - b[1], c = mid(b);
+      var amt = function (v) { return (v < 0 ? -1 : 1) * (lo + (hi - lo) * Math.abs(v)); };
+      var cx = c[0] + amt(u[0]) * bw * 0.5, cy = c[1] + amt(u[1]) * bh * 0.5, nw = bw * (1 + amt(u[2]) * 0.5), nh = bh * (1 + amt(u[3]) * 0.5);
+      cx = Math.min(W - 1 - nw / 2, Math.max(1 + nw / 2, cx));      // keep the copy inside the picture
+      cy = Math.min(H - 2 - nh / 2, Math.max(6 + nh / 2, cy));
+      return [cx - nw / 2, cy - nh / 2, cx + nw / 2, cy + nh / 2];
+    }
+    function label(ctx, text, x, y, col, bg) {      // text on a small background patch, so box lines do not cross it
+      var tw = ctx.measureText(text).width;
+      x = Math.max(3, Math.min(x, cv.clientWidth - tw - 3));
+      ctx.textAlign = "left";
+      ctx.fillStyle = bg; ctx.fillRect(x - 2, y - 10, tw + 4, 13);
+      ctx.fillStyle = col; ctx.fillText(text, x, y);
+    }
+    var redraw = FG.canvas(cv, function (ctx, w, h) {
+      var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule"), bg = FG.css("--bg"), ok = FG.css("--ok"), bad = FG.css("--bad");
+      var s = w / W, X = function (x) { return x * s; }, Y = function (y) { return y * s; }, lam = +ns.value / 100;
+      scene(ctx, w, X, Y, fg, mu, rule, bg);
+      function arrow(from, to, col) {
+        ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X(from[0]), Y(from[1])); ctx.lineTo(X(to[0]), Y(to[1])); ctx.stroke();
+        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(X(to[0]), Y(to[1]), 3, 0, 7); ctx.fill();
+      }
+      GT.forEach(function (g, i) {
+        var pos = noised(g.b, U[i], 0, lam), col = mode === "dn" ? ac : ok;
+        if (mode === "cdn") {
+          var neg = noised(g.b, U[i].slice(4), lam, 2 * lam);
+          rect(ctx, neg, X, Y, bad, 1.5, [2, 3]);
+          label(ctx, "− " + g.n + " → ∅", X(neg[2]) - ctx.measureText("− " + g.n + " → ∅").width - 4, Y(neg[3]) - 4, bad, bg);
+        }
+        rect(ctx, pos, X, Y, col, 1.8, [5, 3]);
+        arrow(mid(pos), mid(g.b), col);
+        label(ctx, (mode === "dn" ? "noised " : "+ ") + g.n + (i === 1 ? ", label flipped" : ""), X(pos[0]) + 2, Y(pos[1]) - 4, col, bg);
+      });
+      leg.innerHTML = mode === "dn"
+        ? '<span><i style="background:' + fg + '"></i>solid: ground-truth box</span><span><i style="background:' + ac + '"></i>dashed: noised copy, to be put back</span>'
+        : '<span><i style="background:' + fg + '"></i>solid: ground-truth box</span><span><i style="background:' + ok + '"></i>+ small noise: reconstruct the box</span><span><i style="background:' + bad + '"></i>− larger noise: answer ∅</span>';
+      read.textContent = !lam ? "Noise 0: every copy already equals its ground-truth box, so there is nothing to learn. Add noise."
+        : mode === "dn"
+          ? "Noise " + ns.value + "%. Targets: noised A → A, noised B → B (and its label back to pedestrian), noised C → C.\nEach copy knows the box it came from, so nothing is matched and the target never changes."
+          : "DINO, noise " + ns.value + "%. + copies (small noise) must return their box. − copies (larger noise) must answer \"no object\".\nEach − copy is a near-duplicate. Rejecting it is what the decoder practises.";
+    }, 0.5);
+    ns.addEventListener("input", redraw);
+    document.getElementById("dn-new").addEventListener("click", function () { newNoise(); redraw(); });
+    FG.seg(document.getElementById("dn-mode"), function (v) { mode = v; redraw(); });
+  })();
+});
+</script>
+</body>
+</html>

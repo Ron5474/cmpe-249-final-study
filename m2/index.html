@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Module 2: LiDAR sensing, segmentation, panoptic</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/manifest.js" defer></script>
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › Module 2</p>
+<p class="kicker">Module 2 · about 15% of the final</p>
+<h1>LiDAR sensing, 3D segmentation and panoptic perception</h1>
+<p class="subtitle">From a laser pulse to a label on every point.</p>
+
+<div class="fit">
+  <b class="hd">Where this module fits in the course</b>
+  <div class="flow"><span class="here">Sensor</span><i>→</i><span class="here">Representation</span><i>→</i><span class="here">Network</span><i>→</i><span class="here">Perception output</span><i>→</i><span>Planning</span></div>
+  <dl>
+    <dt>The story</dt><dd>Module 1 was about 2D boxes in camera images. This module switches sensor and adds the third dimension: how LiDAR gets 3D points, how those points are arranged for a network, how the network is trained and graded, and what it can output.</dd>
+    <dt>What it sets up</dt><dd>Module 3 turns the representations into 3D detectors. Module 4 uses LiDAR as the answer key for camera depth. Module 5 reuses the bird's-eye-view grid and the voxel grid for cameras.</dd>
+  </dl>
+</div>
+
+<h2>The module in one picture</h2>
+<svg class="diagram map" viewBox="0 0 680 150" role="img" aria-label="Module 2 flow: sensing, hardware, representations, training, outputs">
+  <a href="1-time-of-flight.html"><rect class="d-live" x="4" y="30" width="118" height="52" rx="4"/><text class="d-text" x="63" y="52" text-anchor="middle">2.1 Time of</text><text class="d-text" x="63" y="68" text-anchor="middle">flight</text></a>
+  <a href="2-wavelength-hardware.html"><rect class="d-live" x="140" y="30" width="118" height="52" rx="4"/><text class="d-text" x="199" y="52" text-anchor="middle">2.2 905 vs 1550,</text><text class="d-text" x="199" y="68" text-anchor="middle">hardware</text></a>
+  <a href="3-representations.html"><rect class="d-live" x="276" y="30" width="118" height="52" rx="4"/><text class="d-text" x="335" y="52" text-anchor="middle">2.3 Represent-</text><text class="d-text" x="335" y="68" text-anchor="middle">ations</text></a>
+  <a href="4-segmentation-metrics-losses.html"><rect class="d-live" x="412" y="30" width="118" height="52" rx="4"/><text class="d-text" x="471" y="52" text-anchor="middle">2.4 Metrics</text><text class="d-text" x="471" y="68" text-anchor="middle">and losses</text></a>
+  <a href="5-things-vs-stuff.html"><rect class="d-live" x="548" y="30" width="128" height="52" rx="4"/><text class="d-text" x="612" y="52" text-anchor="middle">2.5 Things</text><text class="d-text" x="612" y="68" text-anchor="middle">vs stuff</text></a>
+  <path class="d-line" d="M122 56h18M258 56h18M394 56h18M530 56h18"/>
+  <text class="d-mut" x="131" y="108" text-anchor="middle">how the points are made</text>
+  <text class="d-mut" x="335" y="108" text-anchor="middle">how they are arranged</text>
+  <text class="d-mut" x="471" y="108" text-anchor="middle">how a network learns</text>
+  <text class="d-mut" x="612" y="108" text-anchor="middle">what it predicts</text>
+  <path class="d-dash" d="M4 92h254M276 92h118M412 92h118M548 92h128"/>
+</svg>
+
+<h2>Topics, in order</h2>
+<ul class="cards">
+  <li><a href="1-time-of-flight.html">2.1 How LiDAR measures distance</a><span class="prog" data-prog="m2-1"></span>
+      <span class="meta">Time of flight, how a point is formed, why point clouds are hard · L16 p24–27</span></li>
+  <li><a href="2-wavelength-hardware.html">2.2 905 vs 1550 nm, and the hardware around it</a><span class="prog" data-prog="m2-2"></span>
+      <span class="meta">Wavelength trade-off, receivers, beam steering, photon budget · L16 p28–29, L17 p2–9</span></li>
+  <li><a href="3-representations.html">2.3 Point cloud representations</a><span class="prog" data-prog="m2-3"></span>
+      <span class="meta">Points, voxels, pillars, range image; SqueezeSeg, RangeNet++, PolarNet · L17 p10–35</span></li>
+  <li><a href="4-segmentation-metrics-losses.html">2.4 Segmentation metrics and losses</a><span class="prog" data-prog="m2-4"></span>
+      <span class="meta">Class imbalance, mIoU, cross-entropy to focal to Lovász-Softmax · L18 p5–9</span></li>
+  <li><a href="5-things-vs-stuff.html">2.5 Things vs stuff: what LiDAR perception predicts</a><span class="prog" data-prog="m2-5"></span>
+      <span class="meta">Detection, semantic, panoptic, occupancy · L17 p21, p23, L18 p4</span></li>
+  <li><a href="quiz.html"><strong>Module 2 quiz</strong></a><span class="prog" data-prog="m2-quiz"></span>
+      <span class="meta">12 true/false, 12 multiple choice, 6 short answers with parts · exam mode: nothing is marked until you submit</span></li>
+</ul>
+
+<h2>What the professor's outline lists</h2>
+<div class="scroll"><table>
+  <tr><th>Outline line</th><th>Where it is covered</th></tr>
+  <tr><td>Time-of-flight LiDAR sensing principles and wavelength trade-offs (905 nm vs 1550 nm)</td><td><a href="1-time-of-flight.html">2.1</a>, <a href="2-wavelength-hardware.html">2.2</a></td></tr>
+  <tr><td>3D LiDAR representations, class-imbalance metrics, and segmentation loss functions</td><td><a href="3-representations.html">2.3</a>, <a href="4-segmentation-metrics-losses.html">2.4</a></td></tr>
+  <tr><td>LiDAR panoptic segmentation concepts ("things" vs "stuff") and Panoptic Quality (PQ)</td><td><a href="5-things-vs-stuff.html">2.5</a>. PQ itself: the slides only name it (L24 p36, "PQ, SQ, RQ, PAT"), with no formula.</td></tr>
+</table></div>
+
+<nav class="lessons"><a href="../index.html">← Guide home</a><a href="1-time-of-flight.html">Start: 2.1 →</a></nav>
+
+</main>
+</body>
+</html>

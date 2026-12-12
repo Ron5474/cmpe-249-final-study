@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1.2 C2f and C2PSA</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m1-2" data-path="m1/2-c2f-c2psa.html" data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 1</a> › Topic 2 of 6</p>
+<p class="kicker">Module 1 · CNN backbone blocks · slides L7 p11–13 · L9 p11 · L12 p14, p17–23 · L13 p32–39</p>
+<h1>C2f and C2PSA</h1>
+<p class="subtitle">The same recipe as C3: make two parts, process one, concatenate. C2f keeps every intermediate result. C2PSA processes with attention.</p>
+
+<div class="fit">
+  <b class="hd">Where this fits</b>
+  <div class="flow"><span>Image</span><i>→</i><span class="here">Backbone</span><i>→</i><span>Neck</span><i>→</i><span>Head</span><i>→</i><span>Assignment</span><i>→</i><span>Loss</span><i>→</i><span>NMS</span></div>
+  <dl>
+    <dt>Builds on</dt><dd><a href="1-backbone-blocks.html">Backbone blocks</a>: the Bottleneck, the CSP idea and C3. Add, concatenate, split and 1×1 conv mean the same here.</dd>
+    <dt>Feeds</dt><dd>YOLOv8 changed its block and its <a href="3-label-assignment.html">label assignment</a> together. The attention inside C2PSA is the operation <a href="4-detr-hungarian.html">DETR</a> is built from.</dd>
+    <dt>Why driving needs it</dt><dd>The goal on the slide is to "enhance context reasoning without losing YOLO speed". <span class="tag">L13 p33</span> A real-time detector cannot pay for accuracy with latency.</dd>
+  </dl>
+</div>
+
+<details class="layer" open>
+<summary><span class="ln">1</span>Big picture</summary>
+
+<p>C3 gave the recipe: make two parts, send one through n Bottlenecks, concatenate, fuse. The two blocks here keep the recipe and change one thing each.</p>
+
+<h3>C2f: keep every intermediate result</h3>
+<p>YOLOv8 swaps the block: "Backbone: C3->C2f". <span class="tag">L12 p18</span> C3 passes on only the <em>last</em> Bottleneck's output. C2f passes on <em>all</em> of them.</p>
+<ul>
+  <li>C3 concatenates 2 feature maps, whatever n is.</li>
+  <li>C2f concatenates 2 + n: its two halves, plus one map per Bottleneck.</li>
+</ul>
+<p>Why keep them? Each map has passed through a different number of layers, so the training signal has short routes and long routes back into the block. <span class="tag add">my inference</span> The slides say C2f is based on the "ELAN design concept", which controls the shortest and longest gradient paths. <span class="tag">L12 p14, p17</span></p>
+
+<h3>C2PSA: let distant positions inform each other</h3>
+<p>YOLO11's reason: C2f is "efficient but still purely convolutional. Convolution = great local feature extraction, weak at global context." <span class="tag">L13 p33</span> A 3×3 convolution sees only a position's neighbours. <strong>Attention</strong> lets every position weigh information from every other position. <span class="tag add">added for intuition</span> C2PSA keeps the split and the concatenation, but the processed half goes through attention blocks, not Bottlenecks.</p>
+
+<div class="demo">
+  <b class="hd">Demo: block explorer</b>
+  <div class="ctl">
+    <span class="seg" id="bx-mode">
+      <button data-v="res">Residual stack</button>
+      <button data-v="c3">C3</button>
+      <button data-v="c2f" class="on">C2f</button>
+      <button data-v="psa">C2PSA</button>
+    </span>
+  </div>
+  <canvas id="bx"></canvas>
+  <div class="ctl"><label>Inner units, n <input type="range" id="bx-n" min="1" max="4" value="3" step="1"></label></div>
+  <div class="legend" id="bx-leg"></div>
+  <p class="read" id="bx-read"></p>
+  <p class="note">Drawn from the code on the slides. <span class="tag">L12 p19, p21 · L13 p36</span> Each chip in the dashed bar is one feature map entering the concatenation. B is a Bottleneck. Shortcuts inside the units are drawn only for the residual stack.</p>
+</div>
+
+<div class="q" data-correct="f" data-id="c33a62e">
+  <p class="prompt">In a C2f block, only the output of the last Bottleneck reaches the final concatenation.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. That describes C3. C2f concatenates both halves of the split and the output of every Bottleneck: 2 + n maps.</div>
+</div>
+
+<div class="q" data-correct="t" data-id="527b323">
+  <p class="prompt">The slides motivate C2PSA by saying that convolution is strong at local feature extraction but weak at global context.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. C2f is "still purely convolutional", so YOLO11 adds a block that "fuses Convolution + Parallel Spatial Attention".</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">2</span>How it works</summary>
+
+<h3>C2f: one split, a chain, concatenate everything</h3>
+<p>"Faster Implementation of CSP Bottleneck with 2 convolutions." <span class="tag">L12 p21</span></p>
+
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 190" role="img" aria-label="C2f block: one 1 by 1 convolution, a split into y0 and y1, a chain of Bottlenecks on y1, a concatenation of y0, y1 and every Bottleneck output, and a final 1 by 1 convolution">
+    <text class="d-text" x="4" y="50">x</text>
+    <path class="d-line" d="M14 46h10M124 46h14"/>
+    <g data-s="1"><rect class="d-box" x="24" y="26" width="100" height="40" rx="4"/><text class="d-text" x="74" y="43" text-anchor="middle">cv1: 1×1 conv</text><text class="d-small" x="74" y="58" text-anchor="middle">c1 → 2 · c</text></g>
+    <g data-s="2"><rect class="d-box" x="138" y="26" width="52" height="40" rx="4"/><text class="d-text" x="164" y="50" text-anchor="middle">Split</text><text class="d-small" x="172" y="92">y0</text><text class="d-small" x="210" y="36" text-anchor="middle">y1</text></g>
+    <g data-s="3"><path class="d-line" d="M190 46h40M330 46h30"/><rect class="d-box" x="230" y="26" width="100" height="40" rx="4"/><text class="d-text" x="280" y="43" text-anchor="middle">Bottleneck 1</text><text class="d-small" x="280" y="58" text-anchor="middle">c → c</text><rect class="d-box" x="360" y="26" width="100" height="40" rx="4"/><text class="d-text" x="410" y="43" text-anchor="middle">Bottleneck 2</text><text class="d-small" x="410" y="58" text-anchor="middle">… up to n</text></g>
+    <g data-s="4"><path class="d-accent" d="M164 66v64M210 46v84M345 46v84M460 46h15v84"/><rect class="d-box" x="138" y="130" width="367" height="40" rx="4"/><text class="d-small" x="164" y="154" text-anchor="middle">y0</text><text class="d-small" x="210" y="154" text-anchor="middle">y1</text><text class="d-small" x="345" y="154" text-anchor="middle">B1 out</text><text class="d-small" x="475" y="154" text-anchor="middle">B2 out</text><text class="d-text" x="76" y="147" text-anchor="middle">Concat</text><text class="d-small" x="76" y="163" text-anchor="middle">(2 + n) · c</text></g>
+    <g data-s="5"><path class="d-line" d="M505 150h20M625 150h14"/><rect class="d-box" x="525" y="130" width="100" height="40" rx="4"/><text class="d-text" x="575" y="147" text-anchor="middle">cv2: 1×1 conv</text><text class="d-small" x="575" y="162" text-anchor="middle">(2 + n) · c → c2</text></g>
+    <text class="d-text" x="643" y="154">out</text>
+  </svg>
+  <div class="step" data-label="Expand"><h4>cv1: one 1×1 conv, c1 → 2 · c</h4><p>c = int(c2 · e). The slide's comment: "1×1 conv expands input into 2 * c channels".</p></div>
+  <div class="step" data-label="Split"><h4>Cut the result into y0 and y1</h4><p><code>chunk(2, 1)</code> cuts the 2 · c channels into two halves of c channels. No computation: the first c channels are y0, the rest are y1. Unlike C3, this is a real cut of one conv's output.</p></div>
+  <div class="step" data-label="Chain"><h4>y1 starts a chain of n Bottlenecks</h4><p>The slide's comment: "pass y1 (the second chunk) through n bottlenecks". Each takes the previous one's output: <code>y.extend(m(y[-1]) for m in self.m)</code>. y0 is left alone.</p></div>
+  <div class="step" data-label="Concatenate"><h4>Concatenate everything</h4><p>The comment: "concatenate [y0, y1, bottleneck outputs]". That is 2 + n maps of c channels each, so (2 + n) · c channels.</p></div>
+  <div class="step" data-label="Fuse"><h4>cv2 fuses</h4><p>"Final fusion conv after concatenation": 1×1, (2 + n) · c → c2. cv1 and cv2 are the "2 convolutions" in the name.</p></div>
+</div>
+
+<div class="scroll"><table>
+  <tr><th></th><th>C3</th><th>C2f</th></tr>
+  <tr><td>How the two parts are made</td><td>Two 1×1 convs, both reading x</td><td>One 1×1 conv, then a cut in half</td></tr>
+  <tr><td>Maps concatenated</td><td>2</td><td>2 + n</td></tr>
+  <tr><td>Convs outside the Bottlenecks</td><td>3</td><td>2</td></tr>
+  <tr><td>Kernels inside each Bottleneck</td><td>1×1, then 3×3</td><td>3×3, then 3×3</td></tr>
+</table></div>
+<p><span class="tag">L12 p19, p21</span></p>
+
+<p><strong>What the extra maps buy.</strong> ELAN's idea is to "manage the gradient paths within the network, specifically by controlling both the shortest and longest gradient paths", which "helps deeper networks to learn and converge more effectively". <span class="tag">L12 p14</span> In C2f, y0 reaches cv2 directly (the shortest path), the last Bottleneck's output has crossed all n (the longest), and every length in between is present too. <span class="tag add">my inference</span></p>
+
+<div class="drill order" data-answer="cv1 expands to 2 · c|Split into y0 and y1|Chain of n Bottlenecks on y1|Concatenate all 2 + n maps|cv2 fuses to c2"><p class="prompt"><strong>Rebuild C2f.</strong> Tap the stages in order.</p></div>
+
+<h3>C2PSA: the same shell, attention inside</h3>
+<p>"Cross Stage Partial with Spatial Attention." It improves "the model's focus on the important parts of the image". <span class="tag">L13 p34</span></p>
+
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 206" role="img" aria-label="C2PSA block: a 1 by 1 convolution, a split into a and b, b goes through PSA blocks made of attention and a feed-forward network with added shortcuts, a skips them, both are concatenated and fused by a 1 by 1 convolution">
+    <text class="d-text" x="4" y="54">x</text>
+    <path class="d-line" d="M14 50h8M112 50h14"/>
+    <g data-s="1"><rect class="d-box" x="22" y="30" width="90" height="40" rx="4"/><text class="d-text" x="67" y="47" text-anchor="middle">cv1: 1×1 conv</text><text class="d-small" x="67" y="62" text-anchor="middle">c1 → 2 · c</text></g>
+    <g data-s="2"><rect class="d-box" x="126" y="30" width="46" height="40" rx="4"/><text class="d-text" x="149" y="54" text-anchor="middle">Split</text><path class="d-accent" d="M149 70V104H436"/><text class="d-acc-text" x="292" y="97" text-anchor="middle">a: skips the attention</text><text class="d-small" x="188" y="42" text-anchor="middle">b</text></g>
+    <g data-s="3"><path class="d-line" d="M172 50h32M294 50h24M408 50h28"/><rect class="d-box" x="204" y="30" width="90" height="40" rx="4"/><text class="d-text" x="249" y="47" text-anchor="middle">PSA block 1</text><text class="d-small" x="249" y="62" text-anchor="middle">c → c</text><rect class="d-box" x="318" y="30" width="90" height="40" rx="4"/><text class="d-text" x="363" y="47" text-anchor="middle">PSA block 2</text><text class="d-small" x="363" y="62" text-anchor="middle">… up to n</text>
+      <text class="d-small" x="22" y="182">Inside one PSA block:</text>
+      <path class="d-line" d="M176 178h28M294 178h36M354 178h24M448 178h36M508 178h22"/>
+      <rect class="d-box" x="204" y="160" width="90" height="36" rx="4"/><text class="d-text" x="249" y="182" text-anchor="middle">Attention</text>
+      <circle class="d-box" cx="342" cy="178" r="12"/><text class="d-text" x="342" y="183" text-anchor="middle">+</text>
+      <rect class="d-box" x="378" y="160" width="70" height="36" rx="4"/><text class="d-text" x="413" y="182" text-anchor="middle">FFN</text>
+      <circle class="d-box" cx="496" cy="178" r="12"/><text class="d-text" x="496" y="183" text-anchor="middle">+</text>
+      <path class="d-accent" d="M188 178V146H342V166M366 178V146H496V166"/>
+      <text class="d-acc-text" x="265" y="139" text-anchor="middle">x + attn(x)</text><text class="d-acc-text" x="431" y="139" text-anchor="middle">x + ffn(x)</text></g>
+    <g data-s="4"><rect class="d-box" x="436" y="30" width="54" height="90" rx="4"/><text class="d-text" x="463" y="72" text-anchor="middle">Concat</text><text class="d-small" x="463" y="88" text-anchor="middle">2 · c</text></g>
+    <g data-s="5"><path class="d-line" d="M490 75h18M608 75h14"/><rect class="d-box" x="508" y="55" width="100" height="40" rx="4"/><text class="d-text" x="558" y="72" text-anchor="middle">cv2: 1×1 conv</text><text class="d-small" x="558" y="87" text-anchor="middle">2 · c → c1</text></g>
+    <text class="d-text" x="626" y="79">out</text>
+  </svg>
+  <div class="step" data-label="Expand"><h4>cv1: one 1×1 conv, c1 → 2 · c</h4><p>c = int(c1 · e). With e = 0.5, the two halves together are as wide as the input.</p></div>
+  <div class="step" data-label="Split"><h4>Split into a and b</h4><p><code>a, b = self.cv1(x).split((self.c, self.c), dim=1)</code>: two halves of c channels, as in C2f.</p></div>
+  <div class="step" data-label="Attention"><h4>b goes through n PSA blocks</h4><p>Each PSA block is attention, then a feed-forward network (FFN). Each has an added shortcut when <code>self.add</code> is set: x + attn(x), then x + ffn(x). The shape never changes.</p></div>
+  <div class="step" data-label="Concatenate"><h4>Concatenate a and b</h4><p>The untouched half a sits next to the attended half b: 2 · c channels. Only two maps, as in C3. The PSA outputs in between are not kept.</p></div>
+  <div class="step" data-label="Fuse"><h4>cv2: 1×1 conv, 2 · c → c1</h4><p>The code asserts c1 == c2, so the output has the input's shape.</p></div>
+</div>
+<p><span class="tag">L13 p34, p36</span></p>
+
+<div class="drill sort" data-bins="C3|C2f|C2PSA">
+  <p class="prompt"><strong>Sort them.</strong> Which block does each line describe?</p>
+  <span data-bin="C3" data-why="cv1 and cv2 each read x. The other two blocks use one conv and cut its output in half.">two 1×1 convs both read the input</span>
+  <span data-bin="C2f" data-why="y0, y1 and every Bottleneck's output.">concatenates 2 + n maps</span>
+  <span data-bin="C2PSA" data-why="PSA blocks take the place of the Bottlenecks.">its units are attention + FFN</span>
+  <span data-bin="C3" data-why="cv1, cv2 and cv3: 'CSP bottleneck with three convolutions'.">three convs outside the Bottlenecks</span>
+  <span data-bin="C2f" data-why="YOLOv8's backbone is 'based on the YOLOv7 ELAN design concept'.">follows the ELAN design concept</span>
+  <span data-bin="C2PSA" data-why="YOLO11 puts it once, right after SPPF, on the 20 × 20 map.">comes once, right after SPPF, in YOLO11</span>
+</div>
+
+<div class="q" data-correct="c" data-id="ce7ed6d">
+  <p class="prompt">A C2f block has n = 3 Bottlenecks. How many feature maps are concatenated before its last convolution?</p>
+  <div class="opts">
+    <button data-opt="a">2</button>
+    <button data-opt="b">3</button>
+    <button data-opt="c">5</button>
+    <button data-opt="d">6</button>
+  </div>
+  <div class="explain">2 + n = 5: y0, y1 and the three Bottleneck outputs. cv2 therefore reads 5 · c channels. A C3 block would concatenate 2.</div>
+</div>
+
+<div class="q" data-correct="b" data-id="6f9bc09">
+  <p class="prompt">How do C3 and C2f differ in the way they create their two parts?</p>
+  <div class="opts">
+    <button data-opt="a">C3 cuts the input image in half; C2f cuts it into quarters</button>
+    <button data-opt="b">C3 runs two separate 1×1 convs on the input; C2f runs one 1×1 conv and cuts its output into two halves</button>
+    <button data-opt="c">C3 splits by height and width; C2f splits by channel</button>
+    <button data-opt="d">C3 has no second part; C2f adds one</button>
+  </div>
+  <div class="explain">C3: cv1 and cv2 both read x. C2f: <code>cv1(x).chunk(2, 1)</code>. Both splits are over channels; the grid of positions is never cut.</div>
+</div>
+
+<div class="q" data-correct="b" data-id="a2ecdc1">
+  <p class="prompt">In C2PSA, which features pass through the attention blocks?</p>
+  <div class="opts">
+    <button data-opt="a">All channels of the input</button>
+    <button data-opt="b">One half of cv1's output; the other half skips them and is concatenated back</button>
+    <button data-opt="c">Only the output of cv2</button>
+    <button data-opt="d">None: attention replaces cv1</button>
+  </div>
+  <div class="explain">cv1's output is split into a and b. Only b goes through the PSA blocks: <code>b = self.m(b)</code>. Then <code>cv2(cat((a, b)))</code>.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">3</span>Exam detail</summary>
+
+<h3>Inside the attention of a PSA block</h3>
+<ul>
+  <li>"Multi-head self-attention over a 2D feature map." N = H × W, "i.e. each spatial position is a token". <span class="tag">L13 p37, p39</span></li>
+  <li>Each token gets a query Q, a key K and a value V. Q and K decide how much one position listens to another; V is what gets passed on. <span class="tag add">added for intuition</span></li>
+  <li>Unlike "the Transformer's fully dense attention (which flattens everything and uses linear layers), this uses 1×1 convolutions for Q/K/V projections and a depthwise 3×3 convolution for positional encoding (pe)".</li>
+  <li>The slide's summary: "Maintains spatial shape (B, C, H, W)." "Uses convolutions instead of linear layers." "Introduces learnable local position bias via pe."</li>
+</ul>
+<div class="scroll"><table>
+  <tr><th>In the slide's example</th><th>Value</th></tr>
+  <tr><td>dim: channels entering attention</td><td>512</td></tr>
+  <tr><td>num_heads</td><td>8</td></tr>
+  <tr><td>head_dim: channels per head</td><td>64</td></tr>
+  <tr><td>key_dim: the smaller projection for Q and K</td><td>32</td></tr>
+  <tr><td>Shapes of Q and K</td><td>(B, 8, 32, 400)</td></tr>
+  <tr><td>Shape of V</td><td>(B, 8, 64, 400)</td></tr>
+</table></div>
+<p><span class="tag">L13 p38–39</span> The 400 is N: a 20 × 20 map. <span class="tag add">my inference</span></p>
+<p class="aside">The PSA figure labels its two shortcut merges "Concat", but the code adds: <code>x = x + self.attn(x)</code>, then <code>x = x + self.ffn(x)</code>. <span class="tag">L13 p34, p36</span> This page follows the code. The name is also expanded two ways: "a convolutional block with Parallel Spatial Attention" <span class="tag">L13 p32</span> and "Cross Stage Partial with Spatial Attention". <span class="tag">L13 p34</span></p>
+
+<h3>Where each block sits</h3>
+<div class="scroll"><table>
+  <tr><th>Detector</th><th>Block</th><th>Slide</th></tr>
+  <tr><td>YOLOv3 (Darknet-53)</td><td>Bottleneck as "Res": ×1, ×2, ×8, ×8, ×4</td><td>L8 p21</td></tr>
+  <tr><td>YOLOv5</td><td>C3: ×3, ×9, ×9, ×3, and again in the neck</td><td>L10 p6</td></tr>
+  <tr><td>YOLOv8</td><td>C2f: ×3, ×6, ×6, ×3. "Neck: C3->C2f, still PAN"</td><td>L12 p18, p22</td></tr>
+  <tr><td>YOLO11</td><td>C3k2, then SPPF, then C2PSA once</td><td>L13 p32–33</td></tr>
+</table></div>
+<ul>
+  <li><strong>Shortcuts in C2f.</strong> The code's default is shortcut=False. YOLOv8's backbone lines pass True; its neck lines do not. <span class="tag">L12 p21–23</span></li>
+  <li><strong>C2PSA's place.</strong> It follows SPPF, on the 20 × 20 map, the coarsest one. The slide's figure draws SPPF and C2PSA at the foot of the <em>neck</em> box, so say "after SPPF" rather than "end of the backbone". <span class="tag">L13 p33</span> That map has the fewest positions, so the fewest tokens for attention to compare. <span class="tag add">my inference</span></li>
+  <li><strong>C3k2.</strong> A C3 variant; C3k "allows custom kernel sizes in its Bottleneck convolutions". A larger kernel "captures global context and long-range dependencies". <span class="tag">L13 p32</span></li>
+</ul>
+
+<p class="aside"><strong>Feature aggregation in the neck.</strong> The same two merges appear there. FPN adds: <code>p4 = conv1x1(c4) + upsample(p5)</code>. "FPN sends semantics downward; PANet sends localization evidence upward." <span class="tag">L7 p12</span> YOLOv4's modified PAN concatenates instead of adding, <span class="tag">L9 p11</span> and in YOLOv5 and YOLOv8 a C3 or C2f block follows each Concat.</p>
+
+<h3>The blocks side by side</h3>
+<div class="compare" data-title="Pick two blocks" data-a="C3" data-b="C2f">
+<script type="application/json">
+{"axes":["Entry","Processing units","Maps concatenated","Convs outside the units","Shortcuts","What it adds (slides' words)","Where it is used"],
+ "items":{
+  "Bottleneck":["None: x goes straight into cv1","Two convs, cv1 then cv2 (c1 → c_ → c2)","None: nothing is concatenated","None","x + F(x), only if shortcut is enabled and c1 = c2","'Residual paths make very deep CNNs trainable by improving gradient flow'","Darknet-53 (YOLOv3); inside C3 and C2f"],
+  "C3":["Two 1×1 convs, cv1 and cv2: each reads x and reduces it to c_","n Bottlenecks (1×1, then 3×3) on the cv1 path","2: the Bottleneck path and the cv2 skip path, 2 · c_ channels","3: cv1, cv2, cv3","Inside each Bottleneck (default True), plus the cv2 path that skips them all","'Keeps gradient diversity while lowering computation'","YOLOv5 backbone and neck"],
+  "C2f":["One 1×1 conv, cv1, to 2 · c channels, then a cut into y0 and y1","n Bottlenecks (3×3, then 3×3) chained on y1","2 + n: y0, y1 and every Bottleneck output, (2 + n) · c channels","2: cv1, cv2","Inside each Bottleneck (default False; the YOLOv8 backbone passes True), plus y0 and every tap reaching cv2 directly","'Faster Implementation of CSP Bottleneck with 2 convolutions', based on the ELAN design concept","YOLOv8 backbone and neck ('C3->C2f')"],
+  "C2PSA":["One 1×1 conv, cv1, to 2 · c channels, then a split into a and b","n PSA blocks on b: attention, then a feed-forward network","2: a and the attended b, 2 · c channels","2: cv1, cv2","Added inside each PSA block (x + attn(x), x + ffn(x)), plus a, which skips the attention","'Enhance context reasoning without losing YOLO speed': the global context that convolution is weak at","YOLO11: once, right after SPPF, on the 20 × 20 map (the slide's figure draws it in the neck box)"]}}
+</script>
+</div>
+
+<div class="q written" data-id="c6dceaa">
+  <p class="prompt">YOLOv8 replaces C3 with C2f, and YOLO11 adds a C2PSA block right after SPPF.</p>
+  <div class="part">
+    <p class="pp">(a) Describe the data path of a C2f block, from input to output.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>cv1, a 1×1 conv, maps the input to 2 · c channels</li>
+      <li>The result is split into two halves, y0 and y1</li>
+      <li>y1 goes through n Bottlenecks in a chain, each taking the previous one's output</li>
+      <li>y0, y1 and all n Bottleneck outputs are concatenated: (2 + n) · c channels</li>
+      <li>cv2, a 1×1 conv, fuses them to c2</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) State two differences between C2f and C3, and what C2f gains.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Parts: C3 uses two 1×1 convs that both read the input; C2f uses one conv and cuts its output in half</li>
+      <li>Concatenation: C3 joins 2 maps; C2f joins 2 + n, keeping every Bottleneck's output</li>
+      <li>Also accepted as a difference: three convs against two</li>
+      <li>Gain: gradient paths of many lengths (ELAN: control the shortest and longest gradient paths), which helps deeper networks learn and converge</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Explain what C2PSA adds and why.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Why: C2f is purely convolutional; convolution is strong at local features, weak at global context</li>
+      <li>Structure: 1×1 conv, split into two halves; one half goes through PSA blocks, the other skips; concatenate; 1×1 conv</li>
+      <li>A PSA block is self-attention plus a feed-forward network, each with an added shortcut</li>
+      <li>Each spatial position is a token, so the block reasons over the whole map (context), without losing YOLO speed</li>
+    </ul>
+  </div>
+  <div class="explain">One sentence each. C3: two paths, one processed, concatenated. C2f: the same, but every intermediate map is kept. C2PSA: the same, but the processing is attention.</div>
+</div>
+</details>
+
+<div class="dots">
+  <b class="hd">Connect the dots</b>
+  <ul>
+    <li><strong>Attention on a feature map</strong> is what <a href="4-detr-hungarian.html">DETR</a>'s encoder does to the backbone's output. C2PSA puts a small piece of it inside the backbone: "The line between 'YOLO-like' and 'DETR-like' is blurring." <span class="tag">L12 p10</span></li>
+    <li><strong>Attention only where the map is coarse.</strong> <a href="6-rt-detr.html">RT-DETR</a> makes the same economy from the other side: one transformer layer, on the stride-32 map only.</li>
+    <li><strong>Positions as tokens</strong> returns in <a href="../m5/4-bevformer.html">BEVFormer</a>, where the grid of positions is the bird's-eye view.</li>
+    <li><strong>YOLOv8 changed two things at once:</strong> this block, and how training picks its positives. Next: <a href="3-label-assignment.html">label assignment</a>.</li>
+  </ul>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="1-backbone-blocks.html">← Backbone blocks</a><a href="3-label-assignment.html">Next: Label assignment →</a></nav>
+
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  // ---- block explorer: which feature maps reach the final concatenation ----
+  var cvB = document.getElementById("bx"), sN = document.getElementById("bx-n"), readB = document.getElementById("bx-read"), blk = "c2f";
+  var drawB = FG.canvas(cvB, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule"), bg = FG.css("--bg");
+    var n = +sN.value, narrow = w < 460, i;
+    var U = (w - 12) / 6.7, gap = narrow ? 10 : 16, bh = narrow ? 28 : 34, f = narrow ? 10 : 12;
+    var xe = 6 + 0.2 * U, eW = 1.5 * U - gap, uW = U - gap;
+    var yT = Math.round(h * 0.25), yC = Math.round(h * 0.64);
+    // left edge of unit i (1..n); column 5 is the fusing conv
+    function ux(k) { return xe + 1.5 * U + (k - 1) * U; }
+    function line(p, col) {
+      ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(p[0], p[1]);
+      for (var k = 2; k < p.length; k += 2) ctx.lineTo(p[k], p[k + 1]);
+      ctx.stroke();
+    }
+    function head(x, y, down, col) {
+      ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x, y);
+      if (down) { ctx.lineTo(x - 4, y - 6); ctx.lineTo(x + 4, y - 6); } else { ctx.lineTo(x - 6, y - 4); ctx.lineTo(x - 6, y + 4); }
+      ctx.fill();
+    }
+    function label(t, x, y, col, bold, align) {
+      ctx.fillStyle = col; ctx.font = (bold ? "bold " : "") + f + "px sans-serif"; ctx.textAlign = align || "center"; ctx.fillText(t, x, y);
+    }
+    function box(x, y, wd, t) {
+      ctx.fillStyle = bg; ctx.fillRect(x, y - bh / 2, wd, bh);
+      ctx.strokeStyle = mu; ctx.lineWidth = 1.5; ctx.strokeRect(x, y - bh / 2, wd, bh);
+      label(t, x + wd / 2, y, fg, true);
+    }
+    // one feature map entering the concatenation, fed by a line from the chain above
+    function chip(x, wd, t, done) {
+      var col = done ? ac : mu, xc = x + wd / 2;
+      line([xc, yT + bh / 2, xc, yC - bh / 2 - 7], col); head(xc, yC - bh / 2 - 1, true, col);
+      ctx.fillStyle = col; ctx.fillRect(x, yC - bh / 2, wd, bh);
+      label(t, xc, yC, bg, true);
+    }
+    ctx.textBaseline = "middle";
+    var unit = blk === "psa" ? "PSA" : "B", first = blk === "res" ? ux(1) : xe;
+    label("x", 6, yT - 11, fg, false, "left");
+    line([6, yT, first - 6, yT], mu); head(first, yT, false, mu);
+    if (blk !== "res") box(xe, yT, eW, blk === "c3" ? "cv1" : "cv1, split");
+    for (i = 1; i <= n; i++) {
+      if (i > 1 || blk !== "res") {
+        var xa = i === 1 ? xe + eW : ux(i - 1) + uW;
+        line([xa, yT, ux(i) - 6, yT], mu); head(ux(i), yT, false, mu);
+      }
+      box(ux(i), yT, uW, unit + i);
+      if (blk === "res") {
+        var s = gap * 0.32, top = yT - bh / 2 - 9;
+        line([ux(i) - s, yT, ux(i) - s, top, ux(i) + uW + s, top, ux(i) + uW + s, yT], ac);
+      }
+    }
+    var maps = 0;
+    if (blk === "res") {
+      var xo = ux(n) + uW;
+      line([xo, yT, xo + gap, yT], mu); head(xo + gap + 6, yT, false, mu);
+      label("out", xo + gap + 10, yT, fg, false, "left");
+      label("Nothing is concatenated.", w / 2, yC - 9, mu);
+      label("Every shortcut is an addition.", w / 2, yC + 9, mu);
+    } else {
+      var b0 = xe - 4, b1 = ux(n) + uW + 4, hw = (eW - 4) / 2;
+      if (blk === "c3") {
+        var xl = 6 + 0.1 * U;
+        line([xl, yT, xl, yC, xe - 6, yC], mu); head(xe, yC, false, mu);
+        ctx.fillStyle = mu; ctx.fillRect(xe, yC - bh / 2, eW, bh); label("cv2(x)", xe + eW / 2, yC, bg, true);
+        chip(ux(n), uW, "B" + n, true); maps = 2;
+      } else if (blk === "c2f") {
+        chip(xe, hw, "y0", false); chip(xe + hw + 4, hw, "y1", false);
+        for (i = 1; i <= n; i++) chip(ux(i), uW, "B" + i, true);
+        maps = 2 + n;
+      } else {
+        chip(xe, hw, "a", false); chip(ux(n), uW, "b", true); maps = 2;
+      }
+      ctx.strokeStyle = fg; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+      ctx.strokeRect(b0, yC - bh / 2 - 4, b1 - b0, bh + 8); ctx.setLineDash([]);
+      var xf = ux(5);
+      line([b1, yC, xf - 6, yC], mu); head(xf, yC, false, mu);
+      box(xf, yC, uW, blk === "c3" ? "cv3" : "cv2");
+      line([xf + uW / 2, yC + bh / 2, xf + uW / 2, yC + bh / 2 + 10], mu); head(xf + uW / 2, yC + bh / 2 + 16, true, mu);
+      label("out", xf + uW / 2, yC + bh / 2 + 26, fg);
+      label("concatenation: " + maps + " maps", b0, yC + bh / 2 + 20, mu, false, "left");
+    }
+    document.getElementById("bx-leg").innerHTML = '<span><i style="background:' + ac + '"></i>went through the units</span><span><i style="background:' + mu + '"></i>skipped them</span>';
+    var pl = n > 1 ? "s" : "";
+    readB.textContent = {
+      res: "Residual stack, n = " + n + ": " + n + " Bottleneck" + pl + " in a row, as in a Darknet-53 stage.\nNothing is concatenated. Each Bottleneck adds its input back onto its output, x + F(x), so the channel count never changes.",
+      c3: "C3, n = " + n + ": 2 maps reach the concatenation, so cv3 reads 2 · c_ channels.\nThat is the same for every n. Only the last Bottleneck's output is kept, next to the cv2 path that skipped them all.",
+      c2f: "C2f, n = " + n + ": 2 + " + n + " = " + (2 + n) + " maps reach the concatenation, so cv2 reads " + (2 + n) + " · c channels.\nEvery Bottleneck's output is kept, next to the two halves y0 and y1. y1 also feeds B1.",
+      psa: "C2PSA, n = " + n + ": 2 maps reach the concatenation, so cv2 reads 2 · c channels.\na skipped the attention; b went through " + n + " PSA block" + pl + ". Two maps, as in C3, but the units are attention blocks."
+    }[blk];
+  }, function (w) { return w < 460 ? 0.78 : 0.4; });
+  FG.seg(document.getElementById("bx-mode"), function (v) { blk = v; drawB(); });
+  sN.addEventListener("input", drawB);
+});
+</script>
+</body>
+</html>

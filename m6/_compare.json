@@ -1,0 +1,134 @@
+[
+ {
+  "family": "End-to-end planners: UniAD and after",
+  "axes": [
+   "What reaches the planner",
+   "How the plan comes out",
+   "Training signal",
+   "The slides' takeaway"
+  ],
+  "items": {
+   "UniAD": [
+    "Query features from TrackFormer, MapFormer, MotionFormer and OccFormer, all reading shared BEV features (200 × 200)",
+    "The ego query and navigation command produce waypoints; inference-only Newton refinement pushes them out of predicted occupied cells",
+    "L = L_track + L_map + L_motion + L_occ + L_plan. Planning loss: imitation (L2) plus collision (IoU), λ_imi = 1, λ_col = 2.5. Stage 1: track + map, 6 epochs; stage 2: all five modules, 20 epochs",
+    "The canonical 'modular but end-to-end differentiable' stack. Cost: 1.8 FPS (A100)"
+   ],
+   "PARA-Drive": [
+    "Shared BEV features. Map, motion, occupancy and planning heads sit side by side",
+    "From a planning head that does not wait for the other heads' decoded outputs",
+    "Auxiliary task losses shape the shared features",
+    "'A module can improve training even when its decoded output is absent from the planning path'"
+   ],
+   "VADv2": [
+    "Scene tokens: candidate scores are conditioned on them",
+    "Score a vocabulary of representative complete trajectories and select one: τ* = Select({τ_i}, {score_θ(τ_i, observations)})",
+    "Learn from demonstrations and scene constraints",
+    "'The candidate set controls what can be chosen. The scorer controls which candidate wins.'"
+   ],
+   "Hydra-MDP": [
+    "Features from a perception network (Transfuser baseline): image backbone, LiDAR backbone, heads for 3D detection and BEV segmentation",
+    "Trajectory decoder following VADv2: rank candidates from sensor features at deployment",
+    "Candidates evaluated with privileged scene information; metric-specific score heads trained from these labels (multi-target Hydra-distillation)",
+    "Privileged scoring as the source of labels"
+   ],
+   "DiffusionDrive": [
+    "Scene and navigation features, as the condition of the denoiser",
+    "Multimodal anchors as structured priors, a truncated denoising schedule, scene-conditioned refinement, then candidate selection",
+    "Corrupt an expert trajectory with Gaussian noise at a sampled noise level and learn to reverse the corruption",
+    "'The sampling distribution must match training. Arbitrarily deleting denoising steps is a different experiment.'"
+   ]
+  }
+ },
+ {
+  "family": "Action distribution: how valid alternatives are represented",
+  "axes": [
+   "How the output is produced",
+   "With two valid futures",
+   "Limit named on the slides"
+  ],
+  "items": {
+   "Regression": [
+    "One trajectory, trained with squared error",
+    "Prefers their mean: targets at −2 m and +2 m give 0 m",
+    "'The mean can fall inside an obstacle.' 'Commands remove some ambiguity, but not all.'"
+   ],
+   "Vocabulary scoring": [
+    "Score every candidate in a fixed trajectory vocabulary and select one (VADv2, Hydra-MDP)",
+    "Both can be candidates, and one is selected: 'a distribution needs mode coverage and good selection'",
+    "'The candidate set controls what can be chosen.' (Inference, not on the slide for vocabularies: the DiffusionDrive slide's 'pure fixed anchors limit continuous adaptation' applies to a fixed vocabulary too.)"
+   ],
+   "Diffusion / flow": [
+    "Denoise a noisy trajectory, conditioned on scene and navigation features (DiffusionDrive starts from anchors and uses a truncated schedule)",
+    "Different samples can give different manoeuvres",
+    "'Many denoising evaluations add latency.' 'Different samples can collapse to similar maneuvers.'"
+   ]
+  }
+ },
+ {
+  "family": "VLA driving models",
+  "axes": [
+   "Who and when",
+   "How the scene gets in",
+   "How the action comes out",
+   "What stands out on the slides"
+  ],
+  "items": {
+   "EMMA": [
+    "Waymo, 2024. Built on top of Gemini",
+    "Camera images, plus the navigation command and ego state as text (L4 p12 and the figure); the L26 p17 text lists 'cameras, nav signals, map'",
+    "As tokens, generated autoregressively: ego trajectory waypoints, and also 3D bounding boxes and lane-graph elements",
+    "One foundation model for perception, prediction and planning. Reported limits: limited frame context, no LiDAR/radar in the main model, high compute cost"
+   ],
+   "OmniDrive": [
+    "NVIDIA, 2024. A 'Drive LLM-Agent framework'",
+    "Perception grounding: video is converted into symbolic scene tokens (Q-Former from BLIP-2)",
+    "'Diffusion/Transformer decode continuous trajectories'",
+    "Four stages: perception grounding, reasoning with instructions (DriveGPT fuses navigation and scene), action generation, self-reflection (rationales predicted during training)"
+   ],
+   "MindVLA": [
+    "Li Auto. Keynote at NVIDIA GTC, March 2025",
+    "Gaussian encoding: features attached to 3D Gaussians instead of being rasterized into voxels or BEV",
+    "Diffusion-based action token decoder",
+    "Mixture-of-Experts architecture combined with sparse attention"
+   ],
+   "ORION": [
+    "ICCV 2025",
+    "Surround-view image features projected into BEV with a lift-splat-like method; lanes, agents and map elements encoded as vectors",
+    "A query-based transformer decoder (like in DETR) predicts the ego trajectory and surrounding agent behaviour",
+    "'Vision-Language Instructed Action Generation'. On the slides, not named in the outline"
+   ],
+   "Alpamayo 2 Edge": [
+    "NVIDIA, November 2026",
+    "Surround observations and navigation feed an adaptive reasoning backbone",
+    "A diffusion-based action expert produces continuous future driving trajectories",
+    "The example behind the latency formula: sensor encoding + context / reasoning + action sampling + runtime overhead. Not named in the outline"
+   ]
+  }
+ },
+ {
+  "family": "Four ways to build a driving stack",
+  "axes": [
+   "What passes between the parts",
+   "What the planning loss can train"
+  ],
+  "items": {
+   "Modular": [
+    "Thresholded boxes, argmax tracks and rules: uncertainty is discarded at every interface",
+    "Each module is optimized on its own metric, in the hope that planning improves"
+   ],
+   "Differentiable modular (UniAD)": [
+    "Feature queries; the modules stay, with their own losses",
+    "All of the modules"
+   ],
+   "Monolithic end-to-end": [
+    "Nothing explicit: one network from pixels to trajectory",
+    "The whole network; auxiliary heads only regularise"
+   ],
+   "VLA": [
+    "A VLM reasons over the scene and hands on to an action head (tokens, or a flow/diffusion expert)",
+    "Not stated on the slides"
+   ]
+  }
+ }
+]

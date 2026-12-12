@@ -1,0 +1,190 @@
+<!-- Module 4 questions for the two cross-module mock exams. Assembled by _tools/build_pages.py. -->
+<!-- TF -->
+<div class="q" data-correct="f">
+  <p class="prompt">Back-projecting a pixel into a 3D point needs only the camera intrinsics K.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. X_cam = d · K⁻¹ [u, v, 1]ᵀ: K⁻¹ gives only the ray. A depth d for that pixel is also needed, and the image does not contain one. → <a href="1-projective-geometry.html">4.1</a></div>
+</div>
+
+<div class="q" data-correct="t">
+  <p class="prompt">LiDAR depth ground truth covers only about 4–5% of the image pixels, and KITTI depth metrics are computed only on those pixels.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. The pipeline outputs a sparse metric depth map plus a valid mask, and "evaluation only uses M=1". → <a href="2-depth-types-gt-metrics.html">4.2</a></div>
+</div>
+
+<div class="q" data-correct="f">
+  <p class="prompt">In Monodepth2, the minimum over sources and auto-masking fix the same failure: pixels that are hidden in one of the source frames.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. Only the minimum handles occlusion. Auto-masking drops pixels that do not move between frames: a static camera, or an object moving at the camera's speed. → <a href="3-monodepth2.html">4.3</a></div>
+</div>
+
+<div class="q" data-correct="t">
+  <p class="prompt">In Depth Anything V2, the teacher is trained on synthetic images, and the students learn from the teacher's predictions on real unlabeled images.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. About 595K synthetic images with clean dense depth train a large teacher; it pseudo-labels 62M+ real images for the student models. → <a href="4-foundation-depth.html">4.4</a></div>
+</div>
+
+<!-- MCQ -->
+<div class="q" data-correct="c">
+  <p class="prompt">Which line correctly contrasts relative and metric depth?</p>
+  <div class="opts">
+    <button data-opt="a">Relative depth is in metres but noisy; metric depth gives only the ordering</button>
+    <button data-opt="b">Relative depth needs LiDAR at test time; metric depth does not</button>
+    <button data-opt="c">Relative depth gets ordering and shape right with an unknown scale and generalizes well; metric depth is in metres and is usually camera-domain specific</button>
+    <button data-opt="d">Relative depth is trained with the SILog loss; metric depth with a scale-and-shift-invariant loss</button>
+  </div>
+  <div class="explain">Relative: "strong generalization, weak metric meaning". Metric: "needed for distance, voxel lifting, collision checking, and planning". Option d swaps the two losses. → <a href="2-depth-types-gt-metrics.html">4.2</a></div>
+</div>
+
+<div class="q" data-correct="b">
+  <p class="prompt">Three methods avoid real depth labels in three different ways. Which line is correct?</p>
+  <div class="opts">
+    <button data-opt="a">Monodepth2 matches crops of one image; DINOv2 rebuilds video frames; Depth Anything V2 students copy a teacher</button>
+    <button data-opt="b">Monodepth2 rebuilds video frames; DINOv2 matches crops of one image; Depth Anything V2 students learn from a teacher's pseudo labels</button>
+    <button data-opt="c">Monodepth2 learns from pseudo labels; DINOv2 learns from projected LiDAR; Depth Anything V2 rebuilds video frames</button>
+    <button data-opt="d">All three minimize a photometric loss between neighbouring video frames</button>
+  </div>
+  <div class="explain">Monodepth2: view synthesis with a photometric loss. DINOv2: the student matches an EMA teacher's output on a different crop. Depth Anything V2: a synthetic-trained teacher labels real images. → <a href="3-monodepth2.html">4.3</a> and <a href="4-foundation-depth.html">4.4</a></div>
+</div>
+
+<div class="q" data-correct="a">
+  <p class="prompt">A depth model scores very well when its output is first aligned to the ground truth with a fitted scale, and very badly without that alignment. What does this tell you?</p>
+  <div class="opts">
+    <button data-opt="a">Its relative structure is good but its metric scale is wrong, which is why the slides say to report aligned and metric scores</button>
+    <button data-opt="b">It orders objects wrongly from near to far</button>
+    <button data-opt="c">The LiDAR ground truth is too sparse to evaluate it</button>
+    <button data-opt="d">It was evaluated without the Garg crop</button>
+  </div>
+  <div class="explain">Alignment removes a scale error and nothing else. "Report aligned AND metric." "A relative model can be very sharp but still need scale alignment before driving use." → <a href="2-depth-types-gt-metrics.html">4.2</a></div>
+</div>
+
+<div class="q" data-correct="d">
+  <p class="prompt">In DINOv2 the student sees a small local crop and must match the teacher's output for a global crop of the same image. What does this matching teach?</p>
+  <div class="opts">
+    <button data-opt="a">Metric scale from the focal length</button>
+    <button data-opt="b">Robustness to colour shifts and flips</button>
+    <button data-opt="c">Which source frame is unoccluded</button>
+    <button data-opt="d">Part-to-whole reasoning</button>
+  </div>
+  <div class="explain">Local-to-global matching: "seeing a tire and outputting the features of a whole car". Robustness to colour shifts or flips is the global-to-global matching. → <a href="4-foundation-depth.html">4.4</a></div>
+</div>
+
+<!-- SA -->
+<div class="q written">
+  <p class="prompt">A team builds depth ground truth for its camera from LiDAR sweeps.</p>
+  <div class="part">
+    <p class="pp">(a) Two LiDAR points land on the same pixel. Explain what the pipeline does and why.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Nearest point wins: keep the point with the smallest z (depth)</li>
+      <li>This mimics physical occlusion: the camera sees the nearer surface (a car in front of a wall)</li>
+      <li>Projection by itself does not solve visibility or depth ordering</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Describe the two outputs of the pipeline and how the sparsity is handled.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>A sparse metric depth map D, the size of the image</li>
+      <li>A valid mask M: 1 where a LiDAR point landed</li>
+      <li>Only about 4–5% of pixels receive depth; evaluation uses only the M = 1 pixels</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Name two pitfalls the slides list for this pipeline.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Use the correct rectified camera matrix</li>
+      <li>Keep only points with z &gt; 0 (in front of the camera)</li>
+      <li>Clip to the image bounds; handle point collisions</li>
+    </ul>
+  </div>
+  <div class="explain">Tick any two in (c). → <a href="2-depth-types-gt-metrics.html">4.2</a> and <a href="1-projective-geometry.html">4.1</a></div>
+</div>
+
+<div class="q written">
+  <p class="prompt">Ways to train a monocular depth network.</p>
+  <div class="part">
+    <p class="pp">(a) Compare LiDAR-supervised training with Monodepth2's self-supervised training: the training signal, the data needed, and the kind of depth each gives.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Supervised: projected LiDAR depth on the valid pixels is the label; needs a calibrated LiDAR with the camera</li>
+      <li>Supervised gives metric depth, usually specific to that camera domain</li>
+      <li>Monodepth2: photometric error between a frame and its neighbours warped with predicted depth and pose; needs only video</li>
+      <li>Monodepth2 gives depth correct only up to one global factor</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Explain where Depth Anything V2 fits: its training signal, its data, and the kind of depth it gives.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>A large teacher is trained on synthetic images with clean dense depth</li>
+      <li>Students learn from the teacher's pseudo labels on 62M+ real unlabeled images</li>
+      <li>The output is relative depth: sharp and robust, but it needs a scale or a metric fine-tune before driving use</li>
+    </ul>
+  </div>
+  <div class="explain">→ <a href="3-monodepth2.html">4.3</a> and <a href="4-foundation-depth.html">4.4</a></div>
+</div>
+
+<div class="q written">
+  <p class="prompt">For each situation, name the Monodepth2 mechanism that deals with it and explain how it works.</p>
+  <div class="part">
+    <p class="pp">(a) A cyclist hides part of a wall in the previous frame, but not in the next frame.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Minimum over sources: per pixel, take the minimum photometric error over the two source frames instead of the average</li>
+      <li>The hidden pixel has a high error in the previous frame; the minimum selects the unoccluded next frame</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) A truck ahead moves at exactly your speed.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Auto-masking: a binary mask per pixel</li>
+      <li>A pixel is kept only if the warped source has a lower photometric error than the unwarped source</li>
+      <li>The truck's pixels do not change between frames, so they are dropped and cannot corrupt depth learning</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) The predicted depth of a blank road surface is speckled with noise.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Edge-aware smoothness: penalize gradients of (mean-normalized inverse) depth</li>
+      <li>The penalty is weighted by e^(−|image gradient|): full on flat regions, near zero at image edges</li>
+      <li>So depth is smooth on surfaces but can still jump at object boundaries</li>
+    </ul>
+  </div>
+  <div class="explain">→ <a href="3-monodepth2.html">4.3</a></div>
+</div>
+
+<div class="q written">
+  <p class="prompt">From relative depth to something a car can use.</p>
+  <div class="part">
+    <p class="pp">(a) Explain why training with a scale-and-shift-invariant loss helps a foundation depth model generalize, and what it gives up.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>The prediction is aligned to each label with a fitted scale and shift before the error is computed</li>
+      <li>So datasets whose depth units disagree (stereo, SfM, LiDAR, synthetic) can be mixed</li>
+      <li>It gives up absolute units: only shape and ordering are learned (relative depth)</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Give two ways the slides list for getting metric depth from such a model.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Scale from intrinsics: d_metric = d_canonical · f / f_canonical</li>
+      <li>Scale from a few LiDAR points, or from multi-view geometry</li>
+      <li>A metric head or fine-tune: ZoeDepth's metric bins, or DA-V2-Metric-Outdoor's DPT metric head</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Explain why the slides say a good depth score is not enough for driving.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Depth metrics are necessary diagnostics, not the autonomy objective</li>
+      <li>A visually sharp depth map can still have the wrong metric scale at long range (60–80 m)</li>
+      <li>Choose the model that improves BEV, occupancy or detection downstream; or: report error per range bin</li>
+    </ul>
+  </div>
+  <div class="explain">Tick any two in (b). → <a href="4-foundation-depth.html">4.4</a> and <a href="2-depth-types-gt-metrics.html">4.2</a></div>
+</div>

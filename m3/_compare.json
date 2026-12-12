@@ -1,0 +1,131 @@
+[
+ {
+  "family": "3D detection benchmarks",
+  "axes": [
+   "Matching rule",
+   "Headline score",
+   "How results are split up",
+   "What it checks beyond overlap",
+   "Which to use when (slide)"
+  ],
+  "items": {
+   "KITTI": [
+    "3D or BEV IoU: cars ≥ 0.7, pedestrians and cyclists ≥ 0.5",
+    "AP with 40 recall points, as 3D AP and BEV AP",
+    "Easy / Moderate / Hard, by box size, occlusion and truncation",
+    "Nothing: a box that covers the car gets full credit even if it faces backward",
+    "\"Tight localisation (IoU 0.7), small, saturated\""
+   ],
+   "Waymo Open": [
+    "Strict 3D IoU: vehicles ≥ 0.7, pedestrians and cyclists ≥ 0.5",
+    "mAP and mAPH",
+    "Level 1 (more than 5 LiDAR points in the box) and Level 2 (at least 1 point); ranges 0–30, 30–50, 50+ m",
+    "mAPH: each true positive is weighted by heading accuracy; a 180° error gets weight 0",
+    "\"Largest LiDAR set, long range, heading-aware APH\""
+   ],
+   "nuScenes": [
+    "2D distance between the centres on the ground plane: thresholds 0.5, 1, 2, 4 m",
+    "mAP (mean over 10 classes and 4 thresholds) and NDS",
+    "Per class, plus five true-positive error terms",
+    "mATE, mASE, mAOE, mAVE, mAAE on the matched boxes; NDS combines them with mAP",
+    "\"360° cameras + LiDAR, velocity, 10 classes — the camera-3D benchmark\""
+   ]
+  }
+ },
+ {
+  "family": "3D LiDAR detectors",
+  "axes": [
+   "Key idea",
+   "Strength",
+   "Weakness",
+   "When it wins"
+  ],
+  "items": {
+   "VoxelNet": [
+    "Voxel Feature Encoding turns the points in each voxel into one feature; 3D convolution; a region proposal network on the BEV map",
+    "End-to-end trainable: learns voxel features instead of hand-crafted ones",
+    "Dense 3D convolution is inefficient because most voxels are empty; its angle loss is very high for a box reversed by 180°",
+    "As the starting point of the voxel line: SECOND is built on it to solve its cost and heading problems"
+   ],
+   "SECOND": [
+    "VoxelNet with sparse 3D convolution, computed only at active (occupied) voxels; sine angle loss plus a direction classifier",
+    "Preserves height and shape detail; reduced wasted computation; became a backbone for many later detectors",
+    "Memory bandwidth and sparse-kernel implementation dominate runtime; depends strongly on voxel size and active voxel count",
+    "When vertical detail should be kept; still a useful teaching and embedded baseline"
+   ],
+   "PointPillars": [
+    "Pillars (no height bins) → a small PointNet per pillar → scatter to a BEV pseudo-image → 2D CNN → anchor head",
+    "Extremely simple and fast: only 2D convolutions",
+    "Vertical structure is compressed, hurting tall or complex scenes",
+    "Embedded and real-time baselines: it trades some vertical structure for high speed and deployment simplicity"
+   ],
+   "CenterPoint": [
+    "Anchor-free: object centres are peaks of per-class BEV heatmaps; the box and velocity are regressed at each peak",
+    "Avoids a large anchor design space; simpler label assignment; strong on nuScenes velocity metrics",
+    "Depends on BEV feature quality; a light NMS or max pooling is still needed",
+    "Modern BEV detection and tracking-by-detection; combines naturally with BEV fusion"
+   ]
+  }
+ },
+ {
+  "family": "Detection heads: anchor-based vs anchor-free",
+  "axes": [
+   "Candidates",
+   "Designed by hand",
+   "Positive training locations",
+   "Duplicates",
+   "Where the slide places it"
+  ],
+  "items": {
+   "Anchor-based (PointPillars head)": [
+    "\"Many boxes per cell\": 6 anchors per BEV location in the slide's example",
+    "\"Needs anchor sizes/rotations\", set per dataset and class",
+    "Anchors whose IoU with a ground-truth box reaches τ_pos; low-IoU anchors are negative, the rest ignored",
+    "\"Dense anchors produce many overlapping boxes around the same object\"; NMS reduces 321k candidates",
+    "\"Good for classic SSD-style designs\""
+   ],
+   "Anchor-free (CenterPoint head)": [
+    "\"One center heatmap per class\"",
+    "\"Needs Gaussian target radius\"",
+    "The object's centre, as the peak of a Gaussian target; no IoU test",
+    "Top-K peaks, then \"a lightweight NMS or Max Pooling step\"",
+    "\"Popular in modern BEV detectors\""
+   ]
+  }
+ },
+ {
+  "family": "Modern LiDAR detector families",
+  "axes": [
+   "Examples",
+   "Core advantage",
+   "Cost"
+  ],
+  "items": {
+   "Voxel / sparse CNN": [
+    "SECOND, VoxelNeXt, LargeKernel3D",
+    "Efficient 3D locality and BEV detection",
+    "Sparse kernel engineering"
+   ],
+   "Point-voxel hybrid": [
+    "PV-RCNN, VoxelRCNN",
+    "Fine point refinement + voxel context",
+    "Two-stage complexity"
+   ],
+   "BEV center-based": [
+    "CenterPoint, BEV-based heads",
+    "Simple anchor-free detection and tracking",
+    "Depends on BEV feature quality"
+   ],
+   "Transformer / attention": [
+    "TransFusion, UniTR/DSVT-style",
+    "Long-range interaction and cross-modal attention",
+    "Compute and latency"
+   ],
+   "Temporal 4D": [
+    "4D LiDAR / multi-sweep",
+    "Motion-aware scene understanding",
+    "Temporal alignment and latency"
+   ]
+  }
+ }
+]

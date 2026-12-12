@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1.3 Label assignment: static vs task-aligned</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m1-3" data-path="m1/3-label-assignment.html" data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 1</a> › Topic 3 of 6</p>
+<p class="kicker">Module 1 · Label assignment · slides L8 p13 · L10 p19 · L12 p18, p24, p26</p>
+<h1>Label assignment: static vs task-aligned</h1>
+<p class="subtitle">Thousands of predictions, a handful of objects. Assignment decides which predictions are trained to find which object.</p>
+
+<div class="fit">
+  <b class="hd">Where this fits</b>
+  <div class="flow"><span>Image</span><i>→</i><span>Backbone</span><i>→</i><span>Neck</span><i>→</i><span>Head</span><i>→</i><span class="here">Assignment</span><i>→</i><span>Loss</span><i>→</i><span>NMS</span></div>
+  <dl>
+    <dt>Builds on</dt><dd>The detector chain from <a href="1-backbone-blocks.html">Backbone blocks</a>. You also need IoU: the overlap of two boxes divided by their union, from 0 to 1.</dd>
+    <dt>Feeds</dt><dd><a href="4-detr-hungarian.html">DETR</a> answers the same question a third way, with one-to-one matching. LiDAR's <a href="../m3/3-centerpoint.html">CenterPoint</a> drops anchors for the same reasons.</dd>
+    <dt>Why driving needs it</dt><dd>"For autonomous driving, small pedestrians/cyclists benefit from careful assignment at high-resolution P3." <span class="tag">L10 p19</span></dd>
+  </dl>
+</div>
+
+<details class="layer" open>
+<summary><span class="ln">1</span>Big picture</summary>
+
+<p>A dense head predicts a box at every cell of every feature map: thousands per image. The image holds a few objects. Before the loss can be computed, each prediction needs a label:</p>
+<ul>
+  <li><strong>Positive:</strong> responsible for one ground-truth (GT) object. It is trained on that object's class and box.</li>
+  <li><strong>Negative:</strong> background.</li>
+</ul>
+<p>"Target assignment: who is responsible for each object?" "Assignment is often as important as the network architecture." <span class="tag">L10 p19</span></p>
+
+<h3>Two ways to decide</h3>
+<ul>
+  <li><strong>Static</strong> (the slides say "fixed anchors"): "A box is positive if its anchor IoU crosses a threshold. This is easy but brittle." An <strong>anchor</strong> is a pre-defined box shape placed on a cell. The rule compares anchors with GT boxes only, so the answer never changes during training. <span class="tag add">my inference</span></li>
+  <li><strong>Dynamic:</strong> "Choose positives by a cost that combines classification confidence, localization quality, and center prior." The rule looks at what the network currently predicts. <span class="tag">L12 p26</span></li>
+</ul>
+<p>YOLOv8 "has no fixed anchor matching". Its <strong>Task-Aligned Assigner</strong> ranks candidates by one number, t, which is high only when the class score <em>and</em> the box are both good, and keeps the top-k per object.</p>
+
+<div class="demo">
+  <b class="hd">Demo: who gets to be positive</b>
+  <div class="ctl">
+    <span class="seg" id="as-mode">
+      <button data-v="static" class="on">Static: anchor IoU</button>
+      <button data-v="tal">Task-aligned: top-k by t</button>
+    </span>
+    <span class="seg" id="as-obj">
+      <button data-v="car" class="on">Car</button>
+      <button data-v="ped">Pedestrian</button>
+    </span>
+  </div>
+  <canvas id="as"></canvas>
+  <div class="ctl"><label>Training progress <input type="range" id="as-p" min="0" max="100" value="15" step="1"></label></div>
+  <div class="legend" id="as-leg"></div>
+  <p class="read" id="as-read"></p>
+  <p class="note">Toy numbers. <span class="tag add">added for intuition</span> One anchor shape, 5 × 3 cells, sits on every cell; real anchor heads keep a few shapes per cell. Scores and overlaps are invented to mimic training, and k = 3 here (the slide says only "top-k"). The two rules are the slide's. <span class="tag">L12 p26</span></p>
+</div>
+
+<div class="q" data-correct="f" data-id="440424f">
+  <p class="prompt">Under a static assignment rule, the set of positives for an object changes as the network's predictions improve.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. A static rule compares fixed anchors with ground-truth boxes. It never looks at the predictions. That dependence on predictions is what makes an assignment dynamic.</div>
+</div>
+
+<div class="q" data-correct="t" data-id="a375958">
+  <p class="prompt">The Task-Aligned Assigner uses both the predicted class score and the overlap of the predicted box with the ground truth.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. Its alignment metric "couples classification and localization".</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">2</span>How it works</summary>
+
+<h3>Static rules on the slides</h3>
+<div class="scroll"><table>
+  <tr><th>Where</th><th>Rule for a positive</th></tr>
+  <tr><td>Region proposal network (Faster R-CNN) <span class="tag">L8 p13</span></td><td>Anchor IoU with a GT box above 0.5: "foreground". No overlap, or IoU below 0.1: "background". Then a random mini-batch of 256, with foreground and background balanced.</td></tr>
+  <tr><td>YOLOv5 <span class="tag">L10 p19</span></td><td>"Compare GT box size with anchor priors." Positive if max(w_gt/a_w, a_w/w_gt, h_gt/a_h, a_h/h_gt) &lt; τ.</td></tr>
+  <tr><td>YOLOv5, extra</td><td>It "additionally assigns nearby grid cells when the GT center is close to a grid boundary".</td></tr>
+</table></div>
+<p>YOLOv5's test in words: the anchor's width and height must each be within a factor τ of the object's. It is a shape match, not an overlap. <span class="tag add">added for intuition</span> The extra cells exist because of a trade-off: "More positives per object improve recall and center localization, but too many positives increase duplicate predictions."</p>
+<p>All three read only anchors and GT boxes. That is the weakness: "Wrong anchors under-cover small pedestrians or far vehicles", and "Anchor priors can become dataset-specific". <span class="tag">L8 p16</span></p>
+
+<h3>Anchor-based and anchor-free heads</h3>
+<svg class="diagram" viewBox="0 0 680 150" role="img" aria-label="Anchor-based: the predicted box is an offset from a pre-defined anchor box. Anchor-free: a cell centre predicts four distances to the sides of the box.">
+  <text class="d-text" x="20" y="18">Anchor-based</text>
+  <path class="d-dash" d="M50 38h150v76h-150z"/><text class="d-small" x="56" y="54">anchor</text>
+  <path class="d-accent" d="M96 64h176v68h-176z"/><text class="d-acc-text" x="266" y="125" text-anchor="end">predicted box</text>
+  <text class="d-small" x="20" y="146">predict Δx, Δy, Δw, Δh from the anchor</text>
+  <text class="d-text" x="370" y="18">Anchor-free</text>
+  <rect class="d-box" x="410" y="34" width="220" height="94" rx="2"/>
+  <path class="d-accent" d="M410 90H630M500 34V128"/>
+  <circle class="d-arrow" cx="500" cy="90" r="5"/><text class="d-small" x="508" y="82">cell centre</text>
+  <text class="d-small" x="370" y="146">predict four distances to the box sides</text>
+</svg>
+<ul>
+  <li>"Anchor-based: predict Δx, Δy, Δw, Δh relative to pre-defined anchors."</li>
+  <li>"Anchor-free: predict center + distances or box distribution directly from feature cells."</li>
+  <li>"Why anchor-free won: Fewer hand-designed priors, simpler hyperparameters, better compatibility with dynamic label assignment."</li>
+  <li>"Key tradeoff: The model still needs a principled way to decide which feature cells become positives." <span class="tag">L12 p24</span></li>
+</ul>
+<p>With no anchor boxes there is no anchor IoU to threshold. <span class="tag add">my inference</span> YOLOv8's answer is the Task-Aligned Assigner (TAL), adopted from TOOD. <span class="tag">L12 p18</span></p>
+
+<h3>The Task-Aligned Assigner, step by step</h3>
+<p class="formula">t = s<sup>α</sup> · u<sup>β</sup>        α = 0.5, β = 6.0</p>
+
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 150" role="img" aria-label="Pipeline: head outputs, decode, task-aligned assignment in three sub-steps, loss">
+    <path class="d-line" d="M140 75h22M292 75h22M534 75h22"/>
+    <g data-s="1"><rect class="d-box" x="10" y="50" width="130" height="50" rx="4"/><text class="d-text" x="75" y="72" text-anchor="middle">Head outputs</text><text class="d-small" x="75" y="88" text-anchor="middle">4 · reg_max + nc</text></g>
+    <g data-s="2"><rect class="d-box" x="162" y="50" width="130" height="50" rx="4"/><text class="d-text" x="227" y="72" text-anchor="middle">Decode</text><text class="d-small" x="227" y="88" text-anchor="middle">DFL → dist2bbox</text></g>
+    <text class="d-small" x="424" y="14" text-anchor="middle">TAL assign</text>
+    <g data-s="3"><rect class="d-box" x="314" y="22" width="220" height="32" rx="4"/><text class="d-text" x="424" y="43" text-anchor="middle">centre inside the GT box</text></g>
+    <g data-s="4"><rect class="d-box" x="314" y="60" width="220" height="32" rx="4"/><text class="d-text" x="424" y="81" text-anchor="middle">score: t = s^α · u^β</text></g>
+    <g data-s="5"><rect class="d-box" x="314" y="98" width="220" height="32" rx="4"/><text class="d-text" x="424" y="119" text-anchor="middle">keep the top-k by t</text></g>
+    <g data-s="6"><rect class="d-box" x="556" y="50" width="114" height="50" rx="4"/><text class="d-text" x="613" y="72" text-anchor="middle">Loss</text><text class="d-small" x="613" y="88" text-anchor="middle">CIoU + BCE + DFL</text></g>
+  </svg>
+  <div class="step" data-label="Predict"><h4>The head predicts first</h4><p>Every cell outputs class scores and a box: 4 · reg_max + nc numbers. A static rule could assign before this step. TAL cannot.</p></div>
+  <div class="step" data-label="Decode"><h4>Decode the boxes</h4><p>The raw outputs become boxes B̂ (DFL → dist2bbox), so they can be compared with the GT boxes.</p></div>
+  <div class="step" data-label="Candidates"><h4>Candidates: centre inside the box</h4><p>"For each GT, keep anchors whose center lies inside the box." Here "anchor" means a cell's centre point. There are no anchor shapes. <span class="tag add">added precision</span></p></div>
+  <div class="step" data-label="Score"><h4>Score every candidate</h4><p>t = s<sup>α</sup> · u<sup>β</sup>. "s is the predicted score for the GT class and u = CIoU(B̂, B_gt)": the overlap of the <em>predicted</em> box with the ground truth.</p></div>
+  <div class="step" data-label="Top-k"><h4>Keep the top-k</h4><p>Then "select the top-k by t". These are the positives for this object. Everything else is a negative.</p></div>
+  <div class="step" data-label="Targets"><h4>Set the targets, compute the loss</h4><p>"Target scores are re-normalized so the best-aligned anchor gets the strongest signal": t̂ = t · max u / max t. Then the loss: CIoU + BCE + DFL.</p></div>
+</div>
+<p><span class="tag">L12 p26</span></p>
+
+<div class="demo">
+  <b class="hd">Demo: the alignment metric</b>
+  <div class="ctl">
+    <span class="seg" id="tm-pre">
+      <button data-v="conf" class="on">Confident, poor box</button>
+      <button data-v="good">Unsure, good box</button>
+      <button data-v="both">Both good</button>
+    </span>
+  </div>
+  <canvas id="tm"></canvas>
+  <div class="ctl">
+    <label>Score s <input type="range" id="tm-s" min="0" max="100" value="90" step="1"></label>
+    <label>Overlap u <input type="range" id="tm-u" min="0" max="100" value="50" step="1"></label>
+  </div>
+  <p class="read" id="tm-read"></p>
+  <p class="note">Brightness is t. Only the corner where both are high lights up. With β = 6, halving u divides t by 64; with α = 0.5, halving s divides it by about 1.4. So a confident prediction with a poorly placed box can rank below an unsure one with a good box, as in the first two presets. <span class="tag add">my inference</span></p>
+</div>
+
+<div class="drill order" data-answer="Head predicts scores and boxes|Decode the boxes|Keep cells whose centre is inside the GT box|Score each: t = s^α · u^β|Top-k by t become positives|Normalise target scores, compute the loss"><p class="prompt"><strong>Rebuild task-aligned assignment.</strong> Tap the stages in order.</p></div>
+
+<div class="q" data-correct="b" data-id="71749f7">
+  <p class="prompt">In t = s<sup>α</sup> · u<sup>β</sup>, what is u?</p>
+  <div class="opts">
+    <button data-opt="a">The IoU between a pre-defined anchor box and the ground-truth box</button>
+    <button data-opt="b">The CIoU between the predicted box and the ground-truth box</button>
+    <button data-opt="c">The predicted objectness of the cell</button>
+    <button data-opt="d">The distance from the cell to the centre of the image</button>
+  </div>
+  <div class="explain">u = CIoU(B̂, B_gt), where B̂ is the predicted box. YOLOv8 has no pre-defined anchor boxes, and its head has no objectness branch.</div>
+</div>
+
+<div class="q" data-correct="b" data-id="11f94c6">
+  <p class="prompt">Which candidates does the Task-Aligned Assigner rank for one ground-truth box?</p>
+  <div class="opts">
+    <button data-opt="a">Every cell of every feature map</button>
+    <button data-opt="b">The anchors whose centre lies inside the ground-truth box</button>
+    <button data-opt="c">Only the one cell that contains the centre of the box</button>
+    <button data-opt="d">The anchors whose IoU with the box is above 0.5</button>
+  </div>
+  <div class="explain">"For each GT, keep anchors whose center lies inside the box, then select the top-k by t."</div>
+</div>
+
+<div class="q" data-correct="c" data-id="8a3beaf">
+  <p class="prompt">On the slides, when does YOLOv5 mark an anchor as positive for an object?</p>
+  <div class="opts">
+    <button data-opt="a">When the predicted class score for that object is the highest</button>
+    <button data-opt="b">When it is among the top-k anchors by alignment metric</button>
+    <button data-opt="c">When the largest width or height ratio between the object and the anchor is below a threshold τ</button>
+    <button data-opt="d">When the Hungarian algorithm matches it to the object</button>
+  </div>
+  <div class="explain">max(w_gt/a_w, a_w/w_gt, h_gt/a_h, a_h/h_gt) &lt; τ. It compares sizes only, so it is static. Top-k by alignment is YOLOv8; Hungarian matching is DETR.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">3</span>Exam detail</summary>
+
+<h3>Reading the formula</h3>
+<ul>
+  <li><strong>A product.</strong> A candidate needs both a high score for the right class and a well-placed box. That is the "alignment" of the two tasks: the metric "couples classification and localization".</li>
+  <li><strong>The exponents.</strong> α = 0.5 and β = 6.0, so the overlap weighs far more than the score. <span class="tag add">my inference</span></li>
+  <li><strong>The target.</strong> t̂ = t · max u / max t. For the candidate with the largest t, this gives t̂ = max u: its target is the best overlap any candidate reached. The others get proportionally less. <span class="tag add">my inference</span></li>
+</ul>
+
+<h3>Why dynamic assignment suits an anchor-free detector</h3>
+<ul>
+  <li>An anchor-free head has "fewer hand-designed priors", so there is nothing fixed to match against. It "still needs a principled way to decide which feature cells become positives". <span class="tag">L12 p24</span></li>
+  <li>The slide lists "better compatibility with dynamic label assignment" among the reasons anchor-free won.</li>
+  <li>Dynamic assignment answers the research question, "Which samples should teach the detector, and how many positives should each object get?", with the predictions themselves: the top-k best-aligned cells per object. <span class="tag">L12 p26</span></li>
+  <li>An object of any shape gets up to k positives (fewer only if fewer cell centres fall inside it), as the pedestrian did in the demo. <span class="tag add">my inference</span></li>
+  <li>"Most modern real-time detectors optimize assignment and localization more than raw backbone depth." <span class="tag">L12 p24</span></li>
+</ul>
+<p>Other dynamic assigners named on the slide: "SimOTA in YOLOX, Task-Aligned Learning in PP-YOLOE/YOLOv6, consistent dual assignments in YOLOv10". <span class="tag">L12 p26</span> When assignment goes wrong: "low recall, duplicate detections, or unstable training". <span class="tag">L10 p19</span></p>
+
+<h3>Three assigners side by side</h3>
+<div class="compare" data-title="Pick two assigners" data-a="Fixed anchor IoU (RPN)" data-b="Task-Aligned Assigner (YOLOv8)">
+<script type="application/json">
+{"axes":["What decides a positive","Uses the network's predictions?","Positives per object","Needs anchor boxes?","Strength (slides' words)","Weakness (slides' words)"],
+ "items":{
+  "Fixed anchor IoU (RPN)":["Anchor IoU with a GT box: above 0.5 is foreground; no overlap or below 0.1 is background","No: only anchors and GT boxes","However many anchors cross the threshold; then a random mini-batch of 256 with foreground and background balanced","Yes","'This is easy'","'Brittle'. 'Wrong anchors under-cover small pedestrians or far vehicles'; 'anchor priors can become dataset-specific'"],
+  "YOLOv5 anchor matching":["Size ratio: max(w_gt/a_w, a_w/w_gt, h_gt/a_h, a_h/h_gt) < τ, plus nearby grid cells when the GT centre is close to a grid boundary","No: only anchors and GT boxes","Several: the anchors that pass the ratio test, in the cell and its near neighbours","Yes","'More positives per object improve recall and center localization'","'Too many positives increase duplicate predictions'"],
+  "Task-Aligned Assigner (YOLOv8)":["Top-k by t = s^α · u^β (α = 0.5, β = 6.0) among anchor points whose centre lies inside the GT box","Yes: s is the predicted score for the GT class, u the CIoU of the predicted box with the GT","k: the top-k by t","No: 'no fixed anchor matching'","'Couples classification and localization'; 'the best-aligned anchor gets the strongest signal'","None is listed on the slides"]}}
+</script>
+</div>
+
+<p class="aside"><span class="tag">adjacent, skim</span> The rest of YOLOv8's head. Decoupled: "a single head forces one feature stream to optimize incompatible gradients", so classification and box regression get separate branches. No objectness branch. Distribution Focal Loss (DFL): "predict a discrete probability distribution over bins". <span class="tag">L12 p18, p25, p27</span></p>
+
+<div class="q written" data-id="b61ec15">
+  <p class="prompt">A camera detector trained with fixed anchor matching misses many pedestrians, whose boxes are tall and narrow.</p>
+  <div class="part">
+    <p class="pp">(a) Explain how a static rule assigns positives, and how it could cause these misses.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>A positive is an anchor that passes a fixed geometric test against the GT box: IoU above a threshold (or YOLOv5's size ratio below τ)</li>
+      <li>The test uses only anchors and GT boxes, never the predictions</li>
+      <li>If no anchor shape fits the object, it gets few or no positives: "wrong anchors under-cover small pedestrians"</li>
+      <li>Easy but brittle: anchors are hand-designed priors and can be dataset-specific</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Describe how the Task-Aligned Assigner chooses the positives for one ground-truth box.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Candidates: anchor points (cells) whose centre lies inside the GT box</li>
+      <li>Each is scored with t = s^α · u^β</li>
+      <li>s is the predicted score for the GT class; u is the (C)IoU of the predicted box with the GT</li>
+      <li>The top-k by t become positives</li>
+      <li>Bonus: target scores are normalised so the best-aligned one gets the strongest signal</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Explain why dynamic assignment suits an anchor-free detector.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Anchor-free predicts centre and distances directly from feature cells: no anchor boxes, fewer hand-designed priors</li>
+      <li>So it still needs a principled way to decide which cells become positives</li>
+      <li>Dynamic assignment decides from the predictions, coupling classification and localization</li>
+      <li>Each object gets its top-k best-aligned cells, whatever its shape</li>
+    </ul>
+  </div>
+  <div class="explain">The contrast in one line: a static rule asks "which anchor resembles the object?", before training starts. A dynamic rule asks "which prediction is currently best for the object?", at every step.</div>
+</div>
+</details>
+
+<div class="dots">
+  <b class="hd">Connect the dots</b>
+  <ul>
+    <li><strong>Who is responsible for this object?</strong> Anchors by IoU, then cells by top-k alignment. <a href="4-detr-hungarian.html">DETR</a> gives the third answer: exactly one query per object, by Hungarian matching.</li>
+    <li><strong>Anchor-free in LiDAR.</strong> <a href="../m3/3-centerpoint.html">CenterPoint</a> lists the same gains: it "avoids large anchor design space" and has "simpler label assignment". <span class="tag">L19 p21</span></li>
+    <li><strong>IoU used again.</strong> Here it sits inside the assignment metric as u. In segmentation it is the metric itself: see <a href="../m2/4-segmentation-metrics-losses.html">mIoU</a>.</li>
+    <li><strong>Class imbalance.</strong> Nearly every cell is a negative: "many easy negatives dominate gradients". <span class="tag">L8 p17</span> The RPN's balanced mini-batch of 256 is one answer; the <a href="../m2/4-segmentation-metrics-losses.html">segmentation losses</a> are others.</li>
+  </ul>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="2-c2f-c2psa.html">← C2f and C2PSA</a><a href="quiz-a.html">Next: Module 1 quiz, part A →</a></nav>
+
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  // ---- who gets to be positive: fixed anchor IoU against top-k by alignment ----
+  var cvA = document.getElementById("as"), sP = document.getElementById("as-p"), readA = document.getElementById("as-read");
+  var mode = "static", obj = "car";
+  var GT = { car: [3.3, 2.7, 8.5, 5.6], ped: [5.2, 1.6, 6.9, 6.2] }, NAME = { car: "car", ped: "pedestrian" };
+  var NX = 12, NY = 8, AW = 5, AH = 3, K = 3;
+  // a fixed pseudo-random number in [0, 1) for each cell, so the toy predictions do not flicker
+  function rnd(i, j, k) { var v = Math.sin(i * 12.9898 + j * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); }
+  function iou(a, b) {
+    var ix = Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])), iy = Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+    var inter = ix * iy;
+    return inter / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter);
+  }
+  var drawA = FG.canvas(cvA, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule"), bg = FG.css("--bg");
+    var cs = Math.min((w - 8) / NX, (h - 8) / NY), ox = (w - cs * NX) / 2, oy = (h - cs * NY) / 2;
+    var g = GT[obj], p = +sP.value / 100, i, j, txt;
+    function cell(ci, cj, col, alpha) { ctx.globalAlpha = alpha; ctx.fillStyle = col; ctx.fillRect(ox + ci * cs + 1, oy + cj * cs + 1, cs - 2, cs - 2); ctx.globalAlpha = 1; }
+    ctx.strokeStyle = rule; ctx.lineWidth = 1; ctx.beginPath();
+    for (i = 0; i <= NX; i++) { ctx.moveTo(ox + i * cs, oy); ctx.lineTo(ox + i * cs, oy + NY * cs); }
+    for (j = 0; j <= NY; j++) { ctx.moveTo(ox, oy + j * cs); ctx.lineTo(ox + NX * cs, oy + j * cs); }
+    ctx.stroke();
+    if (mode === "static") {
+      var pos = 0, best = 0, bestNear = -1, bi = 0, bj = 0;
+      for (i = 0; i < NX; i++) for (j = 0; j < NY; j++) {
+        var v = iou([i + 0.5 - AW / 2, j + 0.5 - AH / 2, i + 0.5 + AW / 2, j + 0.5 + AH / 2], g);
+        // among equal overlaps, show the anchor nearest the centre of the box
+        var near = v - 0.0001 * (Math.abs(i + 0.5 - (g[0] + g[2]) / 2) + Math.abs(j + 0.5 - (g[1] + g[3]) / 2));
+        if (near > bestNear) { bestNear = near; best = v; bi = i; bj = j; }
+        if (v > 0.5) { pos++; cell(i, j, ac, 1); }
+      }
+      ctx.setLineDash([5, 4]); ctx.strokeStyle = mu; ctx.lineWidth = 1.5;
+      ctx.strokeRect(ox + (bi + 0.5 - AW / 2) * cs, oy + (bj + 0.5 - AH / 2) * cs, AW * cs, AH * cs); ctx.setLineDash([]);
+      ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(ox + (bi + 0.5) * cs, oy + (bj + 0.5) * cs, 3, 0, 6.3); ctx.fill();
+      txt = "Static, " + NAME[obj] + ": " + (pos ? pos + " anchors pass IoU > 0.5 (best " + best.toFixed(2) + "), so " + pos + " cells are positive." :
+        "no anchor passes IoU > 0.5 (best " + best.toFixed(2) + "). The wide anchor does not fit a tall box, so nothing is trained to find this " + NAME[obj] + ".") +
+        "\nDashed: the best-fitting anchor. The training slider changes nothing, because the rule never looks at the predictions.";
+    } else {
+      var c = [];
+      for (i = 0; i < NX; i++) for (j = 0; j < NY; j++) {
+        var cx = i + 0.5, cy = j + 0.5;
+        if (cx > g[0] && cx < g[2] && cy > g[1] && cy < g[3]) {
+          var d = Math.max(Math.abs(cx - (g[0] + g[2]) / 2) / ((g[2] - g[0]) / 2), Math.abs(cy - (g[1] + g[3]) / 2) / ((g[3] - g[1]) / 2));
+          var r1 = rnd(i, j, 1), r2 = rnd(i, j, 2);
+          var u = (1 - p) * (0.25 + 0.5 * r1) + p * (0.95 - 0.45 * d - 0.1 * r1);
+          var s = (1 - p) * (0.05 + 0.3 * r2) + p * (0.9 - 0.5 * d * r2 - 0.15 * r2);
+          c.push({ i: i, j: j, s: s, u: u, t: Math.sqrt(s) * Math.pow(u, 6) });
+        }
+      }
+      c.sort(function (a, b) { return b.t - a.t; });
+      txt = "Task-aligned, " + NAME[obj] + ", training " + sP.value + "%: " + c.length + " cells have their centre inside the box. The top " + K + " by t are positive.";
+      c.forEach(function (q, r) {
+        cell(q.i, q.j, r < K ? ac : mu, r < K ? 1 : 0.35);
+        if (r < K) {
+          ctx.fillStyle = bg; ctx.font = "bold " + Math.round(Math.min(14, cs * 0.5)) + "px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText(String(r + 1), ox + (q.i + 0.5) * cs, oy + (q.j + 0.5) * cs);
+          txt += "\n" + (r + 1) + ": s " + q.s.toFixed(2) + ", u " + q.u.toFixed(2) + ", t " + q.t.toFixed(3);
+        }
+      });
+      txt += "\nMove the slider: the picks change, because s and u are the network's own predictions.";
+    }
+    ctx.strokeStyle = fg; ctx.lineWidth = 2.5;
+    ctx.strokeRect(ox + g[0] * cs, oy + g[1] * cs, (g[2] - g[0]) * cs, (g[3] - g[1]) * cs);
+    ctx.fillStyle = fg; ctx.font = "12px sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+    ctx.fillText("ground truth", ox + g[0] * cs, oy + g[1] * cs - 5);
+    document.getElementById("as-leg").innerHTML = '<span><i style="background:' + ac + '"></i>positive</span>' +
+      (mode === "tal" ? '<span><i style="background:' + mu + '"></i>candidate, not chosen</span>' : "");
+    readA.textContent = txt;
+  }, function (w) { return w < 460 ? 0.68 : 0.5; });
+  FG.seg(document.getElementById("as-mode"), function (v) { mode = v; drawA(); });
+  FG.seg(document.getElementById("as-obj"), function (v) { obj = v; drawA(); });
+  sP.addEventListener("input", drawA);
+
+  // ---- the alignment metric t = s^0.5 * u^6 over the whole (s, u) plane ----
+  var cvM = document.getElementById("tm"), sS = document.getElementById("tm-s"), sU = document.getElementById("tm-u"), readM = document.getElementById("tm-read");
+  var PRE = { conf: [90, 50], good: [30, 90], both: [90, 90] };
+  var drawM = FG.canvas(cvM, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), bg = FG.css("--bg");
+    var ml = 34, mb = 34, mt = 10, mr = 12, pw = w - ml - mr, ph = h - mt - mb, nx = 40, ny = 20, i, j;
+    for (i = 0; i < nx; i++) for (j = 0; j < ny; j++) {
+      ctx.fillStyle = FG.mix(bg, ac, Math.sqrt((i + 0.5) / nx) * Math.pow((j + 0.5) / ny, 6));
+      ctx.fillRect(ml + i * pw / nx, mt + ph - (j + 1) * ph / ny, pw / nx + 0.6, ph / ny + 0.6);
+    }
+    ctx.strokeStyle = mu; ctx.lineWidth = 1; ctx.strokeRect(ml, mt, pw, ph);
+    ctx.fillStyle = mu; ctx.font = "12px sans-serif"; ctx.textBaseline = "middle";
+    ctx.textAlign = "center"; ctx.fillText("s: predicted score for the right class", ml + pw / 2, h - 10);
+    ctx.fillText("0", ml, mt + ph + 11); ctx.fillText("1", ml + pw, mt + ph + 11);
+    ctx.textAlign = "right"; ctx.fillText("0", ml - 5, mt + ph - 4); ctx.fillText("1", ml - 5, mt + 6);
+    ctx.save(); ctx.translate(12, mt + ph / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = "center"; ctx.fillText("u: box overlap", 0, 0); ctx.restore();
+    var s = +sS.value / 100, u = +sU.value / 100, a = Math.sqrt(s), b = Math.pow(u, 6);
+    var px = ml + s * pw, py = mt + ph - u * ph;
+    ctx.strokeStyle = fg; ctx.lineWidth = 1; ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.moveTo(px, mt); ctx.lineTo(px, mt + ph); ctx.moveTo(ml, py); ctx.lineTo(ml + pw, py); ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(px, py, 7, 0, 6.3); ctx.stroke();
+    readM.textContent = "s = " + s.toFixed(2) + ", u = " + u.toFixed(2) + "\nt = s^0.5 × u^6 = " + a.toFixed(3) + " × " + b.toFixed(3) + " = " + (a * b).toFixed(3);
+  }, function (w) { return w < 460 ? 0.7 : 0.42; });
+  FG.seg(document.getElementById("tm-pre"), function (v) { sS.value = PRE[v][0]; sU.value = PRE[v][1]; drawM(); });
+  sS.addEventListener("input", drawM);
+  sU.addEventListener("input", drawM);
+});
+</script>
+</body>
+</html>

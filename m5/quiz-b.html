@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Module 5 quiz, part B</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m5-quiz-b" data-path="m5/quiz-b.html" data-root="../" data-exam>
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 5</a> › Quiz, part B</p>
+<p class="kicker">Module 5 · 3D occupancy · about 25 minutes</p>
+<h1>Module 5 quiz, part B</h1>
+<p class="subtitle">Same three question types as the final: true/false, multiple choice, short answer with parts. All new questions.</p>
+
+<div class="win">
+<strong>What this is:</strong> the second half of the Module 5 practice set: 6 true/false, 6 multiple choice and 3 short answers on 3D occupancy (topics 5.5 to 5.7). <a href="quiz-a.html">Part A</a> covers multi-camera BEV. It is not the full mock: the full-format, timed mock exams across all modules are <a href="../mock-a.html">mock A</a> and <a href="../mock-b.html">mock B</a>.
+</div>
+<div class="win">
+<strong>How to use this:</strong> closed book, one sitting. Answer everything, then submit. For short answers, write every part; after you submit, reveal each rubric and tick the points you actually wrote. Anything you miss is saved to the <a href="../missed.html">review page</a>.
+</div>
+<p class="note" data-mode-note></p>
+<p class="score"></p>
+
+<h2>Part A: True / False</h2>
+
+<div class="q" data-correct="f" data-id="162f46e">
+  <p class="prompt">RayIoU checks the predicted occupancy all the way along each ray, including the space behind the first surface.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. It evaluates "the first visible surface along simulated LiDAR rays". A ray "stops when it hits a surface", so RayIoU "completely ignores all 'hidden volume'". → <a href="5-occupancy-basics.html">5.5</a></div>
+</div>
+
+<div class="q" data-correct="t" data-id="f91f424">
+  <p class="prompt">Geo-IoU counts all objects as one "occupied" class, so it cannot tell a plastic bag from a concrete pillar.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. It measures occupied vs free geometry and "ignores semantic identity". The slides call it "excellent for basic collision avoidance testing". → <a href="5-occupancy-basics.html">5.5</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="373f9d8">
+  <p class="prompt">MonoScene's FLoSP projection first estimates a depth for each pixel and places the image feature only at that depth.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. "This projection does not estimate depth. Multiple voxels along the same viewing ray can receive the same image features." Estimating a depth distribution is the lift-splat way. → <a href="6-occupancy-architectures.html">5.6</a></div>
+</div>
+
+<div class="q" data-correct="t" data-id="6938fb6">
+  <p class="prompt">Per the slides, SurroundOcc and OccNet showed that full 3D volumetric attention was achievable with clever engineering.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. They "proved that with clever engineering, full 3D volumetric attention was achievable" and "became the foundational baselines for multi-camera occupancy". → <a href="6-occupancy-architectures.html">5.6</a></div>
+</div>
+
+<div class="q" data-correct="t" data-id="01092d8">
+  <p class="prompt">In Panoptic-FlashOcc, the instance centre proposal and the nearest assigning blocks have no learnable parameters.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. They "operate W/O Learnable Param", so they "add almost zero computational overhead during training". The learned part is the centerness head. → <a href="7-efficient-panoptic-occupancy.html">5.7</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="0e0708b">
+  <p class="prompt">PanoOcc lifts image features to 3D with a deterministic Lift-Splat-Shoot operation.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. "Instead of using a deterministic Lift-Splat-Shoot (LSS) operation", PanoOcc uses a transformer: voxel queries with self-attention and cross-attention to the image features. → <a href="7-efficient-panoptic-occupancy.html">5.7</a></div>
+</div>
+
+<h2>Part B: Multiple choice</h2>
+
+<div class="q" data-correct="b" data-id="8b07ead">
+  <p class="prompt">Which metric is a macro average over rare, thin or small classes such as traffic cones, debris and bicycles?</p>
+  <div class="opts">
+    <button data-opt="a">geo-IoU</button>
+    <button data-opt="b">tail-IoU</button>
+    <button data-opt="c">RayIoU</button>
+    <button data-opt="d">Voxel mIoU over all classes</button>
+  </div>
+  <div class="explain">tail-IoU: "rare/thin class macro average", so those classes are not "drowned out by roads and buildings". Its weak spot: "high variance; class definition matters". → <a href="5-occupancy-basics.html">5.5</a></div>
+</div>
+
+<div class="q" data-correct="c" data-id="b31af86">
+  <p class="prompt">In the SurroundOcc label pipeline, what is the nearest-neighbour search used for?</p>
+  <div class="opts">
+    <button data-opt="a">Aligning every sweep to the reference frame</button>
+    <button data-opt="b">Separating static points from points on moving objects</button>
+    <button data-opt="c">Giving each occupied voxel the semantic class of the closest labelled points</button>
+    <button data-opt="d">Deciding which voxels were never observed</button>
+  </div>
+  <div class="explain">Step 5: a voxel inside the mesh is occupied, and its class comes from "the closest labeled points". Alignment uses the ego-motion transform; visibility is a separate step. → <a href="5-occupancy-basics.html">5.5</a></div>
+</div>
+
+<div class="q" data-correct="a" data-id="57b933c">
+  <p class="prompt">Why do the slides split the occupancy loss into a geometry term and a semantic term?</p>
+  <div class="opts">
+    <button data-opt="a">So that being unsure of the class does not erase the fact that something is there</button>
+    <button data-opt="b">So that no visibility mask is needed</button>
+    <button data-opt="c">So that the 3D loss can be computed on the 2D BEV map</button>
+    <button data-opt="d">So that the network can train without semantic labels</button>
+  </div>
+  <div class="explain">"Factorizing geometry and conditional semantics prevents uncertain classes from erasing occupancy." Two questions: "Is something there?" and "If something is there, what is it?" → <a href="6-occupancy-architectures.html">5.6</a></div>
+</div>
+
+<div class="q" data-correct="d" data-id="e4c1833">
+  <p class="prompt">In TPVFormer, which 3D points share the same top-plane (XY) feature?</p>
+  <div class="opts">
+    <button data-opt="a">All points at the same height</button>
+    <button data-opt="b">All points on the same camera ray</button>
+    <button data-opt="c">No two points: every point has its own</button>
+    <button data-opt="d">All points in the vertical column above one ground cell</button>
+  </div>
+  <div class="explain">F_xy(x, y) does not depend on z, so every point above ground cell (x, y) reads the same top-plane feature. The side and front planes, F_xz and F_yz, tell the heights apart. → <a href="6-occupancy-architectures.html">5.6</a></div>
+</div>
+
+<div class="q" data-correct="b" data-id="d8b740b">
+  <p class="prompt">Which pair of substitutions describes FlashOcc?</p>
+  <div class="opts">
+    <button data-opt="a">Depth lift → voxel queries; 2D convolutions → 3D deconvolution</button>
+    <button data-opt="b">3D convolutions → 2D convolutions; 3D-Conv occupancy head → channel-to-height</button>
+    <button data-opt="c">Dense voxels → three planes; attention → a sum of plane features</button>
+    <button data-opt="d">CNN backbone → transformer; depth bins → reference points</button>
+  </div>
+  <div class="explain">"Wherever a contemporary architecture would use a heavy 3D-Conv layer, the FlashOcc paradigm forces a standard, highly optimized 2D-Conv layer", and the head is replaced by the channel-to-height operator. Option c is TPVFormer. → <a href="7-efficient-panoptic-occupancy.html">5.7</a></div>
+</div>
+
+<div class="q" data-correct="c" data-id="9fce66a">
+  <p class="prompt">What do the slides attach to the name SparseOcc?</p>
+  <div class="opts">
+    <button data-opt="a">The channel-to-height operator</button>
+    <button data-opt="b">The Poisson surface reconstruction step</button>
+    <button data-opt="c">The RayIoU evaluation protocol</button>
+    <button data-opt="d">The tri-perspective view</button>
+  </div>
+  <div class="explain">"SparseOcc RayIoU protocol" under the metrics table, and "SparseOcc (RayIoU)" in the "temporal / sparse" lane of the timeline. The slides do not show its architecture. → <a href="7-efficient-panoptic-occupancy.html">5.7</a></div>
+</div>
+
+<h2>Part C: Short answer</h2>
+
+<div class="q written" data-id="389a35d">
+  <p class="prompt">Two camera occupancy networks are evaluated. Model A has a high geo-IoU and a low mIoU. Model B has a high RayIoU and a low voxel mIoU.</p>
+  <div class="part">
+    <p class="pp">(a) Explain what Model A does well and what it does badly.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>geo-IoU treats all objects as one "occupied" class against free space: pure geometry</li>
+      <li>High geo-IoU: it knows where something is, which is what basic collision avoidance needs</li>
+      <li>Low mIoU: the classes are wrong; mIoU is the per-class IoU, counted voxel by voxel, averaged over classes</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Give two explanations for Model B's scores that the slides support.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>RayIoU checks only the first visible surface along simulated LiDAR rays: right class, depth within 1, 2 or 4 m</li>
+      <li>Surfaces slightly misplaced: voxel mIoU punishes small boundary shifts heavily (dense grid artifacts), RayIoU forgives them</li>
+      <li>Hidden volume wrong (inside objects, behind walls): RayIoU ignores it, voxel mIoU counts it</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Explain why a team would also report tail-IoU, and give one caution.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>It is a macro average over rare, thin or small classes (traffic cones, debris, bicycles)</li>
+      <li>In the overall numbers these are drowned out by roads and buildings</li>
+      <li>Caution: high variance, and the result depends on how the classes are defined</li>
+    </ul>
+  </div>
+  <div class="explain">"Voxel IoU and RayIoU answer different questions": one number never describes an occupancy network. → <a href="5-occupancy-basics.html">5.5</a></div>
+</div>
+
+<div class="q written" data-id="075b548">
+  <p class="prompt">The slides show three ways to bring image features into 3D for occupancy: lift-splat occupancy, MonoScene's FLoSP, and TPVFormer's plane queries.</p>
+  <div class="part">
+    <p class="pp">(a) Describe the lift-splat occupancy pipeline and the role of depth supervision in it.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>A DepthNet predicts a depth distribution (112 bins) and a context feature per pixel; lift = context ⊗ depth</li>
+      <li>The lifted features are splatted into a 200×200×16 voxel grid and a 3D CNN decodes class logits</li>
+      <li>An auxiliary depth loss from LiDAR projected into each camera supervises the depth (the BEVDepth trick)</li>
+      <li>Depth supervision raised camera occupancy from about 24 to about 40 mIoU</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Explain what FLoSP does and what its weakness is.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Each voxel is projected into the image and takes the 2D feature found there: f_3D(x,y,z) = F_2D(π_K(x,y,z))</li>
+      <li>No depth is estimated</li>
+      <li>So several voxels along one viewing ray can receive the same image features</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Explain how TPVFormer's lift differs from both, and what it saves.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Top-down: queries on three planes pull features, instead of pixels being pushed into a grid</li>
+      <li>A plane query samples a pillar of 3D reference points, projected into the cameras; deformable attention gathers the features</li>
+      <li>No dense voxel features are stored: O(X·Y + X·Z + Y·Z) instead of O(X·Y·Z)</li>
+    </ul>
+  </div>
+  <div class="explain">Push with depth, copy without depth, or pull with queries: the same three choices as in part A, now with height kept. → <a href="6-occupancy-architectures.html">5.6</a></div>
+</div>
+
+<div class="q written" data-id="6fc350f">
+  <p class="prompt">A team already runs a BEV detector on its cars and wants occupancy as well, later with instances.</p>
+  <div class="part">
+    <p class="pp">(a) Explain the engineering advantage of the BEVDet-Occ approach and where the third dimension appears.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>An occupancy head is retro-fitted onto an existing, optimized 2D BEV pipeline without exploding computational costs</li>
+      <li>Detection and occupancy share the same camera-to-BEV infrastructure</li>
+      <li>The representation may remain 2D until the head (or explicitly keep 3D features); channel-to-height (a reshape of C·Z channels) recovers the height axis</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) List PanoOcc's stages in order and say what each does.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>View encoder: coarse voxel queries with self-attention and cross-attention to the image features</li>
+      <li>Temporal encoder: past voxel grids are aligned by odometry, then fused</li>
+      <li>Voxel upsample: 3D deconvolution up to a dense, high-resolution grid</li>
+      <li>Task head: a dense semantic path (MLP) and a sparse instance path (voxel selection, DETR object queries, refine module)</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Explain why "sparse" designs make sense for occupancy, with one example from the slides.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Most voxels, often more than 90%, are empty air</li>
+      <li>So computation is focused where objects likely are instead of on every voxel</li>
+      <li>Example: PanoOcc's sparse instance path selects and pools only the active voxels (or: its sparse refinement)</li>
+      <li>Related: the SparseOcc RayIoU protocol scores visible surfaces instead of all volume</li>
+    </ul>
+  </div>
+  <div class="explain">Two routes to affordable occupancy: reuse the 2D pipeline (BEVDet-Occ, FlashOcc), or work in 3D only where it pays (PanoOcc, sparse designs). → <a href="7-efficient-panoptic-occupancy.html">5.7</a></div>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="7-efficient-panoptic-occupancy.html">← FlashOcc, PanoOcc and sparse occupancy</a><a href="index.html">Back to Module 5 →</a></nav>
+
+</main>
+</body>
+</html>

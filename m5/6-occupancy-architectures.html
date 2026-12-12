@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5.6 Occupancy networks and TPVFormer</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m5-6" data-path="m5/6-occupancy-architectures.html" data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 5</a> › Topic 6 of 7</p>
+<p class="kicker">Module 5 · 3D occupancy · slides L22 p45–46 · L23 p8–9, 26, 30–39 · L24 p13–17</p>
+<h1>Occupancy networks and TPVFormer</h1>
+<p class="subtitle">A full 3D grid of features is expensive. Three flat planes can stand in for it.</p>
+
+<div class="fit">
+  <b class="hd">Where this fits</b>
+  <div class="flow"><span>Cameras</span><i>→</i><span>Image features</span><i>→</i><span class="here">Lift to 3D and hold the 3D scene</span><i>→</i><span>Occupancy head</span><i>→</i><span>Planning</span></div>
+  <dl>
+    <dt>Builds on</dt><dd><a href="5-occupancy-basics.html">5.5</a>: what is predicted and how it is scored. <a href="1-lss.html">LSS</a> and <a href="4-bevformer.html">BEVFormer</a>: the two ways to lift image features.</dd>
+    <dt>Feeds</dt><dd><a href="7-efficient-panoptic-occupancy.html">5.7</a>: designs that are cheaper still, or that add instances.</dd>
+    <dt>Why driving needs it</dt><dd>The network runs on the car's computer. A high-resolution 3D grid "is too memory-heavy for an embedded chip". <span class="tag">L22 p46</span></dd>
+  </dl>
+</div>
+
+<details class="layer" open>
+<summary><span class="ln">1</span>Big picture</summary>
+
+<p>Every camera occupancy network on the slides follows one recipe. Only the middle changes.</p>
+<svg class="diagram" viewBox="0 0 680 70" role="img" aria-label="Recipe: camera images, 2D backbone, lift to 3D, 3D features, head that gives a class per voxel.">
+  <rect class="d-box" x="2" y="6" width="118" height="56" rx="4"/><text class="d-text" x="61" y="30" text-anchor="middle">Camera images</text><text class="d-small" x="61" y="46" text-anchor="middle">several views</text>
+  <rect class="d-box" x="142" y="6" width="118" height="56" rx="4"/><text class="d-text" x="201" y="30" text-anchor="middle">2D backbone</text><text class="d-small" x="201" y="46" text-anchor="middle">image features</text>
+  <rect class="d-box" x="282" y="6" width="118" height="56" rx="4"/><text class="d-text" x="341" y="30" text-anchor="middle">Lift to 3D</text><text class="d-small" x="341" y="46" text-anchor="middle">depth or queries</text>
+  <rect class="d-accent" x="422" y="6" width="118" height="56" rx="4"/><text class="d-acc-text" x="481" y="30" text-anchor="middle">3D features</text><text class="d-small" x="481" y="46" text-anchor="middle">the expensive part</text>
+  <rect class="d-box" x="562" y="6" width="116" height="56" rx="4"/><text class="d-text" x="620" y="30" text-anchor="middle">Head</text><text class="d-small" x="620" y="46" text-anchor="middle">class per voxel</text>
+  <path class="d-line" d="M120 34h22M260 34h22M400 34h22M540 34h22"/>
+</svg>
+
+<h3>Two ways to lift</h3>
+<ul>
+  <li><strong>Bottom-up (push), as in <a href="1-lss.html">LSS</a>.</strong> Predict a depth distribution for every pixel and splat the features into the grid: "DINOv2 → depth distribution → splat into 200×200×16 → 3D CNN". <span class="tag">L23 p26</span> The grid keeps its height this time: 200 × 200 ground cells, 16 height cells.</li>
+  <li><strong>Top-down (pull), as in <a href="4-bevformer.html">BEVFormer</a>.</strong> Queries placed at 3D locations collect image features. Tesla's network "uses 3D Spatial Queries to 'look' at the 2D images". <span class="tag">L22 p45</span></li>
+</ul>
+
+<h3>The problem is the 3D grid itself</h3>
+<p>"A high-resolution grid (e.g., 200×200×16) creates millions of voxels. Applying attention or 3D convolutions across this volume incurs O(N³) cost." <span class="tag">L23 p33</span> In words: every voxel holds a feature vector, and the number of voxels is the <em>product</em> of the three sides.</p>
+<p><strong>TPVFormer's answer:</strong> do not store the grid. Store "three orthogonal 2D planes: Top (XY), Side (XZ), and Front (YZ)", the Tri-Perspective View (TPV). <span class="tag">L23 p33</span> The cost becomes a <em>sum</em> of three areas.</p>
+
+<div class="demo">
+  <b class="hd">Demo: count the feature locations</b>
+  <div class="ctl">
+    <label>Ground cells per side (X = Y) <input type="range" id="cells-n" min="50" max="200" value="200" step="10"></label>
+    <label>Height cells (Z) <input type="range" id="cells-z" min="8" max="200" value="200" step="8"></label>
+  </div>
+  <div class="ctl">
+    <button id="cells-cube">Slide's table: 200 × 200 × 200</button>
+    <button id="cells-occ">Slide's example grid: 200 × 200 × 16</button>
+  </div>
+  <canvas id="cells"></canvas>
+  <p class="read" id="cells-read"></p>
+  <p class="note">Bars are drawn to the same scale. The saving shrinks when the grid is flat (small Z), because the top plane alone is already X·Y. <span class="tag add">added for comparison</span> The third bar is a plain BEV map: cheapest, but it has no height at all.</p>
+</div>
+
+<div class="win"><strong>One line to keep:</strong> dense voxels cost X·Y·Z; three planes cost X·Y + X·Z + Y·Z. On the slide: 8,000,000 against 120,000, "about 67 times fewer feature locations". <span class="tag">L23 p33</span></div>
+
+<div class="q" data-correct="f" data-id="dcd879a">
+  <p class="prompt">TPVFormer stores one feature vector for every voxel of the 3D grid.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. That is the dense grid it avoids. TPVFormer stores features on three 2D planes only and assembles a voxel's feature from them when it is needed.</div>
+</div>
+
+<div class="q" data-correct="t" data-id="c12ec95">
+  <p class="prompt">By the slide's count, three 200 × 200 planes hold 120,000 feature locations, against 8,000,000 for a 200 × 200 × 200 grid.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. 3 × 200² = 120,000 and 200³ = 8,000,000, "about 67 times fewer feature locations, assuming the same feature width".</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">2</span>How it works</summary>
+
+<h3>The three planes, in words</h3>
+<p>Take x and y as the two ground directions and z as height.</p>
+<ul>
+  <li><strong>Top plane, F_xy.</strong> The view from above: one feature per ground cell (x, y). This is a BEV map.</li>
+  <li><strong>Side plane, F_xz.</strong> The view from the side: one feature per (x, height) cell.</li>
+  <li><strong>Front plane, F_yz.</strong> The view from the front: one feature per (y, height) cell.</li>
+</ul>
+<p class="formula">f_3D(x, y, z) = F_xy(x, y) + F_xz(x, z) + F_yz(y, z)</p>
+<p>In words: drop the point's shadow onto each plane, read the feature stored there, and add the three. <span class="tag">L23 p34</span> No voxel is stored. Any point's feature is assembled on demand.</p>
+
+<div class="demo">
+  <b class="hd">Demo: one 3D point, three lookups</b>
+  <div class="ctl">
+    <span class="seg" id="tpv-pt">
+      <button data-v="a" class="on">Point A (5, 2, 0)</button>
+      <button data-v="b">Point B (5, 2, 3)</button>
+      <button data-v="c">Point C (2, 4, 1)</button>
+    </span>
+  </div>
+  <canvas id="tpv"></canvas>
+  <p class="read" id="tpv-read"></p>
+  <p class="note"><span class="tag add">toy sizes</span> A grid of 8 × 6 × 4 cells: 192 voxels, but only 48 + 32 + 24 = 104 plane cells. A and B stand on the same ground cell at different heights. A BEV map alone could not tell them apart; the side and front planes can.</p>
+</div>
+
+<h3>How the planes get their features</h3>
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 172" role="img" aria-label="TPVFormer: camera images go through a backbone; three sets of plane queries collect image features by deformable attention; the three plane features of a point are summed; a head predicts the class of each voxel.">
+    <g data-s="1">
+      <rect class="d-box" x="2" y="56" width="100" height="56" rx="4"/><text class="d-text" x="52" y="80" text-anchor="middle">Camera</text><text class="d-text" x="52" y="96" text-anchor="middle">images</text>
+      <rect class="d-box" x="122" y="56" width="112" height="56" rx="4"/><text class="d-text" x="178" y="80" text-anchor="middle">Backbone</text><text class="d-small" x="178" y="96" text-anchor="middle">2D features F_c</text>
+    </g>
+    <g data-s="2">
+      <rect class="d-box" x="296" y="6" width="124" height="40" rx="4"/><text class="d-text" x="358" y="31" text-anchor="middle">Top: Q_xy</text>
+      <rect class="d-box" x="296" y="64" width="124" height="40" rx="4"/><text class="d-text" x="358" y="89" text-anchor="middle">Side: Q_xz</text>
+      <rect class="d-box" x="296" y="122" width="124" height="40" rx="4"/><text class="d-text" x="358" y="147" text-anchor="middle">Front: Q_yz</text>
+    </g>
+    <g data-s="3">
+      <path class="d-line" d="M234 74L296 28M234 84h62M234 94L296 140"/>
+      <text class="d-small" x="264" y="166" text-anchor="middle">DeformAttn</text>
+    </g>
+    <g data-s="4">
+      <path class="d-line" d="M420 26L448 76M420 84h20M420 142L448 92"/>
+      <circle class="d-box" cx="451" cy="84" r="11"/><path class="d-line" d="M444 84h14M451 77v14"/>
+      <rect class="d-box" x="478" y="60" width="98" height="48" rx="4"/><text class="d-text" x="527" y="80" text-anchor="middle">Point</text><text class="d-text" x="527" y="96" text-anchor="middle">feature f_3D</text>
+    </g>
+    <g data-s="5">
+      <rect class="d-box" x="596" y="60" width="82" height="48" rx="4"/><text class="d-text" x="637" y="80" text-anchor="middle">Class per</text><text class="d-text" x="637" y="96" text-anchor="middle">voxel</text>
+    </g>
+    <path class="d-line" d="M102 84h20M462 84h16M576 84h20"/>
+  </svg>
+  <div class="step" data-label="Images"><h4>Step 1: image features</h4><p>"Only RGB Images As Inputs." A shared 2D backbone turns the image of each camera c into a feature map F_c. <span class="tag">L23 p34–35</span></p></div>
+  <div class="step" data-label="Queries"><h4>Step 2: three sets of queries</h4><p>"Instead of a single voxel grid, it maintains three sets of queries: Q_xy, Q_xz, and Q_yz." <span class="tag">L23 p34</span> <span class="tag add">added for intuition</span> A query is a learnable vector tied to one cell of one plane. After the next step it holds that cell's feature.</p></div>
+  <div class="step" data-label="Lift"><h4>Step 3: lift with deformable attention</h4><p class="formula">q_xy′ = Σ_c Σ_z DeformAttn( q_xy, π_c(x, y, z), F_c )</p><p>"A query on the XY plane at location (x,y) samples a pillar of 3D reference points along the Z-axis". Each point is projected into camera c (that is π_c), and deformable attention gathers the image features around that pixel. The sums run over cameras c and heights z. <span class="tag">L23 p35</span> It is the pillar idea of <a href="4-bevformer.html">BEVFormer</a>. <span class="tag add">my inference</span> The side and front planes do the same along their own missing axis.</p></div>
+  <div class="step" data-label="Sum"><h4>Step 4: sum the three planes</h4><p class="formula">f_3D(x, y, z) = F_xy(x, y) + F_xz(x, z) + F_yz(y, z)</p><p>For any 3D point, read the three plane cells it projects onto and add them.</p></div>
+  <div class="step" data-label="Predict"><h4>Step 5: predict a class for each voxel</h4><p>A head turns each point's feature into class scores. The figure marks training as "Sparse Supervision" from LiDAR ground truth and testing as "Dense Prediction". <span class="tag">L23 p35</span> <span class="tag add">my reading of the figure</span> Labels exist only where LiDAR points fall, yet at test time any voxel can be asked for.</p></div>
+</div>
+
+<div class="drill order" data-answer="Image backbone|Three sets of plane queries|Deformable attention lift|Sum the three plane features|Class for each voxel"><p class="prompt"><strong>Rebuild TPVFormer.</strong> Tap the stages in order.</p></div>
+
+<div class="q" data-correct="b" data-id="15377e3">
+  <p class="prompt">How does TPVFormer obtain the feature of a 3D point (x, y, z)?</p>
+  <div class="opts">
+    <button data-opt="a">It reads the feature stored for that voxel in a dense grid</button>
+    <button data-opt="b">It adds the features at the point's projections on the top, side and front planes</button>
+    <button data-opt="c">It takes the top-plane feature only and predicts the height from it</button>
+    <button data-opt="d">It back-projects the nearest pixel with a predicted depth</button>
+  </div>
+  <div class="explain">f_3D(x, y, z) = F_xy(x, y) + F_xz(x, z) + F_yz(y, z). Nothing is stored per voxel.</div>
+</div>
+
+<div class="q" data-correct="c" data-id="0ac4bd0">
+  <p class="prompt">Where does a top-plane query at ground cell (x, y) look to collect image features?</p>
+  <div class="opts">
+    <button data-opt="a">At the single pixel given by a predicted depth</button>
+    <button data-opt="b">At every pixel of every camera image</button>
+    <button data-opt="c">At a pillar of 3D reference points along Z, each projected into the cameras</button>
+    <button data-opt="d">Only at its neighbouring cells on the top plane</button>
+  </div>
+  <div class="explain">The query "samples a pillar of 3D reference points along the Z-axis"; deformable attention reads the image features around their projections, summed over cameras and heights.</div>
+</div>
+
+<div class="q" data-correct="a" data-id="324f3c0">
+  <p class="prompt">Which change in memory complexity does the slide state for TPVFormer?</p>
+  <div class="opts">
+    <button data-opt="a">From O(X·Y·Z) to O(X·Y + X·Z + Y·Z)</button>
+    <button data-opt="b">From O(X·Y·Z) to O(X·Y)</button>
+    <button data-opt="c">From O(X·Y) to O(X·Y·Z)</button>
+    <button data-opt="d">From O(X·Y + X·Z + Y·Z) to O(X·Y·Z)</button>
+  </div>
+  <div class="explain">A product becomes a sum of three areas. O(X·Y) alone would be one plane, a BEV map, which has no height.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">3</span>Exam detail</summary>
+
+<h3>The numbers on the slide</h3>
+<div class="scroll"><table>
+  <tr><th>Representation</th><th>Feature locations</th></tr>
+  <tr><td>Full 3D grid</td><td>200³ = 8,000,000</td></tr>
+  <tr><td>Three planes</td><td>3 × 200² = 120,000</td></tr>
+</table></div>
+<p>"That is about 67 times fewer feature locations, assuming the same feature width. Actual total memory savings depend on the rest of the network." <span class="tag">L23 p33</span> "This reduced memory complexity from O(X·Y·Z) to O(X·Y + X·Z + Y·Z)." <span class="tag">L23 p35</span></p>
+<p class="aside"><span class="tag add">added precision</span> The table assumes a cube, 200 cells in height too. The slide's own example grid, 200 × 200 × 16, has 640,000 voxels (not millions) and its three planes have 40,000 + 3,200 + 3,200 = 46,400 cells: about 14 times fewer. Quote the slide's 8,000,000, 120,000 and 67; know that the saving depends on the grid's shape.</p>
+
+<h3>TPVFormer among its neighbours</h3>
+<p>The slides place it between two dense designs. Before it, MonoScene, whose "fatal flaw" was "memory complexity". <span class="tag">L23 p33</span> After it, SurroundOcc and OccNet, which "proved that with clever engineering, full 3D volumetric attention was achievable. These became the foundational baselines for multi-camera occupancy." <span class="tag">L23 p37</span></p>
+
+<div class="compare" data-title="Pick two networks" data-a="MonoScene" data-b="TPVFormer">
+<script type="application/json">
+{"axes":["How image features reach 3D","What holds the 3D scene","Cost note from the slides"],
+ "items":{
+  "Lift-splat occupancy":["Bottom-up: a 112-bin depth distribution per pixel; lift = context ⊗ depth; splat into the grid","A dense 200×200×16 voxel grid, decoded by a 3D CNN into 18-class logits","Depth quality matters: auxiliary depth supervision from LiDAR 'raised camera occupancy from ~24 to ~40 mIoU'"],
+  "MonoScene":["FLoSP: each voxel is projected into the image and copies the feature there, f_3D(x,y,z) = F_2D(π_K(x,y,z)). 'This projection does not estimate depth', so voxels along one viewing ray can get the same features","A dense 3D volume","Showed that 'dense 3D volumes could be inferred from 2D images without LiDAR priors'; its 'fatal flaw' was memory complexity"],
+  "TPVFormer":["Top-down: queries on three planes; deformable attention at a pillar of reference points projected into the cameras","Three 2D planes (top XY, side XZ, front YZ); a point's feature is the sum of its three projections","O(X·Y·Z) becomes O(X·Y + X·Z + Y·Z); 8,000,000 becomes 120,000 locations for a 200³ grid"],
+  "SurroundOcc":["Top-down: a multi-scale 3D query volume; each voxel query's 3D reference points are projected into the 2D views and multi-scale image features are sampled (3D spatial cross-attention)","Dense voxel volumes: a coarse H×W×Z volume is upsampled by 3D deconvolution, doubling each step up to 8H×8W×8Z, and fused with 2D-to-3D features at each step","3D spatial cross-attention is there 'to avoid the massive cost of global 3D attention'"],
+  "Tesla occupancy network":["Top-down: '3D Spatial Queries' that 'look' at the 2D images of 8 cameras","A feature volume with time added (old volumes aligned by ego motion), upsampled by deconvolution; a small MLP can then be queried at any point","A high-res 3D grid 'is too memory-heavy for an embedded chip'; the queryable output gives 'infinite resolution queries from finite memory storage'"]}}
+</script>
+</div>
+<p class="caption"><span class="tag">L22 p45–46 · L23 p8–9, 26, 30–39</span></p>
+
+<h3>The loss: most voxels are empty air</h3>
+<p>"A 3D grid is overwhelmingly filled with empty air (often &gt;90% of the voxels)". Trained naively, a network "will collapse into predicting 'empty space' for everything". <span class="tag">L24 p13</span> The slides give four answers. The first and third come from <a href="../m2/4-segmentation-metrics-losses.html">topic 2.4</a>.</p>
+<div class="scroll"><table>
+  <tr><th>Loss</th><th>On the slide</th><th>What it is for</th></tr>
+  <tr><td><strong>Weighted cross-entropy</strong></td><td>L_occ = −Σ_v w_v log p(y_v | I)</td><td>A weight w_v for each voxel v: "handles class imbalance and teacher confidence"</td></tr>
+  <tr><td><strong>Factorized</strong></td><td>L = L_geo(1 − p_free, o_v) + λ L_sem(p(c | occ), q_v)</td><td>Two questions: "Is something there?" and "If something is there, what is it?" It "prevents uncertain classes from erasing occupancy"</td></tr>
+  <tr><td><strong>Lovász</strong></td><td>L_Lovász ≈ surrogate for 1 − IoU</td><td>"IoU-oriented losses optimize set overlap rather than independent voxel accuracy"</td></tr>
+  <tr><td><strong>Visibility masking</strong></td><td>w_v = 0 for unknown; w_v = w_free for ray-verified free</td><td>"Unknown-space masking is as important as the semantic loss."</td></tr>
+</table></div>
+<p class="caption"><span class="tag">L24 p13–17</span> Also: "Normalize occupied and free contributions; free voxels otherwise dominate by count."</p>
+
+<div class="q written" data-id="8ec226b">
+  <p class="prompt">You are asked to explain TPVFormer to a teammate who only knows dense voxel grids.</p>
+  <div class="part">
+    <p class="pp">(a) Explain why a dense voxel grid is expensive, and how TPVFormer represents the scene instead.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Dense grid: one feature per voxel, X·Y·Z locations (200³ = 8,000,000); attention or 3D convolutions over it are costly</li>
+      <li>TPV: three orthogonal 2D planes, top (XY), side (XZ) and front (YZ), each a grid of features</li>
+      <li>A point's feature is the sum of the features at its three projections: F_xy(x,y) + F_xz(x,z) + F_yz(y,z)</li>
+      <li>Cost O(X·Y + X·Z + Y·Z) instead of O(X·Y·Z): 120,000 against 8,000,000, about 67 times fewer locations</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Describe how image features get onto the planes, and contrast this with MonoScene's projection.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Top-down: each plane is a set of queries (Q_xy, Q_xz, Q_yz)</li>
+      <li>A top-plane query at (x, y) samples a pillar of 3D reference points along Z</li>
+      <li>Each reference point is projected into each camera; deformable attention gathers image features there, summed over cameras and heights</li>
+      <li>MonoScene (FLoSP): each voxel copies the image feature at its projection; no depth is estimated, so voxels along one ray can receive the same features</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Most voxels are empty air. Explain what goes wrong in training and what the loss does about it.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Often more than 90% of voxels are empty; trained naively, the network collapses to predicting empty space everywhere</li>
+      <li>Weighted cross-entropy: a per-voxel weight for class imbalance; occupied and free contributions are normalized</li>
+      <li>Factorize geometry (is something there?) from semantics (what is it, given occupied), or use a Lovász loss that targets IoU</li>
+      <li>Visibility masking: weight 0 for unknown voxels, so the network is not punished for space nobody observed</li>
+    </ul>
+  </div>
+  <div class="explain">The pattern in all three parts: nobody can afford to treat every voxel equally, neither in memory nor in the loss.</div>
+</div>
+</details>
+
+<div class="dots">
+  <b class="hd">Connect the dots</b>
+  <ul>
+    <li><strong>The BEV grid, extended.</strong> The top plane is a BEV map like <a href="4-bevformer.html">BEVFormer's</a>. The side and front planes bring back the height that BEV loses. <span class="tag add">my inference</span></li>
+    <li><strong>Depth: measured or guessed.</strong> In lift-splat occupancy, the "BEVDepth trick" (depth supervised by LiDAR projected into each camera) "raised camera occupancy from ~24 to ~40 mIoU". <span class="tag">L23 p26</span> See <a href="2-bevdet-bevdepth.html">5.2</a>.</li>
+    <li><strong>What a query stands for.</strong> An object in <a href="../m1/4-detr-hungarian.html">DETR</a>, a ground cell in BEVFormer, a plane cell in TPVFormer, a voxel in SurroundOcc.</li>
+    <li><strong>Class imbalance, again.</strong> "The same imbalance problem seen in occupancy also appears in LiDAR segmentation". <span class="tag">L18 p8</span> Same tools: <a href="../m2/4-segmentation-metrics-losses.html">2.4</a>.</li>
+    <li><strong>Next.</strong> <a href="7-efficient-panoptic-occupancy.html">5.7</a>: FlashOcc keeps everything in a 2D BEV map and reads height out of its channels; PanoOcc keeps voxel queries and adds instances.</li>
+  </ul>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="5-occupancy-basics.html">← Occupancy: motivation, ground truth and metrics</a><a href="7-efficient-panoptic-occupancy.html">Next: FlashOcc, PanoOcc and sparse occupancy →</a></nav>
+
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  function fmt(n) { return n.toLocaleString("en-US"); }
+
+  // ---- dense grid against three planes ----
+  (function () {
+    var cv = document.getElementById("cells"), sn = document.getElementById("cells-n"), sz = document.getElementById("cells-z");
+    var read = document.getElementById("cells-read");
+    function fs(w) { return w < 460 ? 11 : 13; }
+    var redraw = FG.canvas(cv, function (ctx, w, h) {
+      var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rl = FG.css("--rule"), ok = FG.css("--ok");
+      var n = +sn.value, z = +sz.value, dense = n * n * z, xy = n * n, xz = n * z, planes = xy + 2 * xz;
+      var rows = [["Dense voxel grid, X·Y·Z", dense, ac], ["Three planes, X·Y + X·Z + Y·Z", planes, ok], ["Top plane only (a BEV map), X·Y", xy, mu]];
+      var pad = 10, bw = w - 2 * pad, y = 6, f = fs(w);
+      ctx.font = f + "px sans-serif"; ctx.textBaseline = "alphabetic"; ctx.textAlign = "left";
+      rows.forEach(function (r) {
+        ctx.fillStyle = fg; ctx.fillText(r[0] + " = " + fmt(r[1]), pad, y + f);
+        y += f + 6;
+        ctx.globalAlpha = 0.5; ctx.fillStyle = rl; ctx.fillRect(pad, y, bw, 16); ctx.globalAlpha = 1;
+        ctx.fillStyle = r[2]; ctx.fillRect(pad, y, Math.max(2, bw * r[1] / dense), 16);
+        y += 28;
+      });
+      var ratio = dense / planes;
+      read.textContent = "Grid: " + n + " × " + n + " ground cells, " + z + " height cells.\n" +
+        "Dense grid:   " + n + " × " + n + " × " + z + " = " + fmt(dense) + " feature locations\n" +
+        "Three planes: " + fmt(xy) + " + " + fmt(xz) + " + " + fmt(xz) + " = " + fmt(planes) + "\n" +
+        "Three planes need about " + (ratio >= 20 ? Math.round(ratio) : ratio.toFixed(1)) + " times fewer.";
+    }, function (w) { return (3 * (fs(w) + 34) + 8) / w; });
+    sn.addEventListener("input", redraw); sz.addEventListener("input", redraw);
+    document.getElementById("cells-cube").addEventListener("click", function () { sn.value = 200; sz.value = 200; redraw(); });
+    document.getElementById("cells-occ").addEventListener("click", function () { sn.value = 200; sz.value = 16; redraw(); });
+  })();
+
+  // ---- one point, three plane lookups ----
+  (function () {
+    var cv = document.getElementById("tpv"), read = document.getElementById("tpv-read"), sel = "a";
+    var PTS = { a: [5, 2, 0], b: [5, 2, 3], c: [2, 4, 1] }, NAMES = ["a", "b", "c"], SIZE = [8, 6, 4];
+    var PANELS = [["Top plane (x, y)", 0, 1, "x", "y"], ["Side plane (x, z)", 0, 2, "x", "z"], ["Front plane (y, z)", 1, 2, "y", "z"]];
+    var NOTE = {
+      a: "A and B stand on the same ground cell: they share the top-plane feature F_xy[5, 2].",
+      b: "B shares F_xy[5, 2] with A. The side and front planes tell the two heights apart.",
+      c: "C shares no plane cell with A or B."
+    };
+    function geo(w) { var pad = 8, gap = w < 460 ? 10 : 22; return { pad: pad, gap: gap, s: (w - 2 * pad - 2 * gap) / 22 }; }
+    var redraw = FG.canvas(cv, function (ctx, w, h) {
+      var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rl = FG.css("--rule"), bg = FG.css("--bg");
+      var g = geo(w), s = g.s, base = 22 + 6 * s, x0 = g.pad, f = w < 460 ? 9 : 12;
+      ctx.textBaseline = "alphabetic";
+      PANELS.forEach(function (pn) {
+        var cols = SIZE[pn[1]], rows = SIZE[pn[2]], i, j, cellsAt = {};
+        ctx.strokeStyle = rl; ctx.lineWidth = 1;
+        for (i = 0; i <= cols; i++) { ctx.beginPath(); ctx.moveTo(x0 + i * s, base); ctx.lineTo(x0 + i * s, base - rows * s); ctx.stroke(); }
+        for (j = 0; j <= rows; j++) { ctx.beginPath(); ctx.moveTo(x0, base - j * s); ctx.lineTo(x0 + cols * s, base - j * s); ctx.stroke(); }
+        NAMES.forEach(function (k) {
+          var key = PTS[k][pn[1]] + "," + PTS[k][pn[2]];
+          (cellsAt[key] = cellsAt[key] || []).push(k);
+        });
+        Object.keys(cellsAt).forEach(function (key) {
+          var a = key.split(","), on = cellsAt[key].indexOf(sel) >= 0;
+          var cx = x0 + (+a[0]) * s, cy = base - (+a[1] + 1) * s;
+          if (on) { ctx.fillStyle = ac; ctx.fillRect(cx, cy, s, s); }
+          ctx.font = (on ? "bold " : "") + Math.max(8, Math.min(13, s * 0.62)) + "px sans-serif";
+          ctx.fillStyle = on ? bg : mu; ctx.textAlign = "center";
+          ctx.fillText(cellsAt[key].join("").toUpperCase(), cx + s / 2, cy + s * 0.72);
+        });
+        ctx.font = f + "px sans-serif"; ctx.fillStyle = fg; ctx.textAlign = "left";
+        ctx.fillText(pn[0], x0, base - rows * s - 6);
+        ctx.fillStyle = mu;
+        ctx.fillText(pn[3] + " →", x0, base + f + 3);
+        ctx.textAlign = "right"; ctx.fillText("↑ " + pn[4], x0 + cols * s, base + f + 3);
+        x0 += cols * s + g.gap;
+      });
+      var p = PTS[sel], L = sel.toUpperCase();
+      read.textContent = "Point " + L + " = (x " + p[0] + ", y " + p[1] + ", z " + p[2] + ")\n" +
+        "feature(" + L + ") = F_xy[" + p[0] + ", " + p[1] + "] + F_xz[" + p[0] + ", " + p[2] + "] + F_yz[" + p[1] + ", " + p[2] + "]\n" + NOTE[sel];
+    }, function (w) { var g = geo(w); return (22 + 6 * g.s + 22) / w; });
+    FG.seg(document.getElementById("tpv-pt"), function (v) { sel = v; redraw(); });
+  })();
+});
+</script>
+</body>
+</html>

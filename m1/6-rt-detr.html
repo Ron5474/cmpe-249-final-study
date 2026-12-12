@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1.6 RT-DETR</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m1-6" data-path="m1/6-rt-detr.html" data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 1</a> › Topic 6 of 6</p>
+<p class="kicker">Module 1 · Transformer detectors · slides L12 p10 · L16 p13–22</p>
+<h1>RT-DETR: running in real time</h1>
+<p class="subtitle">"RT-DETR targets the deployment gap: end-to-end detection without sacrificing speed."</p>
+
+<div class="fit">
+  <b class="hd">Where this fits</b>
+  <div class="flow"><span>Image</span><i>→</i><span>Backbone: S3 S4 S5</span><i>→</i><span class="here">Hybrid encoder</span><i>→</i><span class="here">Query selection</span><i>→</i><span>Decoder</span><i>→</i><span>Boxes, no NMS</span></div>
+  <dl>
+    <dt>Builds on</dt><dd><a href="4-detr-hungarian.html">DETR</a> (queries, one-to-one matching, deformable attention) and <a href="5-dn-detr-dino.html">DINO</a> (denoising, queries picked from the encoder).</dd>
+    <dt>Feeds</dt><dd>The <a href="quiz-b.html">Part B quiz</a>. Query-based 3D detectors in Module 5 make the same trade: a sparse set of queries, not a dense grid.</dd>
+    <dt>Why driving needs it</dt><dd>A car needs the detector's answer many times per second. RT-DETR is the DETR that runs at YOLO speed, "and no NMS step to tune". <span class="tag">L16 p13</span></dd>
+  </dl>
+</div>
+
+<details class="layer" open>
+<summary><span class="ln">1</span>Big picture</summary>
+
+<p><strong>The problem.</strong> DINO fixed training time. Running time was still the weak spot: "Original DETR applies transformer attention over a large set of image tokens, which is expensive." <span class="tag">L16 p14</span> RT-DETR is the model that "made end-to-end detection competitive with real-time YOLO-style systems".</p>
+<p><strong>The idea.</strong> RT-DETR (2023; the paper is titled "DETRs Beat YOLOs on Real-time Object Detection") keeps DETR's queries and one-to-one matching, and makes three changes: <span class="tag">L16 p13</span></p>
+<div class="scroll"><table>
+  <tr><th>Change</th><th>The slide's words</th></tr>
+  <tr><td><strong>Efficient hybrid encoder</strong></td><td>"Attention only where it pays (the coarsest scale), convolutions for multi-scale fusion."</td></tr>
+  <tr><td><strong>Better initial queries</strong></td><td>"Pick the 300 encoder features whose class score and box quality agree."</td></tr>
+  <tr><td><strong>Tunable at inference</strong></td><td>"Drop decoder layers to trade accuracy for speed, without retraining."</td></tr>
+</table></div>
+<div class="win"><strong>Remember:</strong> "R50: 53.1 AP at 108 FPS on a T4 (TensorRT FP16) — and no NMS step to tune." <span class="tag">L16 p13</span> AP is accuracy, FPS is frames per second, T4 is a GPU, R50 is the ResNet-50 backbone.</div>
+
+<div class="demo">
+  <b class="hd">Demo: where the encoder spends attention</b>
+  <div class="ctl">
+    <span class="seg" id="enc-mode">
+      <button data-v="all" class="on">Attention on every scale</button>
+      <button data-v="rt">RT-DETR: S5 only</button>
+    </span>
+  </div>
+  <canvas id="enc"></canvas>
+  <div class="ctl"><label>Input image size <input type="range" id="enc-s" min="320" max="1280" value="640" step="160"></label></div>
+  <div class="legend" id="enc-leg"></div>
+  <p class="read" id="enc-read"></p>
+  <p class="note">The backbone gives three feature maps. S3 is the finest and S5 the coarsest, so S5 has the fewest tokens. Self-attention compares every token with every other, so its work grows with the square of the token count.</p>
+  <p class="note"><span class="tag add">toy count</span> "Every scale" counts one attention over all scales' tokens together. Token pairs are not run time: the convolutions still cost something. The slide's measured figure is "Decoupling cuts encoder cost ~35%". Strides 8 and 16 for S3 and S4 are <span class="tag add">my inference</span> from the YOLO slide (L8 p20); the slide gives only S5's stride, 32.</p>
+</div>
+
+<div class="q" data-correct="f" data-id="c53448d">
+  <p class="prompt">RT-DETR's encoder runs transformer self-attention on all three backbone feature maps, S3, S4 and S5.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. "One transformer layer on S5 only (stride 32)." S3 and S4 are fused in by convolutions.</div>
+</div>
+
+<div class="q" data-correct="t" data-id="27c2e48">
+  <p class="prompt">A trained RT-DETR can be made faster at inference by running fewer decoder layers, with no retraining.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. "Number of decoder layers can adjust speed/accuracy without retraining." The price is some accuracy.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">2</span>How it works</summary>
+
+<h3>The pipeline</h3>
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 64" role="img" aria-label="RT-DETR pipeline: backbone S3 S4 S5, AIFI attention on S5, CCFF convolution fusion, top-300 query selection, decoder times 6 deformable, class and box">
+    <g data-s="1"><rect class="d-box" x="2" y="12" width="96" height="40" rx="4"/><text class="d-text" x="50" y="29" text-anchor="middle">backbone</text><text class="d-text" x="50" y="45" text-anchor="middle">S3 S4 S5</text></g>
+    <path class="d-line" d="M98 32h14"/>
+    <g data-s="2"><rect class="d-box" x="112" y="12" width="104" height="40" rx="4"/><text class="d-text" x="164" y="29" text-anchor="middle">AIFI: attention</text><text class="d-text" x="164" y="45" text-anchor="middle">on S5</text></g>
+    <path class="d-line" d="M216 32h14"/>
+    <g data-s="3"><rect class="d-box" x="230" y="12" width="96" height="40" rx="4"/><text class="d-text" x="278" y="29" text-anchor="middle">CCFF: conv</text><text class="d-text" x="278" y="45" text-anchor="middle">fusion</text></g>
+    <path class="d-line" d="M326 32h14"/>
+    <g data-s="4"><rect class="d-box" x="340" y="12" width="110" height="40" rx="4"/><text class="d-text" x="395" y="29" text-anchor="middle">top-300 query</text><text class="d-text" x="395" y="45" text-anchor="middle">selection</text></g>
+    <path class="d-line" d="M450 32h14"/>
+    <g data-s="5"><rect class="d-box" x="464" y="12" width="110" height="40" rx="4"/><text class="d-text" x="519" y="29" text-anchor="middle">decoder ×6</text><text class="d-text" x="519" y="45" text-anchor="middle">(deformable)</text></g>
+    <path class="d-line" d="M574 32h14"/>
+    <g data-s="6"><rect class="d-box" x="588" y="12" width="90" height="40" rx="4"/><text class="d-text" x="633" y="37" text-anchor="middle">class + box</text></g>
+  </svg>
+  <div class="step" data-label="Backbone"><h4>A CNN gives three feature maps</h4><p>S3, S4 and S5: the same image at three resolutions. S5 is the coarsest (stride 32: one cell per 32 × 32 pixels). <span class="tag">L16 p15</span></p></div>
+  <div class="step" data-label="AIFI"><h4>Attention, on the coarsest map only</h4><p>"One transformer layer on S5 only (stride 32). Attention on low-level maps adds cost but little accuracy." This is <em>intra-scale interaction</em>: "let features at the same resolution communicate". <span class="tag">L16 p14, p15</span> The result is called F5. <span class="tag add">my inference</span></p></div>
+  <div class="step" data-label="CCFF"><h4>Convolutions mix the three scales</h4><p>"PAN-style top-down + bottom-up fusion of {S3, S4, F5} with conv fusion blocks. Decoupling cuts encoder cost ~35%." This is <em>cross-scale fusion</em>: "combine information across different resolutions". <span class="tag">L16 p14, p15</span></p></div>
+  <div class="step" data-label="Query selection"><h4>The image proposes its own queries</h4><p>"Top-K = 300 encoder tokens become the initial queries (positions + content), chosen by uncertainty." DETR's queries were the same learned vectors for every image; these start on likely objects. <span class="tag">L16 p15</span></p></div>
+  <div class="step" data-label="Decoder"><h4>Six layers, or fewer</h4><p>"6 layers, deformable cross-attention with 4 sampling points; 200 denoising queries at training time." And the speed knob: "keep 6 decoder layers for accuracy, run fewer at inference for speed — no retraining." <span class="tag">L16 p15</span></p></div>
+  <div class="step" data-label="Heads"><h4>Class and box, and nothing after</h4><p>Each query gives a class and a box. Training uses the "same one-to-one assignment as DETR; no NMS at test time". <span class="tag">L16 p16</span></p></div>
+</div>
+<p>AIFI and CCFF together are the <strong>hybrid encoder</strong>: "Decouple intra-scale attention and cross-scale fusion to control computation." <span class="tag">L16 p14</span> <span class="tag add">added precision</span> The paper's full names are Attention-based Intra-scale Feature Interaction and CNN-based Cross-scale Feature Fusion.</p>
+
+<div class="drill order" data-answer="backbone S3 S4 S5|AIFI: attention on S5|CCFF: conv fusion|top-300 query selection|decoder ×6 (deformable)|class + box"><p class="prompt"><strong>Rebuild RT-DETR.</strong> Tap the stages in order.</p></div>
+
+<h3>Query selection: which 300 tokens?</h3>
+<p>Picking tokens by class score alone has a flaw: a token can be sure of the class and still have a badly placed box. RT-DETR measures the disagreement: <span class="tag">L16 p16</span></p>
+<div class="formula">U(X̂) = ‖ P(X̂) − C(X̂) ‖</div>
+<p>X̂ is an encoder token, <strong>P</strong> its box quality, <strong>C</strong> its class score, and <strong>U</strong> (uncertainty) the gap between them. "Choose top-300 tokens with high score and low U → +138 % high-quality initial queries vs. score-only selection."</p>
+<p>The way to get a low U is training: "The class score is trained to predict box quality, so selection and ranking agree." <span class="tag">L16 p16</span></p>
+
+<div class="demo">
+  <b class="hd">Demo: pick the top-K tokens by score</b>
+  <div class="ctl">
+    <span class="seg" id="sel-mode">
+      <button data-v="cls" class="on">Score trained on class only</button>
+      <button data-v="iou">Score trained to equal IoU</button>
+    </span>
+  </div>
+  <canvas id="sel"></canvas>
+  <div class="ctl"><label>K, tokens kept <input type="range" id="sel-k" min="5" max="20" value="10" step="1"></label></div>
+  <div class="legend" id="sel-leg"></div>
+  <p class="read" id="sel-read"></p>
+  <p class="note">Each dot is an encoder token. Left to right is its class score; bottom to top is how well its box fits the object (IoU). The K dots furthest right are kept. On the dashed diagonal the two agree, so U = 0.</p>
+  <p class="note"><span class="tag add">toy tokens</span> 60 made-up tokens, the same boxes in both modes; only the score changes. The "+138 %" above is the slide's measured number.</p>
+</div>
+
+<div class="q" data-correct="b" data-id="6ae4124">
+  <p class="prompt">Where does RT-DETR's hybrid encoder apply transformer self-attention?</p>
+  <div class="opts">
+    <button data-opt="a">On S3, S4 and S5, one layer each</button>
+    <button data-opt="b">On S5 only; convolutions then fuse S3, S4 and the result</button>
+    <button data-opt="c">On S3 only, where small objects are</button>
+    <button data-opt="d">Nowhere; the encoder is convolutions only</button>
+  </div>
+  <div class="explain">AIFI is "one transformer layer on S5 only". CCFF then fuses {S3, S4, F5} with convolutions. The slide's reason against c: "Attention on low-level maps adds cost but little accuracy."</div>
+</div>
+
+<div class="q" data-correct="c" data-id="20488e7">
+  <p class="prompt">What are RT-DETR's initial object queries?</p>
+  <div class="opts">
+    <button data-opt="a">100 learned embeddings, the same for every image</button>
+    <button data-opt="b">Noised copies of the ground-truth boxes</button>
+    <button data-opt="c">The top-300 encoder tokens of this image, chosen by uncertainty</button>
+    <button data-opt="d">Every token of the S5 feature map</button>
+  </div>
+  <div class="explain">"Top-K = 300 encoder tokens become the initial queries (positions + content)." Option a is the original DETR. Option b describes denoising queries, which exist only in training.</div>
+</div>
+
+<div class="q" data-correct="d" data-id="4623a18">
+  <p class="prompt">After training, how can RT-DETR trade accuracy for speed?</p>
+  <div class="opts">
+    <button data-opt="a">Raise the NMS threshold</button>
+    <button data-opt="b">Drop the denoising queries</button>
+    <button data-opt="c">Retrain with a smaller K</button>
+    <button data-opt="d">Run fewer of its decoder layers</button>
+  </div>
+  <div class="explain">Decoder depth is "adjustable (1–6 layers) to trade AP for FPS", without retraining. There is no NMS (a), and denoising queries are already gone at inference (b).</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">3</span>Exam detail</summary>
+
+<h3>The score that means "good box": Varifocal Loss</h3>
+<p>"Train the class score to equal the IoU of the box — then ranking by score ranks by quality." <span class="tag">L16 p17</span></p>
+<div class="formula">VFL(p, q) = −q · [ q · log p + (1 − q) · log(1 − p) ]     if q &gt; 0
+VFL(p, q) = −α · p<sup>γ</sup> · log(1 − p)                        if q = 0
+
+α = 0.75,  γ = 2.0</div>
+<ul>
+  <li><strong>p</strong> is the predicted class score. <strong>q</strong> is the target: "q = IoU(pred, GT) for the GT class; q = 0 elsewhere."</li>
+  <li><strong>Positives (q &gt; 0):</strong> "BCE towards q, weighted by q: good boxes matter most; no down-weighting." BCE is binary cross-entropy.</li>
+  <li><strong>Negatives (q = 0):</strong> "α·p^γ weight (0.75, 2): easy background is almost silent."</li>
+  <li><strong>Payoff:</strong> "Score ≈ IoU → top-K selection and the final ranking prefer well-placed boxes."</li>
+</ul>
+
+<div class="demo">
+  <b class="hd">Demo: the loss is lowest where score = IoU</b>
+  <canvas id="vfl"></canvas>
+  <div class="ctl"><label>Target q, the box's IoU <input type="range" id="vfl-q" min="0" max="1" value="0.7" step="0.05"></label></div>
+  <p class="read" id="vfl-read"></p>
+  <p class="note">The curve is the formula above, drawn for one prediction. Slide q to 0 to see the background branch. The curve is cut off at the top of the plot.</p>
+</div>
+
+<h3>The full training recipe</h3>
+<div class="formula">L = VFL + 5 · L1 + 2 · L<sub>GIoU</sub>     (per matched query)</div>
+<div class="scroll"><table>
+  <tr><th>Ingredient</th><th>The slide's words</th></tr>
+  <tr><td>Hungarian matching</td><td>"Same one-to-one assignment as DETR; no NMS at test time."</td></tr>
+  <tr><td>Denoising groups</td><td>"200 noised GT queries (label-noise ratio 0.5) — reconstruction loss stabilises training."</td></tr>
+  <tr><td>Deep supervision</td><td>"Loss on encoder top-K outputs and after each decoder layer."</td></tr>
+</table></div>
+<p><span class="tag">L16 p16</span> The slide's summary: "Train the score to mean 'good box', then rank by it: that is what makes top-K selection work."</p>
+
+<h3>Numbers to know</h3>
+<div class="scroll"><table>
+  <tr><th>Model</th><th>AP on COCO</th><th>Speed (T4, TensorRT FP16)</th></tr>
+  <tr><td>RT-DETR, ResNet-50</td><td>53.1</td><td>108 FPS</td></tr>
+  <tr><td>RT-DETR, ResNet-101</td><td>54.3</td><td>74 FPS</td></tr>
+  <tr><td>ResNet-50 + Objects365 pre-training</td><td>55.3</td><td></td></tr>
+  <tr><td>ResNet-101 + Objects365 pre-training</td><td>56.2</td><td></td></tr>
+</table></div>
+<ul>
+  <li>Training: 72 epochs on COCO train2017 (~118k images, 80 classes). "A standard COCO recipe — the gains come from architecture, not extra data."</li>
+  <li>"Objects365 pre-training is worth ~2 AP — data scale still matters, even for a real-time model."</li>
+  <li>Inside the model: 300 queries, 6 decoder layers (adjustable 1–6), 4 sampling points, 200 denoising queries.</li>
+</ul>
+<p><span class="tag">L16 p15, p20</span> One practical remark: "RT-DETR is a practical trainable transformer baseline; original DETR can diverge in small-data settings." <span class="tag">L16 p19</span></p>
+
+<h3>After RT-DETR</h3>
+<div class="scroll"><table>
+  <tr><th>Model</th><th>What it adds</th></tr>
+  <tr><td>RT-DETRv2 (2024)</td><td>A "bag of freebies": per-scale sampling points, and a sampling operator that deploys without custom ops</td></tr>
+  <tr><td>D-FINE (2025)</td><td>Box edges as distributions, refined per layer, plus self-distillation</td></tr>
+  <tr><td>DEIM (2025)</td><td>Dense one-to-one matching for more positives: far fewer epochs</td></tr>
+  <tr><td>RF-DETR (2025)</td><td>A DINOv2 foundation-model backbone; strong fine-tuning transfer</td></tr>
+</table></div>
+<p>"Trend: YOLO-style training tricks + DETR-style NMS-free heads + foundation-model backbones." <span class="tag">L16 p21</span> In the slides' words, "the line between 'YOLO-like' and 'DETR-like' is blurring". <span class="tag">L12 p10</span></p>
+
+<div class="compare" data-title="Pick two detectors" data-a="DETR" data-b="RT-DETR">
+<script type="application/json">
+{"axes":["Encoder","Where its queries come from","How duplicates are handled","Training","Numbers on the slides"],
+ "items":{
+  "Dense CNN detector (YOLO-style)":["No transformer encoder: backbone, FPN-like neck, dense heads at P3 / P4 / P5","No queries: predictions at dense locations, 25,200 candidate boxes at 640 × 640","NMS after the network; thresholds must be tuned for deployment","Label assignment picks the positives for each object (for example the top-k by a cost)","Single forward pass; strong for real-time applications"],
+  "DETR":["Global self-attention over one coarse feature map, 6 layers; cost grows with the square of the number of pixels","N = 100 learned embeddings, the same for every image","One-to-one Hungarian matching in training; no NMS","500 epochs on COCO; matching is unstable early","42.0 AP with ResNet-50; not practical for real-time driving"],
+  "DINO":["Multi-scale deformable attention","Mixed query selection: anchor positions from the top-K encoder outputs; content embedding stays learned","★ One-to-one matching, as in DETR; contrastive denoising also teaches rejecting near-duplicates","Contrastive denoising, look forward twice; 12 epochs for 49.0 AP","49.0 AP with ResNet-50; 63.3 AP with Swin-L + Objects365"],
+  "RT-DETR":["Hybrid: AIFI, one transformer layer on S5 only, then CCFF, convolution fusion of S3, S4, F5; about 35% cheaper","Top-300 encoder tokens (positions + content), chosen by uncertainty","Same one-to-one assignment as DETR; no NMS at test time","72 epochs; VFL + 5·L1 + 2·GIoU, 200 denoising queries, deep supervision","53.1 AP at 108 FPS (ResNet-50, T4); decoder layers adjustable 1–6 without retraining"]}}
+</script>
+</div>
+<p><span class="tag">L8 p17, p20 · L9 p7 · L12 p10, p26 · L15 p3, p5 · L16 p12–16, p20</span> The cell marked ★ is <span class="tag add">my inference</span> from "everything after DETR keeps the set-prediction loss".</p>
+
+<div class="q written" data-id="d9d1353">
+  <p class="prompt">Your team runs a YOLO-style detector on an embedded GPU. A colleague says a transformer detector can never be fast enough.</p>
+  <div class="part">
+    <p class="pp">(a) Describe RT-DETR's hybrid encoder and explain why it is cheaper than the original DETR's encoder idea applied to every scale.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>AIFI: one transformer layer, on S5 only (the coarsest scale): intra-scale interaction</li>
+      <li>CCFF: PAN-style top-down and bottom-up fusion of S3, S4, F5 with convolutions: cross-scale fusion</li>
+      <li>Attention on low-level (fine) maps adds cost but little accuracy, so it is left out</li>
+      <li>Decoupling the two cuts encoder cost by about 35%</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Explain how RT-DETR chooses its initial queries, and what Varifocal Loss has to do with it.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>The top-K = 300 encoder tokens become the initial queries (positions + content)</li>
+      <li>Chosen for high score and low uncertainty U = ‖P − C‖, the gap between box quality and class score</li>
+      <li>VFL trains the class score toward q = IoU(pred, GT), so score ≈ IoU</li>
+      <li>So ranking by score ranks by box quality: selection and final ranking prefer well-placed boxes</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Give two deployment advantages of RT-DETR over a YOLO-style detector or over the original DETR, in the slides' terms.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>No NMS step to tune: one-to-one matching already gives one box per object</li>
+      <li>Decoder layers can be dropped at inference to trade accuracy for speed, without retraining</li>
+      <li>Real-time accuracy: 53.1 AP at 108 FPS with ResNet-50 on a T4</li>
+      <li>Trains in 72 epochs with denoising; the original DETR needs 500 and can diverge on small data</li>
+    </ul>
+  </div>
+  <div class="explain">Any two of the four points earn part (c). The slide's one-line answer to the colleague: RT-DETR "made end-to-end detection competitive with real-time YOLO-style systems".</div>
+</div>
+</details>
+
+<div class="dots">
+  <b class="hd">Connect the dots</b>
+  <ul>
+    <li><strong>Who is responsible for this object?</strong> RT-DETR keeps one-to-one matching. Dense detectors pick positives by "a cost that combines classification confidence, localization quality, and center prior" (<a href="3-label-assignment.html">label assignment</a>). <span class="tag">L12 p26</span> Both want score and box quality to agree. <span class="tag add">my inference</span></li>
+    <li><strong>Class imbalance and losses.</strong> VFL's negative branch, α·p<sup>γ</sup>, is the focal-loss idea of turning down easy examples, met in <a href="../m2/4-segmentation-metrics-losses.html">LiDAR segmentation losses</a>. <span class="tag add">my inference</span></li>
+    <li><strong>IoU used again.</strong> Here IoU is a training target for the class score, not only a metric.</li>
+    <li><strong>The same parts in 3D.</strong> <a href="../m5/4-bevformer.html">BEVFormer</a> uses deformable attention, and StreamPETR will "propagate top-K object queries" through time (<a href="../m5/3-detr3d-petr.html">DETR3D and PETR</a>). <span class="tag">L22 p10</span></li>
+    <li><strong>Queries all the way to planning.</strong> <a href="../m6/1-uniad.html">UniAD</a> passes queries from detection to tracking to planning. <span class="tag">L26 p5, p9</span></li>
+  </ul>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="5-dn-detr-dino.html">← DN-DETR and DINO</a><a href="quiz-b.html">Next: Module 1 quiz, part B →</a></nav>
+
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  function rng(seed) {      // small seeded generator, so the page looks the same on every load
+    return function () {
+      seed = seed + 0x6D2B79F5 | 0;
+      var t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  var num = function (n) { return n.toLocaleString("en-US"); };
+
+  // ---------- demo 1: attention on every scale, or on S5 only ----------
+  (function () {
+    var cv = document.getElementById("enc"), ss = document.getElementById("enc-s"), read = document.getElementById("enc-read"), leg = document.getElementById("enc-leg");
+    var mode = "all";
+    var redraw = FG.canvas(cv, function (ctx, w, h) {
+      var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule"), bg = FG.css("--bg");
+      var size = +ss.value, small = w < 460;
+      var maps = [{ n: "S3", st: 8, cells: 16 }, { n: "S4", st: 16, cells: 8 }, { n: "S5", st: 32, cells: 4 }];
+      var side0 = Math.min(w * 0.34, h - (small ? 62 : 50)), cxs = [0.21, 0.57, 0.85], total = 0, att = 0;
+      ctx.font = (small ? 11 : 12) + "px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+      maps.forEach(function (m, i) {
+        var g = size / m.st, tok = g * g, side = side0 / Math.pow(2, i), x0 = w * cxs[i] - side / 2, y0 = 10 + side0 - side;
+        var on = mode === "all" || i === 2;
+        total += tok; if (on) att += tok;
+        ctx.fillStyle = on ? FG.mix(bg, ac, 0.3) : bg; ctx.fillRect(x0, y0, side, side);
+        ctx.strokeStyle = on ? FG.mix(bg, ac, 0.75) : rule; ctx.lineWidth = 1; ctx.beginPath();
+        for (var k = 1; k < m.cells; k++) {
+          var d = side * k / m.cells;
+          ctx.moveTo(x0 + d, y0); ctx.lineTo(x0 + d, y0 + side); ctx.moveTo(x0, y0 + d); ctx.lineTo(x0 + side, y0 + d);
+        }
+        ctx.stroke();
+        ctx.strokeStyle = on ? ac : mu; ctx.lineWidth = on ? 2 : 1.5; ctx.strokeRect(x0, y0, side, side);
+        var ty = 10 + side0 + 16, cx = w * cxs[i];
+        ctx.fillStyle = fg; ctx.fillText(m.n + (small ? "" : " · " + g + " × " + g), cx, ty);
+        if (small) ctx.fillText(g + " × " + g, cx, ty + 14);
+        ctx.fillStyle = on ? ac : mu; ctx.fillText(num(tok) + " tokens", cx, ty + (small ? 28 : 15));
+        m.tok = tok; m.g = g;
+      });
+      leg.innerHTML = '<span><i style="background:' + ac + '"></i>self-attention runs here</span>' +
+        (mode === "rt" ? '<span><i style="background:' + mu + '"></i>fused in by convolutions (CCFF)</span>' : "");
+      read.textContent = "Input " + size + " × " + size + ". Tokens: S3 " + num(maps[0].tok) + ", S4 " + num(maps[1].tok) + ", S5 " + num(maps[2].tok) + ".\n" +
+        (mode === "all"
+          ? "Attention on every scale: " + num(att) + " tokens, so " + num(att * att) + " token pairs in one layer."
+          : "RT-DETR: attention on S5 only: " + num(att) + " tokens, so " + num(att * att) + " token pairs in one layer.\nThat is " + num(Math.round(total * total / (att * att))) + " times fewer pairs than attention on all " + num(total) + " tokens.");
+    }, function (w) { return w < 460 ? 0.56 : 0.46; });
+    ss.addEventListener("input", redraw);
+    FG.seg(document.getElementById("enc-mode"), function (v) { mode = v; redraw(); });
+  })();
+
+  // ---------- demo 2: top-K by score, with and without an IoU-aware score ----------
+  (function () {
+    var cv = document.getElementById("sel"), ks = document.getElementById("sel-k"), read = document.getElementById("sel-read"), leg = document.getElementById("sel-leg");
+    var mode = "cls", rnd = rng(9), TOK = [];
+    for (var i = 0; i < 60; i++) {
+      var r = rnd(), u = r < 0.45 ? rnd() * 0.3 : r < 0.75 ? 0.3 + rnd() * 0.4 : 0.7 + rnd() * 0.27;
+      // u: IoU of the token's box. a: a score that knows the class but not the box. b: a score trained toward the IoU.
+      TOK.push({ u: u, a: Math.min(0.98, 0.12 + 0.3 * u + rnd() * 0.56), b: Math.max(0.01, Math.min(0.98, u + (rnd() - 0.5) * 0.12)) });
+    }
+    var redraw = FG.canvas(cv, function (ctx, w, h) {
+      var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule"), bg = FG.css("--bg"), bad = FG.css("--bad"), okc = FG.css("--ok");
+      var K = +ks.value, key = mode === "cls" ? "a" : "b";
+      var L = 34, R = 10, T = 10, B = 30, pw = w - L - R, ph = h - T - B;
+      var X = function (v) { return L + v * pw; }, Y = function (v) { return T + (1 - v) * ph; };
+      var sorted = TOK.slice().sort(function (p, q) { return q[key] - p[key]; }), cut = (sorted[K - 1][key] + sorted[K][key]) / 2;
+      ctx.fillStyle = FG.mix(bg, ac, 0.1); ctx.fillRect(X(cut), T, X(1) - X(cut), ph);
+      ctx.strokeStyle = rule; ctx.lineWidth = 1; ctx.strokeRect(L, T, pw, ph);
+      ctx.setLineDash([5, 4]); ctx.strokeStyle = mu; ctx.beginPath(); ctx.moveTo(X(0), Y(0)); ctx.lineTo(X(1), Y(1)); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(X(0), Y(0.7)); ctx.lineTo(X(1), Y(0.7)); ctx.strokeStyle = rule; ctx.stroke(); ctx.setLineDash([]);
+      ctx.strokeStyle = ac; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X(cut), T); ctx.lineTo(X(cut), T + ph); ctx.stroke();
+      var good = 0, sum = 0;
+      sorted.forEach(function (t, j) {
+        var on = j < K, ok = t.u >= 0.7;
+        if (on) { sum += t.u; if (ok) good++; }
+        ctx.beginPath(); ctx.arc(X(t[key]), Y(t.u), on ? 4.5 : 3, 0, 7);
+        if (on) { ctx.fillStyle = ok ? okc : bad; ctx.fill(); }
+        else { ctx.strokeStyle = mu; ctx.lineWidth = 1.2; ctx.stroke(); }
+      });
+      ctx.font = "11px sans-serif"; ctx.fillStyle = mu; ctx.textBaseline = "alphabetic";
+      ctx.textAlign = "center"; ctx.fillText("class score →", L + pw / 2, h - 8);
+      ctx.textAlign = "left"; ctx.fillText("0", L, h - 8); ctx.textAlign = "right"; ctx.fillText("1", L + pw, h - 8);
+      ctx.fillText("0.7", L - 4, Y(0.7) + 4); ctx.fillText("1", L - 4, Y(1) + 9); ctx.fillText("0", L - 4, Y(0));
+      ctx.save(); ctx.translate(11, T + ph / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = "center"; ctx.fillText("box IoU →", 0, 0); ctx.restore();
+      ctx.fillStyle = ac; ctx.textAlign = X(cut) > L + pw * 0.7 ? "right" : "left";
+      ctx.fillText("kept: top " + K, X(cut) + (ctx.textAlign === "left" ? 5 : -5), T + 13);
+      leg.innerHTML = '<span><i style="background:' + okc + '"></i>kept, IoU ≥ 0.7</span><span><i style="background:' + bad + '"></i>kept, IoU below 0.7</span><span><i style="background:' + mu + '"></i>not kept</span>';
+      read.textContent = (mode === "cls" ? "Score trained on class only" : "Score trained to equal IoU (VFL)") + ", top " + K + " by score:\n" +
+        good + " of " + K + " kept tokens have a well-placed box (IoU ≥ 0.7). Mean IoU of the kept tokens: " + (sum / K).toFixed(2) + ".\n" +
+        (mode === "cls" ? "A high score says little about the box here, so poorly placed boxes get in."
+                        : "The dots hug the diagonal (low U), so ranking by score ranks by box quality.");
+    }, function (w) { return w < 460 ? 0.8 : 0.5; });
+    ks.addEventListener("input", redraw);
+    FG.seg(document.getElementById("sel-mode"), function (v) { mode = v; redraw(); });
+  })();
+
+  // ---------- demo 3: the Varifocal Loss curve ----------
+  (function () {
+    var cv = document.getElementById("vfl"), qs = document.getElementById("vfl-q"), read = document.getElementById("vfl-read");
+    var A = 0.75, G = 2, YMAX = 1.6;
+    function vfl(p, q) { return q > 0 ? -q * (q * Math.log(p) + (1 - q) * Math.log(1 - p)) : -A * Math.pow(p, G) * Math.log(1 - p); }
+    var redraw = FG.canvas(cv, function (ctx, w, h) {
+      var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule");
+      var q = +qs.value, L = 34, R = 10, T = 10, B = 30, pw = w - L - R, ph = h - T - B;
+      var X = function (v) { return L + v * pw; }, Y = function (v) { return T + (1 - Math.min(v, YMAX) / YMAX) * ph; };
+      ctx.strokeStyle = rule; ctx.lineWidth = 1; ctx.strokeRect(L, T, pw, ph);
+      ctx.strokeStyle = ac; ctx.lineWidth = 2; ctx.beginPath();
+      for (var i = 1; i < 200; i++) {
+        var p = i / 200, v = vfl(p, q);
+        if (i === 1) ctx.moveTo(X(p), Y(v)); else ctx.lineTo(X(p), Y(v));
+      }
+      ctx.stroke();
+      var pm = q > 0 ? Math.min(q, 0.995) : 0.005, vm = vfl(pm, q);
+      ctx.setLineDash([4, 4]); ctx.strokeStyle = mu; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X(pm), T); ctx.lineTo(X(pm), T + ph); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = ac; ctx.beginPath(); ctx.arc(X(pm), Y(vm), 5, 0, 7); ctx.fill();
+      ctx.font = "11px sans-serif"; ctx.fillStyle = mu; ctx.textBaseline = "alphabetic";
+      ctx.textAlign = "center"; ctx.fillText("predicted score p →", L + pw / 2, h - 8);
+      ctx.textAlign = "left"; ctx.fillText("0", L, h - 8); ctx.textAlign = "right"; ctx.fillText("1", L + pw, h - 8);
+      ctx.fillText("0", L - 4, Y(0)); ctx.fillText(YMAX.toFixed(1), L - 4, T + 9);
+      ctx.save(); ctx.translate(11, T + ph / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = "center"; ctx.fillText("loss →", 0, 0); ctx.restore();
+      ctx.fillStyle = fg; ctx.textAlign = pm > 0.6 ? "right" : "left";
+      ctx.fillText(q > 0 ? "lowest at p = q" : "lowest at p = 0", X(pm) + (pm > 0.6 ? -8 : 8), T + 14);
+      read.textContent = q > 0
+        ? "Target q = " + q.toFixed(2) + " (the box's IoU). The loss is lowest at p = " + q.toFixed(2) + ": the score is pulled toward the IoU.\nThe whole curve is multiplied by q = " + q.toFixed(2) + ", so a better box counts for more."
+        : "q = 0: background. Loss = 0.75 · p² · (−log(1 − p)).\nAt p = 0.10 it is " + vfl(0.1, 0).toFixed(4) + ": easy background is almost silent. At p = 0.90 it is " + vfl(0.9, 0).toFixed(2) + ".";
+    }, function (w) { return w < 460 ? 0.7 : 0.42; });
+    qs.addEventListener("input", redraw);
+  })();
+});
+</script>
+</body>
+</html>

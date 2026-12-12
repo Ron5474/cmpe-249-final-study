@@ -1,0 +1,148 @@
+[
+ {
+  "family": "Camera occupancy networks",
+  "axes": [
+   "Key idea",
+   "How image features reach 3D",
+   "What holds the 3D scene",
+   "Instances",
+   "Cost note (slides)"
+  ],
+  "items": {
+   "MonoScene": [
+    "Dense 3D semantic volume inferred from 2D images 'without LiDAR priors'",
+    "FLoSP: each voxel is projected into the image and copies the feature there; no depth is estimated, so voxels along one ray can get the same features",
+    "A dense 3D volume",
+    "None: semantic occupancy",
+    "'Fatal flaw': memory complexity of the dense voxel grid"
+   ],
+   "TPVFormer": [
+    "Replace the voxel grid by three orthogonal planes: top (XY), side (XZ), front (YZ)",
+    "Top-down: plane queries; deformable attention at a pillar of 3D reference points projected into the cameras",
+    "Three 2D planes; a point's feature is F_xy(x,y) + F_xz(x,z) + F_yz(y,z)",
+    "None: semantic occupancy",
+    "O(X·Y·Z) becomes O(X·Y + X·Z + Y·Z); 8,000,000 becomes 120,000 feature locations for a 200³ grid"
+   ],
+   "SurroundOcc": [
+    "Full 3D volumetric attention made affordable; a foundational baseline for multi-camera occupancy",
+    "Top-down: a multi-scale 3D query volume with 3D spatial cross-attention; reference points are projected into the 2D views",
+    "Dense voxel volumes, upsampled by 3D deconvolution (doubling each step up to 8H×8W×8Z)",
+    "None: semantic occupancy",
+    "3D spatial cross-attention is there 'to avoid the massive cost of global 3D attention'"
+   ],
+   "BEVDet-Occ": [
+    "Retro-fit an occupancy head onto an existing 2D BEV detection pipeline",
+    "Bottom-up: depth lift (BEVPool) into BEV",
+    "A 2D BEV feature map until the head; channel-to-height or a voxel head gives the X×Y×Z×C grid",
+    "None: semantic grid",
+    "'Without exploding computational costs'; detection and occupancy share the same camera-to-BEV infrastructure"
+   ],
+   "FlashOcc": [
+    "Stay 2D to the end: 2D convolutions instead of 3D convolutions, channel-to-height instead of a 3D-Conv head",
+    "View transform to BEV, with optional temporal fusion",
+    "A 2D BEV map with C·Z channels, reshaped into C×X×Y×Z by a zero-parameter reshape",
+    "None: semantic occupancy (a CenterHead is easy to branch off)",
+    "'Fast and memory efficient'; no 3D-Conv, no voxel-level feature, no transformer module; plug-and-play"
+   ],
+   "Panoptic-FlashOcc": [
+    "FlashOcc plus a centerness head inspired by Panoptic-DeepLab",
+    "Same as FlashOcc",
+    "The same 2D BEV map; semantic occupancy from channel-to-height",
+    "Centre heatmap and centre regression heads in 2D BEV; each 'thing' voxel is assigned to the nearest instance centre",
+    "The panoptic processing has no learnable parameters: 'almost zero computational overhead during training'"
+   ],
+   "PanoOcc": [
+    "Attack 3D directly with voxel queries; one unified representation for dense semantics and instances",
+    "Top-down: coarse voxel queries with self-attention and cross-attention to image features, instead of LSS",
+    "Voxel features, aligned and fused over time, upsampled by 3D deconvolution",
+    "Sparse instance path: active voxels are selected and pooled, DETR object queries detect objects, a refine module gives 3D instance masks",
+    "'Voxel queries remain memory intensive at high resolution'; cross-attention only at a very coarse resolution"
+   ]
+  }
+ },
+ {
+  "family": "Occupancy metrics",
+  "axes": [
+   "Measures",
+   "Question it answers",
+   "Weak spot"
+  ],
+  "items": {
+   "Voxel mIoU": [
+    "Semantic volume agreement: IoU_c = TP_c / (TP_c + FP_c + FN_c), counted voxel by voxel, averaged over occupied classes",
+    "'Does the network's predicted dense 3D volume perfectly overlap with the ground truth volume?'",
+    "Dense grid artifacts (small boundary shifts cost a lot); class imbalance; depends on the visibility mask"
+   ],
+   "geo-IoU": [
+    "Occupied vs free geometry: all objects count as one 'occupied' class",
+    "★ Is this space occupied or free, whatever the class?",
+    "Ignores semantic identity: it 'cannot tell a plastic bag from a concrete pillar'"
+   ],
+   "RayIoU": [
+    "Surface location along simulated LiDAR rays: right class and depth within δ ∈ {1, 2, 4 m} at the first visible surface",
+    "'If I shoot a laser from the car, does it hit the right object class at the right distance?'",
+    "Does not assess hidden volume: the inside of a truck, the space behind a wall"
+   ],
+   "tail-IoU": [
+    "Rare/thin class macro average (traffic cones, debris, bicycles)",
+    "★ How well are the rare, thin or small classes predicted?",
+    "High variance; class definition matters"
+   ]
+  }
+ },
+ {
+  "family": "Occupancy losses",
+  "axes": [
+   "On the slide",
+   "What it is for"
+  ],
+  "items": {
+   "Weighted cross-entropy": [
+    "L_occ = −Σ_v w_v log p(y_v | I), with a weight w_v for each voxel",
+    "'Handles class imbalance and teacher confidence'"
+   ],
+   "Factorized geometry + semantics": [
+    "L = L_geo(1 − p_free, o_v) + λ L_sem(p(c | occ), q_v)",
+    "'Is something there?' and 'If something is there, what is it?'; it 'prevents uncertain classes from erasing occupancy'"
+   ],
+   "Lovász": [
+    "L_Lovász ≈ surrogate for 1 − IoU",
+    "'IoU-oriented losses optimize set overlap rather than independent voxel accuracy'"
+   ],
+   "Visibility masking": [
+    "w_v = 0 for unknown; w_v = w_free for ray-verified free",
+    "'Unknown-space masking is as important as the semantic loss.'"
+   ]
+  }
+ },
+ {
+  "family": "What the planner is handed: boxes, BEV, depth, occupancy",
+  "axes": [
+   "What it describes",
+   "What it misses",
+   "The slides' example"
+  ],
+  "items": {
+   "3D boxes": [
+    "Compact actors: cars, pedestrians, cyclists",
+    "Free space, occlusion, road topology, static structure; the real shape of irregular objects",
+    "Debris, construction zones, articulated buses; vehicles with protruding tails"
+   ],
+   "BEV map": [
+    "The world flattened into a 2D top-down plane",
+    "The height dimension (Z)",
+    "Overhanging branches, signs and bridges; hills and dips"
+   ],
+   "Depth map": [
+    "A surface along each camera ray, plus the empty cells in front of it",
+    "Unknown space, occlusion and dynamic obstacles",
+    "A grid filled from depth with no learning is 'weak by design'"
+   ],
+   "Occupancy": [
+    "Every 3D cell: free, occupied (with a class) or unknown",
+    "★ Dense and heavy; labels must be constructed; plain semantic occupancy does not separate instances",
+    "'occupied/free/unknown 3D cells for unstructured scenes'; best use: planning, occlusion, unknown obstacles"
+   ]
+  }
+ }
+]

@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>4.4 Foundation models for depth: DINOv2 and Depth Anything V2</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m4-4" data-path="m4/4-foundation-depth.html" data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 4</a> › Topic 4 of 4</p>
+<p class="kicker">Module 4 · Foundation depth · slides L16 p23 · L20 p29, p36–39 · L21 p6–17</p>
+<h1>Foundation models for depth: DINOv2 and Depth Anything V2</h1>
+<p class="subtitle">One network learns general image features with no labels. A second turns them into depth by letting a teacher label 62 million images.</p>
+
+<div class="fit">
+  <b class="hd">Where this fits</b>
+  <div class="flow"><span>3D scene</span><i>→</i><span>Camera projection</span><i>→</i><span>Image</span><i>→</i><span class="here">Depth network, pretrained on huge data</span><i>→</i><span>Depth map</span><i>→</i><span>Back to 3D</span></div>
+  <dl>
+    <dt>Builds on</dt><dd><a href="2-depth-types-gt-metrics.html">Relative vs metric depth</a> and the scale-and-shift-invariant loss. <a href="3-monodepth2.html">Monodepth2</a>: learning without depth labels.</dd>
+    <dt>Feeds</dt><dd>Depth for camera-to-BEV lifting in <a href="../m5/1-lss.html">Module 5</a>. DINOv2 is also the backbone of RF-DETR in <a href="../m1/6-rt-detr.html">Module 1</a>.</dd>
+    <dt>Why driving needs it</dt><dd>A depth model trained on one camera and city can fail on another. These models are built to transfer.</dd>
+  </dl>
+</div>
+
+<details class="layer" open>
+<summary><span class="ln">1</span>Big picture</summary>
+
+<p>A <strong>foundation model</strong> is trained once on a very large, varied dataset and then reused. <span class="tag add">added for intuition</span> The slides' phrase for MiDaS: "it turned single-image depth into a reusable visual prior." <span class="tag">L21 p7</span></p>
+<p>Depth Anything V2 has two parts. <span class="tag">L21 p14</span></p>
+<ul>
+  <li><strong>Encoder:</strong> a "DINOv2-style visual backbone supplies strong generic features." DINOv2 is trained with "no labels at all". <span class="tag">L16 p23</span></li>
+  <li><strong>Decoder:</strong> a "DPT-style dense head fuses multi-scale features back to pixels", giving one depth per pixel.</li>
+</ul>
+<p>The problem is data: real depth labels are sparse and noisy, while unlabeled real images are plentiful. <span class="tag add">added for intuition</span> The answer is a <strong>teacher–student</strong> recipe.</p>
+
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 64" role="img" aria-label="Depth Anything V2 recipe: synthetic labels, large teacher, pseudo labels, student models">
+    <g data-s="1"><rect class="d-box" x="2" y="10" width="154" height="44" rx="4"/><text class="d-text" x="79" y="29" text-anchor="middle">Synthetic labels</text><text class="d-small" x="79" y="45" text-anchor="middle">~595K clean dense depth</text></g>
+    <path class="d-line" d="M156 32h20"/>
+    <g data-s="2"><rect class="d-box" x="176" y="10" width="154" height="44" rx="4"/><text class="d-text" x="253" y="29" text-anchor="middle">Large teacher</text><text class="d-small" x="253" y="45" text-anchor="middle">fine details, robustness</text></g>
+    <path class="d-line" d="M330 32h20"/>
+    <g data-s="3"><rect class="d-box" x="350" y="10" width="154" height="44" rx="4"/><text class="d-text" x="427" y="29" text-anchor="middle">Pseudo labels</text><text class="d-small" x="427" y="45" text-anchor="middle">62M+ real unlabeled images</text></g>
+    <path class="d-line" d="M504 32h20"/>
+    <g data-s="4"><rect class="d-box" x="524" y="10" width="154" height="44" rx="4"/><text class="d-text" x="601" y="29" text-anchor="middle">Student models</text><text class="d-small" x="601" y="45" text-anchor="middle">small / base / large</text></g>
+  </svg>
+  <div class="step" data-label="Synthetic labels"><h4>1. Start from rendered images</h4><p>About 595K synthetic images with "clean dense depth": every pixel has an exact label, unlike LiDAR's 4–5%. "Synthetic labels avoid noisy real depth."</p></div>
+  <div class="step" data-label="Teacher"><h4>2. Train one large teacher on them</h4><p>The synthetic labels train a large teacher, which supplies "fine details and robustness".</p></div>
+  <div class="step" data-label="Pseudo labels"><h4>3. The teacher labels real images</h4><p>It predicts depth for "62M+ real unlabeled images". Those predictions are <em>pseudo labels</em>: labels made by a model, not a sensor. "Pseudo-labels transfer to real imagery."</p></div>
+  <div class="step" data-label="Students"><h4>4. Students learn from the pseudo labels</h4><p>Student models (small, base, large) train on the teacher's output. Slide formula: "D_student &lt;- T_large(I_real), with synthetic metric depth anchoring the teacher".</p></div>
+</div>
+<p>"The central bet is that better pseudo labels beat collecting perfect dense real labels." <span class="tag">L21 p14</span> The result is <strong>relative</strong> depth: "sharp, robust, efficient". <span class="tag">L21 p17</span></p>
+
+<div class="q" data-correct="f" data-id="50275d9">
+  <p class="prompt">Depth Anything V2's student models are trained mainly on real images labelled with LiDAR depth.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. The real images are unlabelled. Their depth comes from the teacher (pseudo labels); the teacher itself learned from synthetic images.</div>
+</div>
+
+<div class="q" data-correct="t" data-id="e17b9d4">
+  <p class="prompt">DINOv2 is trained without any human labels.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. "No labels at all — so the features are not tied to COCO's 80 classes. That is what transfers."</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">2</span>How it works</summary>
+
+<h3>How DINOv2 learns features with no labels</h3>
+<p>Two copies of one network, a <strong>student</strong> and a <strong>teacher</strong>, look at different crops of the same image. The student is trained to give the same answer as the teacher. <span class="tag">L21 p8–11</span></p>
+
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 190" role="img" aria-label="DINOv2 training: global and local crops, teacher and student networks, softmax, cross-entropy loss, EMA update">
+    <g data-s="1">
+      <rect class="d-box" x="4" y="72" width="70" height="44" rx="4"/><text class="d-text" x="39" y="99" text-anchor="middle">image</text>
+      <rect class="d-box" x="112" y="24" width="132" height="44" rx="4"/><text class="d-text" x="178" y="43" text-anchor="middle">global crops</text><text class="d-small" x="178" y="59" text-anchor="middle">&gt; 50% of the image</text>
+      <rect class="d-box" x="112" y="120" width="132" height="44" rx="4"/><text class="d-text" x="178" y="139" text-anchor="middle">local crops</text><text class="d-small" x="178" y="155" text-anchor="middle">&lt; 50% of the image</text>
+    </g>
+    <path class="d-line" d="M74 86L112 52M74 102L112 136"/>
+    <path class="d-line" d="M244 46H292M244 142H292M244 54L292 132"/>
+    <g data-s="2">
+      <rect class="d-box" x="292" y="24" width="112" height="44" rx="4"/><text class="d-text" x="348" y="43" text-anchor="middle">Teacher</text><text class="d-small" x="348" y="59" text-anchor="middle">global crops only</text>
+      <rect class="d-box" x="292" y="120" width="112" height="44" rx="4"/><text class="d-text" x="348" y="139" text-anchor="middle">Student</text><text class="d-small" x="348" y="155" text-anchor="middle">all crops</text>
+    </g>
+    <path class="d-line" d="M404 46H440M404 142H440"/>
+    <g data-s="3">
+      <rect class="d-box" x="440" y="24" width="112" height="44" rx="4"/><text class="d-text" x="496" y="43" text-anchor="middle">softmax</text><text class="d-small" x="496" y="59" text-anchor="middle">temperature τ_t</text>
+      <rect class="d-box" x="440" y="120" width="112" height="44" rx="4"/><text class="d-text" x="496" y="139" text-anchor="middle">softmax</text><text class="d-small" x="496" y="155" text-anchor="middle">temperature τ_s</text>
+    </g>
+    <path class="d-line" d="M552 46L600 78M552 142L600 110"/>
+    <g data-s="4"><rect class="d-box" x="600" y="72" width="76" height="44" rx="4"/><text class="d-text" x="638" y="91" text-anchor="middle">cross-</text><text class="d-text" x="638" y="107" text-anchor="middle">entropy</text></g>
+    <g data-s="5">
+      <path class="d-accent" d="M348 120V68M348 68l-5 9M348 68l5 9"/>
+      <text class="d-acc-text" x="356" y="98">EMA of weights</text>
+      <text class="d-small" x="348" y="182" text-anchor="middle">backprop updates the student</text>
+    </g>
+    <g data-s="6"><text class="d-acc-text" x="496" y="14" text-anchor="middle">centering + sharpening</text></g>
+  </svg>
+  <div class="step" data-label="Crops"><h4>1. Multi-crop</h4><p>One image is augmented into several views: "Global Crops" (large, covering &gt;50% of the image) and "Local Crops" (zoomed-in details, &lt;50%).</p></div>
+  <div class="step" data-label="Forward"><h4>2. Asymmetric forward pass</h4><p>Two networks "with identical architectures". The teacher "strictly receives only the Global Crops". The student "receives all crops".</p></div>
+  <div class="step" data-label="Distributions"><h4>3. Features become distributions</h4><p>Each output embedding is turned into a probability distribution over its feature dimensions by "a softmax function adjusted by a temperature parameter".</p></div>
+  <div class="step" data-label="Loss"><h4>4. Cross-entropy, strictly cross-view</h4><p>The student is penalized when its distribution differs from the teacher's, on <em>different crops</em> of the same image.</p><ul><li><strong>Local-to-global:</strong> "part-to-whole reasoning (e.g., seeing a tire and outputting the features of a whole car)".</li><li><strong>Global-to-global:</strong> robustness to "color shifts or flips".</li></ul></div>
+  <div class="step" data-label="Updates"><h4>5. Asymmetric updates</h4><p>The student learns by backpropagation. The teacher "does not use backpropagation": its weights are an Exponential Moving Average (EMA) of the student's, so it stays "a stable, slowly evolving guide".</p></div>
+  <div class="step" data-label="Collapse"><h4>6. Collapse prevention</h4><p>The trivial solution: both networks "output the exact same constant vector for every image". Two operations on the teacher's outputs prevent it: <strong>centering</strong> and <strong>sharpening</strong>. Try them below.</p></div>
+</div>
+
+<div class="demo">
+  <b class="hd">Demo: centering and sharpening the teacher's output</b>
+  <div class="ctl">
+    <span class="seg" id="co-c"><button data-v="on" class="on">Centering on</button><button data-v="off">Centering off</button></span>
+    <label>Teacher temperature τ_t <input type="range" id="co-t" min="0" max="6" value="1" step="1"></label>
+  </div>
+  <canvas id="co"></canvas>
+  <p class="read" id="co-read"></p>
+  <p class="note">A useful target is confident and differs from image to image. Without centering, one dimension wins for every image. With centering but a high temperature, every image gets a flat distribution. <span class="tag add">toy</span> Three images, six feature dimensions, fixed invented logits; the centre is their batch mean. Real collapse develops during training.</p>
+</div>
+
+<h3>DPT: from transformer tokens back to a dense map</h3>
+<p>A Vision Transformer (ViT) gives "global context" with a "massive receptive field right from the first layer, unlike traditional CNNs". <span class="tag">L21 p6</span> But it outputs a flat list of tokens. DPT rebuilds an image-shaped prediction. <span class="tag">L20 p36–39</span></p>
+<div class="scroll"><table>
+  <tr><th>DPT stage</th><th>What it does</th></tr>
+  <tr><td>Tokenize</td><td>Non-overlapping patches + linear projection (DPT-Base, DPT-Large), or a ResNet-50 (DPT-Hybrid). Add positional embeddings and a "readout token"</td></tr>
+  <tr><td>Transformer</td><td>Tokens are tapped "at four different stages"</td></tr>
+  <tr><td>Reassemble</td><td>Turns tokens back into "an image-like 2D spatial feature map" at 1/s of the input resolution</td></tr>
+  <tr><td>Fusion</td><td>Combines deep semantic features with fine early ones; each block upsamples by 2</td></tr>
+  <tr><td>Head</td><td>Task-specific: here, depth per pixel</td></tr>
+</table></div>
+
+<h3>Two teacher–student schemes, not one</h3>
+<div class="compare" data-title="Pick two" data-a="DINOv2" data-b="Depth Anything V2">
+<script type="application/json">
+{"axes":["What the teacher is","What the student matches","Labels used","What comes out"],
+ "items":{
+  "DINOv2":["A copy of the student with identical architecture; its weights are an EMA of the student's","The teacher's output distribution for a different crop of the same image (cross-entropy)","None at all","General visual features (an encoder), not depth"],
+  "Depth Anything V2":["A separate large depth model, trained first on ~595K synthetic images","The teacher's depth predictions (pseudo labels) on 62M+ real unlabeled images","Synthetic depth for the teacher; no real depth labels for the student","A relative depth map from small, base and large student models"],
+  "Monodepth2 (for contrast)":["No teacher: DepthNet and PoseNet train together","Nothing is matched to a teacher; a frame is rebuilt from its neighbours and compared with the real frame","None: video only","Depth correct only up to one global factor"]}}
+</script>
+</div>
+<p class="caption"><span class="tag add">my inference</span> The side-by-side is assembled from L21 p8–14 and L20 p30; the slides do not tabulate it.</p>
+
+<div class="drill order" data-answer="Labelled images (synthetic for V2)|Train the teacher|Teacher pseudo-labels real images|Train the student, with strong perturbation|Metric fine-tune">
+  <p class="prompt"><strong>Rebuild the Depth Anything pipeline.</strong> Tap the stages in order.</p>
+</div>
+
+<div class="q" data-correct="c" data-id="a759f3d">
+  <p class="prompt">How are the DINOv2 teacher's weights updated?</p>
+  <div class="opts">
+    <button data-opt="a">By backpropagation on the cross-entropy loss</button>
+    <button data-opt="b">They are frozen from the start</button>
+    <button data-opt="c">As an exponential moving average of the student's weights</button>
+    <button data-opt="d">By copying a network pretrained on ImageNet labels</button>
+  </div>
+  <div class="explain">Only the student uses backpropagation. The teacher follows it slowly through an EMA, which keeps the target stable.</div>
+</div>
+
+<div class="q" data-correct="a" data-id="5c0b017">
+  <p class="prompt">Which crops does each DINOv2 network receive?</p>
+  <div class="opts">
+    <button data-opt="a">Teacher: global crops only. Student: global and local crops</button>
+    <button data-opt="b">Teacher: local crops only. Student: global crops only</button>
+    <button data-opt="c">Both receive the same single crop</button>
+    <button data-opt="d">Teacher: all crops. Student: global crops only</button>
+  </div>
+  <div class="explain">The student must match the teacher's global view from a local crop: part-to-whole reasoning.</div>
+</div>
+
+<div class="q" data-correct="d" data-id="69bd8de">
+  <p class="prompt">In Depth Anything V2, what are the 62M+ real images used for?</p>
+  <div class="opts">
+    <button data-opt="a">Training the teacher with LiDAR depth</button>
+    <button data-opt="b">Training DINOv2 with class labels</button>
+    <button data-opt="c">Evaluating the students against ground truth</button>
+    <button data-opt="d">The teacher pseudo-labels them, and the students train on those labels</button>
+  </div>
+  <div class="explain">The teacher is trained on synthetic labels. The real images have no labels until the teacher provides them.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">3</span>Exam detail</summary>
+
+<h3>DINOv2: the two collapse fixes, and the facts slide</h3>
+<div class="formula">centre update:   c ← m · c + (1 − m) · (1/B) Σᵢ g_t(xᵢ)
+teacher output:  P_t(x)⁽ⁱ⁾ = exp((g_t(x)⁽ⁱ⁾ − cᵢ) / τ_t)
+                 divided by  Σₖ exp((g_t(x)⁽ᵏ⁾ − cₖ) / τ_t)</div>
+<div class="scroll"><table>
+  <tr><th></th><th>What it does</th><th>Collapse it prevents</th></tr>
+  <tr><td><strong>Centering</strong></td><td>Subtracts a centre c from the teacher's logits g_t(x) before the softmax. c is "not a learned parameter"; it is an EMA of the teacher's outputs over each batch of B images</td><td>"A single feature dimension dominates all others"</td></tr>
+  <tr><td><strong>Sharpening</strong></td><td>A low teacher temperature: "τ_s might be set to 0.1, while τ_t is lowered to 0.04". The output becomes "peakier"</td><td>"A completely uniform, flat distribution"</td></tr>
+</table></div>
+<p><span class="tag">L21 p10–11</span> From the earlier DINOv2 slide: <span class="tag">L16 p23</span></p>
+<ul>
+  <li>Two losses: image-level <strong>DINO</strong> (student CLS output matches the EMA teacher) and patch-level <strong>iBOT</strong> ("mask patches for the student only; predict the teacher's patch features → dense-task quality").</li>
+  <li>Data: LVD-142M, "142 M web images". Models: "ViT-g/14 with 1.1 B params trained first; ViT-S/B/L distilled from it."</li>
+</ul>
+
+<h3>Depth Anything: three ingredients</h3>
+<div class="formula">(s, t) = arg min Σᵢ (s · d̂ᵢ + t − dᵢ*)²
+L_ssi  = (1/M) Σᵢ | s · d̂ᵢ + t − dᵢ* |
+L_feat = 1 − (1/HW) Σᵢ cos(fᵢ, fᵢ^DINOv2)
+d_metric = d_canonical · f / f_canonical</div>
+<ul>
+  <li><strong>Scale-shift-invariant loss</strong> (relative depth): "lets you train on any dataset (stereo, SfM, LiDAR, synthetic) whose depth units disagree." Here d* is the label.</li>
+  <li><strong>Feature alignment</strong> with a frozen DINOv2: "keep the semantics of a frozen encoder". cos is cosine similarity between the model's feature fᵢ and DINOv2's.</li>
+  <li><strong>Metric scale from the focal length</strong> f: "focal length resolves scale". "Relative depth needs a scale: from intrinsics, a few LiDAR points, or multi-view geometry." <span class="tag">L21 p13</span></li>
+  <li>The student trains under "strong perturbations (like color jitter, blur, and CutMix)". <span class="tag">L21 p12</span></li>
+</ul>
+<p class="aside"><span class="tag add">added precision</span> Two slides give different teacher data: "Labelled mix, 1.5 M images" for "models like Depth Anything" (L21 p12) and "~595K" synthetic labels for V2 (L21 p14). The 62 M pseudo-labelled images appear on both. If asked about V2, use the synthetic figure.</p>
+
+<h3>The model ladder</h3>
+<div class="compare" data-title="Pick two models" data-a="Depth-Anything-V2" data-b="DA-V2-Metric-Outdoor">
+<script type="application/json">
+{"axes":["Depth type","Core idea","Strength or limit the slides give"],
+ "items":{
+  "MiDaS / DPT":["Relative","ViT/CNN dense-prediction model trained on many mixed datasets, with a scale-and-shift invariant loss","Robust relative geometry across many domains; 'not a calibrated metric sensor by itself'"],
+  "Depth-Anything-V2":["Relative","DINOv2 + DPT, synthetic labels, 62M+ pseudo-labeled real images","'Sharp, robust, efficient'; a 'great pretraining / pseudo-label source'"],
+  "ZoeDepth-KITTI":["Metric","Relative pretraining plus a metric bin head and domain-specific metric tuning","Makes 'the relative-to-metric transition explicit'; KITTI tuning 'does not guarantee cross-domain driving robustness'"],
+  "DA-V2-Metric-Outdoor":["Metric","Depth-Anything-V2 encoder with a simple DPT metric head, fine-tuned on Virtual KITTI 2 (synthetic outdoor); 0–80 m output","Open weights, simple API; but synthetic-to-real mismatch, camera intrinsics, long-range scale and temporal jitter 'still need driving-specific validation'"]}}
+</script>
+</div>
+<p><span class="tag">L20 p29 · L21 p7, p15–16</span> "This ladder moves from robust ordering to metric outdoor geometry. The stronger foundation encoder matters, but calibration and domain still decide whether it helps driving."</p>
+<div class="formula">MiDaS:     L = Σₖ λₖ · Lₖ(D̂, Dₖ)          k = dataset, λₖ = its weight
+ZoeDepth:  D(u, v) = Σᵢ pᵢ(u, v) · cᵢ      cᵢ = learned metric depth centres</div>
+<p>ZoeDepth's head "predicts a distribution over learned metric depth centers". "The bin idea reappears in LSS/BEVDepth style camera-to-BEV lifting." <span class="tag">L21 p15</span> And overall: "Current SOTA is a set of fronts, not one winner." <span class="tag">L21 p17</span></p>
+
+<div class="drill sort" data-bins="DINOv2|Depth Anything V2">
+  <p class="prompt"><strong>Sort them.</strong> Which model does each belong to?</p>
+  <span data-bin="DINOv2" data-why="The teacher's weights follow the student's by EMA.">EMA teacher</span>
+  <span data-bin="Depth Anything V2" data-why="The large teacher labels 62M+ real images.">Pseudo labels on unlabeled real images</span>
+  <span data-bin="DINOv2" data-why="Applied to the teacher's outputs to prevent collapse.">Centering and sharpening</span>
+  <span data-bin="Depth Anything V2" data-why="~595K clean dense depth images train the teacher.">Synthetic depth labels</span>
+  <span data-bin="DINOv2" data-why="Teacher sees global crops; student sees all.">Global and local crops</span>
+  <span data-bin="Depth Anything V2" data-why="The decoder that turns tokens into a dense map.">DPT-style dense head</span>
+  <span data-bin="DINOv2" data-why="It is the encoder; depth needs a decoder on top.">Outputs features, not depth</span>
+</div>
+
+<div class="q written" data-id="5d4b801">
+  <p class="prompt">A team wants camera depth that works across cities and cameras without collecting LiDAR labels in each one.</p>
+  <div class="part">
+    <p class="pp">(a) Explain how DINOv2 is trained without labels, including how collapse is prevented.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Student and teacher with identical architecture see different crops of one image; teacher gets global crops only, student gets all</li>
+      <li>Student is trained by cross-entropy to match the teacher's output distribution (cross-view)</li>
+      <li>Student updated by backpropagation; teacher is an EMA of the student's weights</li>
+      <li>Centering (stops one dimension dominating) and sharpening (low teacher temperature, stops a uniform output)</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Explain the Depth Anything V2 training recipe and what each stage contributes.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>A large teacher is trained on synthetic images with clean dense depth (~595K)</li>
+      <li>The teacher pseudo-labels 62M+ real unlabeled images</li>
+      <li>Student models (small/base/large) train on the pseudo labels</li>
+      <li>Synthetic labels avoid noisy real depth; pseudo labels transfer to real imagery. Or: DINOv2-style encoder + DPT-style decoder</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Why is the result not yet enough for driving, and what closes the gap?</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>The output is relative depth: sharp and robust, but not metres</li>
+      <li>It needs a scale: from intrinsics (focal length), a few LiDAR points, or multi-view geometry</li>
+      <li>Or a metric head / fine-tune (ZoeDepth bins, DA-V2-Metric-Outdoor), which is domain- and camera-dependent</li>
+    </ul>
+  </div>
+  <div class="explain">The pattern across this module: relative depth generalizes, metric depth needs calibration. Foundation models push the first as far as possible, then add the second as a small last step.</div>
+</div>
+</details>
+
+<div class="dots">
+  <b class="hd">Connect the dots</b>
+  <ul>
+    <li><strong>DINOv2 as a backbone</strong> also sits inside RF-DETR: see <a href="../m1/6-rt-detr.html">RT-DETR and RF-DETR</a>. <span class="tag add">added precision</span> It is not the DINO detector of <a href="../m1/5-dn-detr-dino.html">Module 1</a>; the names only coincide.</li>
+    <li><strong>Depth bins</strong> (ZoeDepth) return as the per-pixel depth distribution of <a href="../m5/1-lss.html">LSS</a> and <a href="../m5/2-bevdet-bevdepth.html">BEVDepth</a>.</li>
+    <li><strong>Scale-and-shift invariance</strong> is the relative-depth loss of <a href="2-depth-types-gt-metrics.html">topic 2</a>, reused here to mix datasets.</li>
+    <li><strong>Three ways to avoid depth labels:</strong> rebuild video frames (<a href="3-monodepth2.html">Monodepth2</a>), match crops (DINOv2), copy a teacher (Depth Anything V2).</li>
+  </ul>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="3-monodepth2.html">← Monodepth2</a><a href="quiz.html">Next: Module 4 quiz →</a></nav>
+
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  // ---- centering and sharpening ----
+  // Toy teacher logits: a part shared by every image (dimension 1 is large) plus a small image-specific part.
+  var SHARED = [3, 0, 0, 0, 0, 0];
+  var OWN = [
+    [0.00, 0.30, 0.05, 0.10, 0.02, 0.08],
+    [0.05, 0.04, 0.32, 0.08, 0.10, 0.02],
+    [0.02, 0.08, 0.06, 0.03, 0.30, 0.12]
+  ];
+  var TAUS = [0.02, 0.04, 0.07, 0.1, 0.2, 0.5, 1];
+  var K = 6, cv = document.getElementById("co"), ts = document.getElementById("co-t"), read = document.getElementById("co-read"), centring = "on";
+  function probs() {
+    var tau = TAUS[+ts.value], logits = OWN.map(function (o) { return o.map(function (v, k) { return v + SHARED[k]; }); });
+    var c = [];
+    for (var k = 0; k < K; k++) c[k] = centring === "on" ? (logits[0][k] + logits[1][k] + logits[2][k]) / 3 : 0;
+    return logits.map(function (l) {
+      var e = l.map(function (v, k) { return (v - c[k]) / tau; }), mx = Math.max.apply(null, e), s = 0;
+      e = e.map(function (v) { var x = Math.exp(v - mx); s += x; return x; });
+      return e.map(function (x) { return x / s; });
+    });
+  }
+  var redraw = FG.canvas(cv, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule");
+    var P = probs(), narrow = w < 460, cols = narrow ? 1 : 3, pw = w / cols, ph = narrow ? h / 3 : h;
+    ctx.textBaseline = "middle";
+    P.forEach(function (p, i) {
+      var x0 = (narrow ? 0 : i * pw) + 14, y0 = (narrow ? i * ph : 0) + 24, bw = (pw - 28) / K, bh = ph - 24 - 26;
+      var top = p.indexOf(Math.max.apply(null, p));
+      ctx.font = "12px sans-serif"; ctx.textAlign = "left"; ctx.fillStyle = mu;
+      ctx.fillText("image " + (i + 1) + ": peak on dimension " + (top + 1), x0, y0 - 12);
+      ctx.strokeStyle = rule; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x0, y0 + bh + 0.5); ctx.lineTo(x0 + bw * K, y0 + bh + 0.5); ctx.stroke();
+      p.forEach(function (v, k) {
+        var bhh = Math.max(1, v * (bh - 14));
+        ctx.fillStyle = k === top ? ac : mu; ctx.fillRect(x0 + k * bw + 3, y0 + bh - bhh, bw - 6, bhh);
+        ctx.font = "11px sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = mu; ctx.fillText(k + 1, x0 + k * bw + bw / 2, y0 + bh + 11);
+        if (k === top) { ctx.fillStyle = fg; ctx.fillText(Math.round(v * 100) + "%", x0 + k * bw + bw / 2, y0 + bh - bhh - 8); }
+      });
+    });
+    var tops = P.map(function (p) { return p.indexOf(Math.max.apply(null, p)); }), peak = Math.min.apply(null, P.map(function (p) { return Math.max.apply(null, p); }));
+    var same = tops[0] === tops[1] && tops[1] === tops[2];
+    read.textContent = "Centering " + centring + ", τ_t = " + TAUS[+ts.value] + ".  " +
+      (same ? "All three images peak on dimension " + (tops[0] + 1) + ": one dimension dominates, and the target says nothing about the image."
+        : peak < 0.3 ? "Each image's distribution is nearly flat (largest bar " + Math.round(peak * 100) + "%; uniform would be 17%): close to uniform collapse."
+        : "Each image peaks on a different dimension (smallest peak " + Math.round(peak * 100) + "%): a confident, image-specific target.");
+  }, function (w) { return w < 460 ? 1.25 : 0.36; });
+  ts.addEventListener("input", redraw);
+  FG.seg(document.getElementById("co-c"), function (v) { centring = v; redraw(); });
+});
+</script>
+</body>
+</html>

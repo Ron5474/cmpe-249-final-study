@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5.3 DETR3D, PETR and StreamPETR</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m5-3" data-path="m5/3-detr3d-petr.html" data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 5</a> › Topic 3 of 7</p>
+<p class="kicker">Module 5 · Multi-camera BEV · slides L21 p37–39 · L22 p10, 12, 14, 16–30</p>
+<h1>DETR3D, PETR and StreamPETR</h1>
+<p class="subtitle">Top-down: start from a few guesses in 3D and fetch image evidence for each one.</p>
+
+<div class="fit">
+  <b class="hd">Where this fits</b>
+  <div class="flow"><span>Cameras</span><i>→</i><span>Image features</span><i>→</i><span class="here">3D queries fetch features</span><i>→</i><span>Decoder</span><i>→</i><span>3D boxes</span></div>
+  <dl>
+    <dt>Builds on</dt><dd><a href="../m1/4-detr-hungarian.html">DETR</a>: object queries and Hungarian matching. <a href="../m4/1-projective-geometry.html">Camera projection</a>: from a 3D point to a pixel.</dd>
+    <dt>Feeds</dt><dd><a href="4-bevformer.html">BEVFormer</a>, which puts one query on every BEV cell. <a href="../m6/1-uniad.html">UniAD</a>, where queries are carried through time to track agents.</dd>
+    <dt>Why driving needs it</dt><dd>"Building a 200×200 dense BEV grid is memory intensive, especially when 90% of the grid is empty road or air." Sparse queries spend the computation on objects.</dd>
+  </dl>
+</div>
+
+<details class="layer" open>
+<summary><span class="ln">1</span>Big picture</summary>
+
+<h3>Turn the direction around</h3>
+<p>Lift-splat pushes every pixel up into 3D. The query-based line goes the other way: "let 3D queries fetch image evidence instead of lifting every pixel". <span class="tag">L22 p10</span> The outline calls this direction <strong>top-down</strong>.</p>
+
+<h3>What a query is</h3>
+<p>A <strong>query</strong> is a learnable vector, as in <a href="../m1/4-detr-hungarian.html">DETR</a>: "a learnable 'guess' about where an object might be". The model has a "fixed, sparse set" of them ("e.g., N = 900"). Each one ends as a box or as "no object". <span class="tag">L22 p16, p18</span></p>
+
+<h3>Three models, three ways to connect a query to the images</h3>
+<ul>
+  <li><strong>DETR3D:</strong> "Query → 3D reference point → project into each camera → bilinear-sample features → refine."</li>
+  <li><strong>PETR:</strong> "Add 3D position embedding of frustum points to image features → global cross-attention is 3D-aware."</li>
+  <li><strong>StreamPETR:</strong> "propagate top-K object queries frame to frame (memory queue)." <span class="tag">L22 p10</span></li>
+</ul>
+
+<div class="demo">
+  <b class="hd">Demo: DETR3D projects one reference point</b>
+  <canvas id="rp"></canvas>
+  <div class="ctl">
+    <label>Direction (°, left is positive) <input type="range" id="rp-dir" min="-180" max="180" value="27" step="1"></label>
+    <label>Distance (m) <input type="range" id="rp-dist" min="4" max="23" value="12.5" step="0.5"></label>
+  </div>
+  <div class="ctl">
+    <button id="rp-a">On the car</button>
+    <button id="rp-b">Same direction, too far</button>
+    <button id="rp-c">Empty road</button>
+  </div>
+  <div class="legend">
+    <span><i style="background:var(--accent)"></i>reference point, and where it projects in an image</span>
+    <span><i style="background:none;border:2px solid var(--fg)"></i>the car, from above and in each image</span>
+  </div>
+  <p class="read" id="rp-read"></p>
+  <p class="note">Top: the scene from above with six cameras. Bottom: each camera's image as a strip, left to right. A camera samples a feature only if the point falls inside its view.</p>
+  <p class="note"><span class="tag add">how this toy is simplified</span> Flat world, height ignored, all cameras at the car's centre, invented fields of view. <span class="tag add">my inference</span> "Too far" still samples car pixels: one pixel cannot tell distance. The slides' phrase is "camera-only depth is hard". <span class="tag">L22 p20</span></p>
+</div>
+
+<div class="q" data-correct="f" data-id="07f9659">
+  <p class="prompt">DETR3D lifts every image pixel into 3D with a depth distribution before its queries look at the features.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. That is lift-splat. "DETR3D does the reverse": it projects each query's 3D reference point into the images and samples there.</div>
+</div>
+
+<div class="q" data-correct="t" data-id="e0362dd">
+  <p class="prompt">When a DETR3D reference point is visible in two overlapping cameras, the two sampled features are combined into one feature for that query.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. They "are averaged or summed to create a single aggregated feature vector" for the query. <span class="tag">L22 p16</span></div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">2</span>How it works</summary>
+
+<h3>DETR3D, one query at a time</h3>
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 122" role="img" aria-label="DETR3D loop: query, 3D reference point, projection into cameras, feature sampling, decoder update, set loss">
+    <g data-s="1"><rect class="d-box" x="2" y="6" width="118" height="46" rx="4"/><text class="d-text" x="61" y="26" text-anchor="middle">Query</text><text class="d-small" x="61" y="42" text-anchor="middle">→ 3D reference point</text><text class="d-small" x="61" y="70" text-anchor="middle">(x, y, z) per query</text></g>
+    <path class="d-line" d="M120 29h22"/>
+    <g data-s="2"><rect class="d-box" x="142" y="6" width="118" height="46" rx="4"/><text class="d-text" x="201" y="26" text-anchor="middle">Project</text><text class="d-small" x="201" y="42" text-anchor="middle">into each camera</text><text class="d-small" x="201" y="70" text-anchor="middle">a pixel per camera</text></g>
+    <path class="d-line" d="M260 29h22"/>
+    <g data-s="3"><rect class="d-box" x="282" y="6" width="118" height="46" rx="4"/><text class="d-text" x="341" y="26" text-anchor="middle">Sample</text><text class="d-small" x="341" y="42" text-anchor="middle">image features</text><text class="d-small" x="341" y="70" text-anchor="middle">one feature per query</text></g>
+    <path class="d-line" d="M400 29h22"/>
+    <g data-s="4"><rect class="d-box" x="422" y="6" width="118" height="46" rx="4"/><text class="d-text" x="481" y="26" text-anchor="middle">Decoder</text><text class="d-small" x="481" y="42" text-anchor="middle">update the query</text><text class="d-small" x="481" y="70" text-anchor="middle">better reference point</text></g>
+    <path class="d-line" d="M540 29h22"/>
+    <g data-s="5"><rect class="d-box" x="562" y="6" width="116" height="46" rx="4"/><text class="d-text" x="620" y="26" text-anchor="middle">Set loss</text><text class="d-small" x="620" y="42" text-anchor="middle">Hungarian matching</text><text class="d-small" x="620" y="70" text-anchor="middle">one query per object</text></g>
+    <path class="d-dash" d="M481 78v16H61V80"/><path class="d-dash" style="stroke-dasharray:none" d="M55 88l6-8 6 8"/>
+    <text class="d-small" x="271" y="112" text-anchor="middle">repeated in every decoder layer</text>
+  </svg>
+  <div class="step" data-label="Query"><h4>Query → 3D reference point</h4><p>Each query is "a high-dimensional feature vector that represents a potential 3D object". "A neural network sub-module predicts a 3D reference point c<sub>i</sub> = (x<sub>i</sub>, y<sub>i</sub>, z<sub>i</sub>) in the ego-vehicle's 3D coordinate system."</p><p>Shapes: queries (Nq, C) means Nq vectors of C numbers. Reference points (B, Nq, 3) means, for each of B scenes and each query, three coordinates. <span class="tag">L22 p16, p19</span></p></div>
+  <div class="step" data-label="Project"><h4>Project into each camera</h4><p class="formula">[u v w]ᵀ = K_k · T_ego→cam_k · [x_i y_i z_i 1]ᵀ      u′ = u / w,  v′ = v / w</p><p>T moves the point from the car's frame into camera k's frame (extrinsics). K<sub>k</sub> turns it into pixel coordinates (intrinsics). Dividing by w is the perspective division. Result (B, Nq, K, 2): a pixel position for every query in every camera (here K counts cameras).</p><p>"Instead of projecting all the camera pixels into 3D space (which is computationally massive), DETR3D does the reverse." <span class="tag">L22 p16, p19–20</span></p></div>
+  <div class="step" data-label="Sample"><h4>Sample the image features</h4><p class="formula">f_{i,k} = F_k(u′, v′)</p><p>Read camera k's feature map F<sub>k</sub> at the projected pixel. "If a 3D point is visible in multiple overlapping cameras, their sampled features are averaged or summed to create a single aggregated feature vector f<sub>i</sub> for that query." <span class="tag">L22 p16</span></p></div>
+  <div class="step" data-label="Refine"><h4>The decoder updates the query</h4><p class="formula">q_i^(t+1) = Decoder( q_i^(t), Sample(F_cam, π(q_i^(t))) )</p><p>π is the projection. "If the features at that pixel look like a car, the decoder refines the 3D coordinates, guessing a more accurate bounding box for the next iteration." <span class="tag">L22 p18, p20</span></p></div>
+  <div class="step" data-label="Set loss"><h4>Hungarian matching, no NMS</h4><p>"Each ground truth object is claimed by exactly one query. All the other leftover queries are automatically assigned to a 'no-object' background class." So there are no duplicate boxes to remove: "No NMS required". Same idea as <a href="../m1/4-detr-hungarian.html">DETR</a>, with 3D boxes. <span class="tag">L22 p21</span></p></div>
+</div>
+
+<div class="drill order" data-answer="Learnable object query|Predict a 3D reference point|Project it into each camera|Sample image features there|Decoder refines the query|Hungarian matching to ground truth">
+  <p class="prompt"><strong>Rebuild DETR3D.</strong> Tap the steps in order.</p>
+</div>
+
+<h3>PETR: put the 3D position into the features</h3>
+<p>"PETR injects 3D coordinates into image features; DETR3D projects query reference points into cameras." <span class="tag">L22 p22</span></p>
+<div class="formula">PE_3D(u, v, d) = MLP( T_cam→ego · d · K⁻¹ [u, v, 1]ᵀ )
+F̂_k(u, v) = F_k(u, v) + PE3D(u, v)</div>
+<ul>
+  <li>"K⁻¹[u,v,1]ᵀ converts a 2D pixel into a camera ray."</li>
+  <li>"Multiplying by a sampled depth d turns that ray into a 3D point relative to the camera." The depths are "depth hypotheses (z sampled from a discrete depth range)".</li>
+  <li>"T<sub>cam→ego</sub> transforms that point into the vehicle's 3D coordinate system."</li>
+  <li>An MLP (a small network) turns these coordinates into an embedding, which is added to the pixel's feature.</li>
+</ul>
+<p>Then "each query attends to these 3D-aware image features across all views": plain global cross-attention, with no projection and no sampling step. <span class="tag">L22 p22, p24</span></p>
+
+<svg class="diagram" viewBox="0 0 680 236" role="img" aria-label="Three decoders compared: DETR uses 2D features with 2D position encoding, DETR3D projects reference points and samples, PETR uses 2D features with 3D position embedding">
+  <text class="d-text" x="2" y="34">(a) DETR</text>
+  <rect class="d-box" x="100" y="8" width="240" height="44" rx="4"/><text class="d-text" x="220" y="27" text-anchor="middle">2D image features</text><text class="d-small" x="220" y="43" text-anchor="middle">+ 2D position encoding</text>
+  <path class="d-line" d="M340 30h40"/>
+  <rect class="d-box" x="380" y="8" width="110" height="44" rx="4"/><text class="d-text" x="435" y="35" text-anchor="middle">Decoder</text>
+  <text class="d-small" x="435" y="66" text-anchor="middle">↑ object queries</text>
+  <path class="d-line" d="M490 30h40"/>
+  <rect class="d-box" x="530" y="8" width="148" height="44" rx="4"/><text class="d-text" x="604" y="35" text-anchor="middle">2D boxes</text>
+
+  <text class="d-text" x="2" y="112">(b) DETR3D</text>
+  <rect class="d-box" x="100" y="86" width="56" height="44" rx="4"/><text class="d-text" x="128" y="113" text-anchor="middle">Query</text>
+  <path class="d-line" d="M156 108h12"/>
+  <rect class="d-box" x="168" y="86" width="76" height="44" rx="4"/><text class="d-text" x="206" y="105" text-anchor="middle">3D ref.</text><text class="d-text" x="206" y="121" text-anchor="middle">point</text>
+  <path class="d-line" d="M244 108h12"/>
+  <rect class="d-box" x="256" y="86" width="108" height="44" rx="4" style="stroke:var(--accent);stroke-width:2.5"/><text class="d-acc-text" x="310" y="105" text-anchor="middle">project,</text><text class="d-acc-text" x="310" y="121" text-anchor="middle">sample 2D feat.</text>
+  <path class="d-line" d="M364 108h16"/>
+  <rect class="d-box" x="380" y="86" width="110" height="44" rx="4"/><text class="d-text" x="435" y="113" text-anchor="middle">Decoder</text>
+  <path class="d-line" d="M490 108h40"/>
+  <rect class="d-box" x="530" y="86" width="148" height="44" rx="4"/><text class="d-text" x="604" y="113" text-anchor="middle">3D boxes</text>
+
+  <text class="d-text" x="2" y="190">(c) PETR</text>
+  <rect class="d-box" x="100" y="164" width="240" height="44" rx="4" style="stroke:var(--accent);stroke-width:2.5"/><text class="d-text" x="220" y="183" text-anchor="middle">2D image features</text><text class="d-acc-text" x="220" y="199" text-anchor="middle">+ 3D position embedding</text>
+  <path class="d-line" d="M340 186h40"/>
+  <rect class="d-box" x="380" y="164" width="110" height="44" rx="4"/><text class="d-text" x="435" y="191" text-anchor="middle">Decoder</text>
+  <text class="d-small" x="435" y="222" text-anchor="middle">↑ object queries</text>
+  <path class="d-line" d="M490 186h40"/>
+  <rect class="d-box" x="530" y="164" width="148" height="44" rx="4"/><text class="d-text" x="604" y="191" text-anchor="middle">3D boxes</text>
+</svg>
+<p class="caption">The slide's three-way figure, redrawn. The highlighted box is where 3D enters. PETR looks like DETR with a different position code. <span class="tag">L22 p25</span></p>
+
+<h3>StreamPETR: carry the queries through time</h3>
+<p>"PETR only processes single frames — so temporal consistency is weak." StreamPETR keeps PETR's per-frame pipeline and adds a memory. <span class="tag">L22 p26–27</span></p>
+<svg class="diagram" viewBox="0 0 680 146" role="img" aria-label="StreamPETR: a memory queue of past object queries is ego-transformed and fed to a propagation transformer with the current image features; the top-K queries go back into the queue">
+  <path class="d-dash" d="M606 36V18H77v10"/><path class="d-dash" style="stroke-dasharray:none" d="M71 28l6 8 6-8"/>
+  <text class="d-small" x="341" y="12" text-anchor="middle">top-K foreground queries of this frame go into the queue</text>
+  <rect class="d-box" x="2" y="36" width="150" height="50" rx="4"/><text class="d-text" x="77" y="57" text-anchor="middle">Memory queue</text><text class="d-small" x="77" y="74" text-anchor="middle">past object queries (FIFO)</text>
+  <path class="d-line" d="M152 61h24"/>
+  <rect class="d-box" x="176" y="36" width="140" height="50" rx="4"/><text class="d-text" x="246" y="57" text-anchor="middle">Ego transform</text><text class="d-small" x="246" y="74" text-anchor="middle">into today's car frame</text>
+  <path class="d-line" d="M316 61h24"/>
+  <rect class="d-box" x="340" y="36" width="170" height="50" rx="4" style="stroke:var(--accent);stroke-width:2.5"/><text class="d-acc-text" x="425" y="57" text-anchor="middle">Propagation</text><text class="d-acc-text" x="425" y="74" text-anchor="middle">transformer</text>
+  <path class="d-line" d="M510 61h24"/>
+  <rect class="d-box" x="534" y="36" width="144" height="50" rx="4"/><text class="d-text" x="606" y="65" text-anchor="middle">Predictions</text>
+  <path class="d-line" d="M425 118V88"/><path class="d-line" d="M419 96l6-8 6 8"/>
+  <text class="d-small" x="425" y="134" text-anchor="middle">current image features (as in PETR) + initial queries</text>
+</svg>
+<ol>
+  <li>A <strong>memory queue</strong> (first in, first out) holds the top-K object queries of earlier frames.</li>
+  <li>They are "transformed into the current ego coordinate frame using the vehicle's pose".</li>
+  <li>In the propagation transformer, a query "can attend to both" the current frame's features and the aligned past.</li>
+</ol>
+
+<div class="q" data-correct="b" data-id="550f4ee">
+  <p class="prompt">What does PETR add to the image features?</p>
+  <div class="opts">
+    <button data-opt="a">A predicted depth distribution for every pixel</button>
+    <button data-opt="b">A 3D position embedding computed from each pixel's ray, sampled depths and the camera calibration</button>
+    <button data-opt="c">The BEV map of the previous frame</button>
+    <button data-opt="d">LiDAR depth labels projected into the image</button>
+  </div>
+  <div class="explain">F̂ = F + PE3D. The embedding encodes where in 3D the pixel's ray goes, so attention becomes 3D-aware. Option a is lift-splat, d is BEVDepth.</div>
+</div>
+
+<div class="q" data-correct="c" data-id="7f0e84c">
+  <p class="prompt">In DETR3D, where are the camera intrinsics and extrinsics used?</p>
+  <div class="opts">
+    <button data-opt="a">To create the learnable object queries</button>
+    <button data-opt="b">To build a depth distribution for each pixel</button>
+    <button data-opt="c">To project each query's 3D reference point into each camera image</button>
+    <button data-opt="d">To match predictions to ground truth</button>
+  </div>
+  <div class="explain">[u v w]ᵀ = K · T_ego→cam · [x y z 1]ᵀ. The queries are learned parameters, DETR3D has no depth distribution, and matching uses a cost on class and box.</div>
+</div>
+
+<div class="q" data-correct="a" data-id="d7e8ad5">
+  <p class="prompt">How does StreamPETR line up information from earlier frames with the current frame?</p>
+  <div class="opts">
+    <button data-opt="a">It transforms the stored entries into the current ego frame using the vehicle's pose</button>
+    <button data-opt="b">It runs the image backbone again on all past images</button>
+    <button data-opt="c">It builds a BEV map for every frame and warps the maps</button>
+    <button data-opt="d">It supervises depth with LiDAR in every frame</button>
+  </div>
+  <div class="explain">The slides: "achieves temporal alignment without BEV projection", and "instead of re-encoding all frames" it keeps a queue.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">3</span>Exam detail</summary>
+
+<h3>What sparse queries buy, and what they cost</h3>
+<div class="scroll"><table>
+  <tr><th></th><th>Slide wording</th></tr>
+  <tr><td><strong>Gain</strong></td><td>"Sparse queries allocate computation to objects rather than every BEV cell." DETR3D "entirely removes the need for dense Bird's-Eye View (BEV) grids, bounding box anchors, and Non-Maximum Suppression (NMS)."</td></tr>
+  <tr><td><strong>Cost</strong></td><td>"camera-only depth is hard." The network "has to implicitly learn how to guess the depth of an object based purely on 2D visual cues".</td></tr>
+  <tr><td><strong>DETR3D's problem</strong></td><td>"the predicted coordinates of reference point may not that accurate, making the sampled features out of the object region"</td></tr>
+  <tr><td><strong>Open problems</strong></td><td>"Reference-point quality and temporal identity become central design problems."</td></tr>
+  <tr><td><strong>Family row</strong></td><td>Object-centric queries (DETR3D / PETR / StreamPETR / Sparse4D): geometry "sparse 3D references", strength "streaming and scalable", risk "query initialization".</td></tr>
+</table></div>
+<p><span class="tag">L22 p14, p18, p20, p22, p25</span></p>
+
+<h3>Two ways to train a 3D detector</h3>
+<div class="scroll"><table>
+  <tr><th></th><th>Dense BEV head (<a href="2-bevdet-bevdepth.html">CenterHead</a>)</th><th>Object queries (this page)</th></tr>
+  <tr><td><strong>Slide's list</strong></td><td>"many spatial candidates", "local convolutional prior", "NMS often required"</td><td>"fixed sparse set", "global attention", "set-based matching"</td></tr>
+  <tr><td><strong>Loss</strong></td><td>L_dense = L_focal(H, Ĥ) + λ₁ L₁(b, b̂)</td><td>σ* = argmin_σ Σ C(y_i, ŷ_σ(i))</td></tr>
+</table></div>
+<div class="formula">C(ŷ_i, y_j) = λ_cls · CE(p_i, c_j) + λ_L1 · ‖b_i − b_j‖₁ + λ_iou · (1 − IoU_3D(b_i, b_j))</div>
+<p>σ* is the one-to-one assignment of queries to objects with the lowest total cost. The cost of pairing query i with object j adds a class term, a box-distance term and a 3D-overlap term. <span class="tag">L22 p12, p21</span></p>
+
+<h3>Side by side</h3>
+<div class="compare" data-title="Pick two" data-a="DETR3D" data-b="PETR">
+<script type="application/json">
+{"axes":["How a query gets image features","Where the 3D information enters","Time","Weakness on the slides"],
+ "items":{
+  "DETR":["Each object query interacts with the 2D features in the transformer decoder","Nowhere: 2D features with a 2D position encoding, 2D predictions","★ One image","Long training time"],
+  "DETR3D":["The 3D reference point predicted by the query is projected into each camera and used to sample the 2D features","In the projection: camera matrices link the 3D point to pixels","★ Single frame on the slides","The reference point may not be accurate, so sampled features fall outside the object region; camera-only depth is hard"],
+  "PETR":["Global cross-attention between the queries and 3D-aware image features; no explicit projection step","In the features: a 3D position embedding of frustum points is added to the image features","Single frame: struggles with velocity and with tracking through temporary occlusions","Temporal consistency is weak; the mapping from 3D coordinate to embedding is fixed, independent of image features"],
+  "StreamPETR":["As PETR in each frame; queries also attend to what the memory queue holds","★ 3D position embedding, as in PETR","Top-K object queries propagated frame to frame in a memory queue, aligned by an ego transform; no BEV projection","★ None stated on the slides"],
+  "PETRv2":["As PETR, with task-specific queries for detection, segmentation and lanes","A data-adaptive 3D position embedding (feature-guided position encoder)","Aligns the 3D coordinates of previous frames with the current frame","★ None stated on the slides"]}}
+</script>
+</div>
+<p>★ marks <span class="tag add">my reading</span> where the slides are silent. <span class="tag">L22 p10, p22–30, p36</span></p>
+
+<h3>Why time matters</h3>
+<ul>
+  <li>"Temporal context is the big lever for cameras: it gives depth cues (motion parallax) and velocity." <span class="tag">L22 p10</span></li>
+  <li>PETR "operates strictly on a single frame. Because it lacks historical context, it inherently struggles to estimate dynamic object properties like velocity" or to "track objects through temporary occlusions". <span class="tag">L22 p23</span></li>
+  <li>StreamPETR is "designed for online real-time 3D detection on video sequences", with the alignment below. <span class="tag">L22 p27</span></li>
+</ul>
+<div class="formula">F_{t−1}^{aligned} = Warp(F_{t−1}, EgoMotion)</div>
+<p><span class="tag add">added precision</span> One slide's text says StreamPETR keeps a "feature queue" of "previous frame features". The overview slide and the figure say the queue holds top-K <em>object queries</em>. Either wording should be accepted. <span class="tag">L22 p10, p26–27</span></p>
+
+<div class="aside"><span class="tag">adjacent, skim</span> <strong>PETRv2</strong> adds "explicit temporal modeling" by "aligning the 3D coordinates of previous frames with the current frame", makes the 3D position embedding "data-adaptive", and uses task-specific queries for detection, segmentation and lanes. <span class="tag">L22 p23, p28–30</span></div>
+
+<div class="q written" data-id="3436ed0">
+  <p class="prompt">A camera-only detector uses object queries instead of a lift-splat BEV map.</p>
+  <div class="part">
+    <p class="pp">(a) Describe how DETR3D gets image features for one query, and explain why it needs no NMS.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>The query predicts a 3D reference point in the ego frame</li>
+      <li>The point is projected into each camera with the intrinsics and extrinsics</li>
+      <li>Features are sampled at the projected pixels, averaged or summed over the cameras that see the point, and the decoder refines the query</li>
+      <li>Hungarian matching gives each ground-truth object exactly one query and the rest "no object", so there are no duplicates to suppress</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Compare PETR with DETR3D: where does the 3D information enter, and which DETR3D problem does PETR avoid?</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>DETR3D: 3D enters through the projection of reference points into the cameras, followed by sampling</li>
+      <li>PETR: a 3D position embedding (pixel ray × sampled depths, moved to the ego frame, through an MLP) is added to the image features</li>
+      <li>PETR's queries then use global cross-attention on 3D-aware features, with no explicit projection step</li>
+      <li>DETR3D's problem: an inaccurate reference point samples features outside the object region</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Explain why PETR struggles with velocity, and how StreamPETR adds time.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>PETR works on a single frame: no history, so velocity and tracking through occlusion are hard</li>
+      <li>Temporal context gives cameras depth cues (motion parallax) and velocity</li>
+      <li>StreamPETR keeps a memory queue: top-K object queries propagated frame to frame ("feature queue" also accepted)</li>
+      <li>Stored entries are transformed into the current ego frame; current queries attend to current features and the aligned past, without a BEV projection</li>
+    </ul>
+  </div>
+  <div class="explain">All three start from queries in 3D. They differ in how a query reaches the pixels (project and sample, or attend to 3D-aware features) and in whether it remembers the last frame.</div>
+</div>
+</details>
+
+<div class="dots">
+  <b class="hd">Connect the dots</b>
+  <ul>
+    <li><strong>Who is responsible for this object?</strong> Anchors, then centres, then queries. The set loss here is <a href="../m1/4-detr-hungarian.html">DETR's Hungarian matching</a> with a 3D IoU term.</li>
+    <li><strong>The same projection, used backward.</strong> Lift-splat uses the calibration to send pixels out along rays. DETR3D uses it to bring a 3D point to a pixel: <a href="../m4/1-projective-geometry.html">projective geometry</a>.</li>
+    <li><strong>Most of space is empty.</strong> Sparse convolution skipped empty voxels in <a href="../m2/3-representations.html">LiDAR grids</a>. Sparse queries skip empty BEV cells.</li>
+    <li><strong>Queries that persist.</strong> StreamPETR carries object queries across frames. <a href="../m6/1-uniad.html">UniAD</a> does it for tracking: "Track queries maintain existing agents." <span class="tag">L26 p5</span></li>
+    <li><strong>Next:</strong> <a href="4-bevformer.html">BEVFormer</a> keeps the query idea but lays the queries out as a dense BEV grid.</li>
+  </ul>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="2-bevdet-bevdepth.html">← BEVDet and BEVDepth</a><a href="4-bevformer.html">Next: BEVFormer →</a></nav>
+
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  // ---- DETR3D: project one 3D reference point into the cameras that see it ----
+  var cv = document.getElementById("rp"), read = document.getElementById("rp-read"),
+      dirEl = document.getElementById("rp-dir"), distEl = document.getElementById("rp-dist");
+  var R = Math.PI / 180, XR = 34, YR = 24;                  // metres shown: 34 to each side, 24 ahead and behind
+  var CAMS = [
+    { n: "front-left", h: 55, f: 70 }, { n: "front", h: 0, f: 70 }, { n: "front-right", h: -55, f: 70 },
+    { n: "back-left", h: 110, f: 70 }, { n: "back", h: 180, f: 110 }, { n: "back-right", h: -110, f: 70 }
+  ];
+  var CAR = { x0: 8.75, x1: 13.25, y0: 4.5, y1: 6.5 };      // x ahead, y to the left, metres
+  function wrap(a) { while (a > 180) a -= 360; while (a < -180) a += 360; return a; }
+  function uOf(cam, bearing) {                              // horizontal image position 0..1, or null if outside the view
+    var a = wrap(bearing - cam.h);
+    if (Math.abs(a) >= cam.f / 2) return null;
+    return 0.5 - Math.tan(a * R) / (2 * Math.tan(cam.f / 2 * R));
+  }
+  var CORN = [[CAR.x0, CAR.y0], [CAR.x1, CAR.y0], [CAR.x1, CAR.y1], [CAR.x0, CAR.y1]].map(function (c) { return Math.atan2(c[1], c[0]) / R; });
+  var B0 = Math.min.apply(null, CORN), B1 = Math.max.apply(null, CORN);     // the car's range of bearings
+  function carSpan(cam) {
+    var lo = Math.max(B0, cam.h - cam.f / 2 + 0.01), hi = Math.min(B1, cam.h + cam.f / 2 - 0.01);
+    if (lo >= hi) return null;
+    return [uOf(cam, hi), uOf(cam, lo)];
+  }
+  var redraw = FG.canvas(cv, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule");
+    var sc = w / (2 * XR), hv = 2 * YR * sc, cx = w / 2, cy = hv / 2;
+    var X = function (x, y) { return cx - y * sc; }, Y = function (x, y) { return cy - x * sc; };   // ahead is up, left is left
+    var dir = +dirEl.value, dist = +distEl.value, px = dist * Math.cos(dir * R), py = dist * Math.sin(dir * R);
+    var seen = [], onCar = dir >= B0 && dir <= B1;
+    var inside = px >= CAR.x0 && px <= CAR.x1 && py >= CAR.y0 && py <= CAR.y1;
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, hv); ctx.clip();
+    // camera views
+    CAMS.forEach(function (c) {
+      var u = uOf(c, dir), a0 = (c.h - c.f / 2) * R, a1 = (c.h + c.f / 2) * R, rr = 60;
+      c.u = u; if (u !== null) seen.push(c);
+      ctx.beginPath(); ctx.moveTo(cx, cy);
+      ctx.lineTo(X(rr * Math.cos(a0), rr * Math.sin(a0)), Y(rr * Math.cos(a0), rr * Math.sin(a0)));
+      ctx.lineTo(X(rr * Math.cos(c.h * R), rr * Math.sin(c.h * R)), Y(rr * Math.cos(c.h * R), rr * Math.sin(c.h * R)));
+      ctx.lineTo(X(rr * Math.cos(a1), rr * Math.sin(a1)), Y(rr * Math.cos(a1), rr * Math.sin(a1)));
+      ctx.closePath();
+      if (u !== null) { ctx.globalAlpha = 0.16; ctx.fillStyle = ac; ctx.fill(); ctx.globalAlpha = 1; }
+      ctx.strokeStyle = rule; ctx.lineWidth = 1; ctx.stroke();
+    });
+    ctx.font = "11px sans-serif"; ctx.textAlign = "center";
+    CAMS.forEach(function (c) {
+      var lr = c.h === 180 ? 17 : 20, lx = X(lr * Math.cos(c.h * R), lr * Math.sin(c.h * R)), ly = Y(lr * Math.cos(c.h * R), lr * Math.sin(c.h * R));
+      ctx.fillStyle = c.u !== null ? fg : mu; ctx.font = (c.u !== null ? "bold " : "") + "11px sans-serif";
+      ctx.fillText(c.n, Math.max(34, Math.min(w - 34, lx)), ly + 4);
+    });
+    // ray through the point
+    ctx.strokeStyle = mu; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(cx, cy);
+    ctx.lineTo(X(70 * Math.cos(dir * R), 70 * Math.sin(dir * R)), Y(70 * Math.cos(dir * R), 70 * Math.sin(dir * R))); ctx.stroke(); ctx.setLineDash([]);
+    // the other car
+    ctx.strokeStyle = fg; ctx.lineWidth = 2;
+    ctx.strokeRect(X(0, CAR.y1), Y(CAR.x1, 0), (CAR.y1 - CAR.y0) * sc, (CAR.x1 - CAR.x0) * sc);
+    ctx.fillStyle = fg; ctx.font = "11px sans-serif"; ctx.textAlign = "left"; ctx.fillText("car", X(0, CAR.y0) + 5, Y(CAR.x0, 0) - 2);
+    // ego car
+    ctx.fillStyle = fg; ctx.fillRect(cx - 1 * sc, cy - 2.3 * sc, 2 * sc, 4.6 * sc);
+    ctx.fillStyle = mu; ctx.textAlign = "left"; ctx.fillText("our car", cx + 1 * sc + 5, cy + 4);
+    // reference point
+    ctx.fillStyle = ac; ctx.beginPath(); ctx.arc(X(px, py), Y(px, py), 6, 0, 6.3); ctx.fill();
+    ctx.strokeStyle = fg; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(X(px, py), Y(px, py), 9, 0, 6.3); ctx.stroke();
+    ctx.restore();
+    // image strips: front-left, front, front-right / back-left, back, back-right
+    var gap = 8, sw = (w - 2 * gap) / 3, sh = 20, top = hv + 6;
+    CAMS.forEach(function (c, i) {
+      var x0 = (i % 3) * (sw + gap), y0 = top + Math.floor(i / 3) * (sh + 26) + 14, span = carSpan(c);
+      ctx.globalAlpha = c.u !== null ? 1 : 0.45;
+      ctx.font = "11px sans-serif"; ctx.textAlign = "left"; ctx.fillStyle = c.u !== null ? fg : mu; ctx.fillText(c.n, x0, y0 - 4);
+      ctx.textAlign = "right"; ctx.fillText(c.u === null ? "not seen" : onCar ? "sample: car" : "sample: road", x0 + sw, y0 - 4);
+      ctx.strokeStyle = rule; ctx.lineWidth = 1; ctx.strokeRect(x0 + 0.5, y0 + 0.5, sw - 1, sh);
+      if (span) { ctx.strokeStyle = fg; ctx.lineWidth = 2; ctx.strokeRect(x0 + span[0] * sw, y0 + 4, (span[1] - span[0]) * sw, sh - 7); }
+      if (c.u !== null) {
+        ctx.strokeStyle = ac; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x0 + c.u * sw, y0 - 1); ctx.lineTo(x0 + c.u * sw, y0 + sh + 2); ctx.stroke();
+        ctx.fillStyle = ac; ctx.beginPath(); ctx.arc(x0 + c.u * sw, y0 + sh / 2 + 0.5, 4.5, 0, 6.3); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    });
+    var names = seen.map(function (c) { return c.n; }).join(" and ");
+    var t = "Reference point: " + dist.toFixed(1) + " m away, " + (dir === 0 ? "straight ahead" : Math.abs(dir) + "° to the " + (dir > 0 ? "left" : "right")) + ". Seen by " + seen.length + (seen.length === 1 ? " camera: " : " cameras: ") + names + ".";
+    if (seen.length > 1) t += " The sampled features are averaged or summed into one.";
+    t += inside ? " The sample shows the car, and the point is on the car."
+      : onCar ? " The sample still shows the car, but the point is " + (dist > 12.5 ? "behind" : "in front of") + " it."
+      : " The sample shows empty road.";
+    read.textContent = t;
+  }, function (w) { return (2 * YR / (2 * XR) * w + 104) / w; });
+  dirEl.addEventListener("input", redraw); distEl.addEventListener("input", redraw);
+  function preset(id, d, r) { document.getElementById(id).addEventListener("click", function () { dirEl.value = d; distEl.value = r; redraw(); }); }
+  preset("rp-a", 27, 12.5); preset("rp-b", 27, 22); preset("rp-c", -120, 12);
+});
+</script>
+</body>
+</html>

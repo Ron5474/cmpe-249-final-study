@@ -1,0 +1,97 @@
+<!-- Module 1 part A (CNN backbone blocks and label assignment) questions for the two cross-module mock exams. Links are relative to m1/. -->
+<!-- TF -->
+<div class="q" data-correct="t">
+  <p class="prompt">C3 and C2PSA both concatenate exactly two feature maps before their last convolution, however many inner units they contain.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. C3 joins the output of its last Bottleneck with the cv2 skip path. C2PSA joins the untouched half a with the half b that went through the PSA blocks. Only C2f keeps every intermediate output: 2 + n maps. → <a href="2-c2f-c2psa.html">1.2</a></div>
+</div>
+
+<div class="q" data-correct="f">
+  <p class="prompt">An anchor-free detector no longer needs label assignment, because there are no anchors left to match to the ground truth.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. "The model still needs a principled way to decide which feature cells become positives." YOLOv8 is anchor-free and uses the Task-Aligned Assigner for exactly that. → <a href="3-label-assignment.html">1.3</a></div>
+</div>
+
+<!-- MCQ -->
+<div class="q" data-correct="b">
+  <p class="prompt">A ResNet bottleneck block that downsamples (56×56 to 28×28, 256 to 512 channels) also changes its shortcut. Why?</p>
+  <div class="opts">
+    <button data-opt="a">To make the 3×3 convolution cheaper</button>
+    <button data-opt="b">Because F(x) now has a different shape from x, and the addition needs matching shapes, so the identity is downsampled too</button>
+    <button data-opt="c">Because the shortcut is concatenated, and concatenation needs equal channel counts</button>
+    <button data-opt="d">Because downsampling blocks have no shortcut</button>
+  </div>
+  <div class="explain">"Downsample the identity (56*56->28*28)." The merge is still y = F(x) + x, an addition, so both sides must have the same shape. → <a href="1-backbone-blocks.html">1.1</a></div>
+</div>
+
+<div class="q" data-correct="d">
+  <p class="prompt">Which of these assignment rules needs the network's current predictions?</p>
+  <div class="opts">
+    <button data-opt="a">An anchor is foreground if its IoU with a ground-truth box is above 0.5</button>
+    <button data-opt="b">An anchor is positive if its width and height ratios to the ground-truth box are below τ</button>
+    <button data-opt="c">Nearby grid cells are also assigned when the ground-truth centre is close to a grid boundary</button>
+    <button data-opt="d">The top-k candidates by t = s<sup>α</sup> · u<sup>β</sup> are positive</button>
+  </div>
+  <div class="explain">s is the predicted score for the ground-truth class and u is the CIoU of the predicted box. The other three compare ground-truth boxes with fixed anchors or grid cells, so they are static. → <a href="3-label-assignment.html">1.3</a></div>
+</div>
+
+<!-- SA -->
+<div class="q written">
+  <p class="prompt">Backbone blocks across YOLO generations: Bottleneck (YOLOv3), C3 (YOLOv5), C2f (YOLOv8), C2PSA (YOLO11).</p>
+  <div class="part">
+    <p class="pp">(a) For Bottleneck, C3 and C2f in turn, state the structure of the block and what it is meant to gain.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Bottleneck: two convolutions with an added shortcut, x + F(x); residual paths improve gradient flow, so deep networks stay trainable</li>
+      <li>C3 (CSP): two paths; only one goes through the n Bottlenecks, the other skips; they are concatenated and fused by a third conv</li>
+      <li>C3's gain: less computation with a richer gradient combination (less duplicate gradient information)</li>
+      <li>C2f: one conv, a split into two halves, a chain of Bottlenecks, and all 2 + n maps concatenated</li>
+      <li>C2f's gain: more gradient paths, short and long (the ELAN design concept), so deeper networks learn and converge better</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) State what C2PSA changes relative to C2f, and the limitation of convolution it addresses.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Same start: a 1×1 conv and a split into two halves</li>
+      <li>The processed half goes through PSA blocks (self-attention plus a feed-forward network), not Bottlenecks</li>
+      <li>Convolution is strong at local feature extraction but weak at global context</li>
+      <li>Attention treats each spatial position as a token, which adds context reasoning without losing YOLO speed</li>
+    </ul>
+  </div>
+  <div class="explain">Each generation keeps the previous recipe and changes one thing. → <a href="1-backbone-blocks.html">1.1</a>, <a href="2-c2f-c2psa.html">1.2</a></div>
+</div>
+
+<div class="q written">
+  <p class="prompt">During training, a dense detector makes thousands of predictions for an image that contains five objects.</p>
+  <div class="part">
+    <p class="pp">(a) State what label assignment decides, and the symptoms the slides list when it goes wrong.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Which predictions are positives, each responsible for one ground-truth object, and which are background</li>
+      <li>Positives are trained on the object's class and box</li>
+      <li>Symptoms: low recall, duplicate detections, or unstable training</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Contrast the "old view" and the "modern view" of assignment on the slides, with one example of each.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Old view, fixed anchors: a box is positive if its anchor IoU crosses a threshold</li>
+      <li>It is easy but brittle; example: the RPN's IoU above 0.5, or YOLOv5's anchor-ratio test</li>
+      <li>Modern view, dynamic matching: positives are chosen by a cost that combines classification confidence, localization quality and a centre prior</li>
+      <li>Example: the Task-Aligned Assigner in YOLOv8 (also SimOTA in YOLOX)</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) For one of the five objects, describe how the Task-Aligned Assigner picks its positives and sets their target scores.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Candidates: the anchors (cells) whose centre lies inside the object's box</li>
+      <li>Each is scored with t = s^α · u^β: s the predicted score for the object's class, u the (C)IoU of the predicted box with the ground truth</li>
+      <li>The top-k by t become positives</li>
+      <li>Target scores are re-normalised so the best-aligned anchor gets the strongest signal</li>
+    </ul>
+  </div>
+  <div class="explain">A static rule could answer (c) before training starts. The Task-Aligned Assigner cannot: it needs the predictions. → <a href="3-label-assignment.html">1.3</a></div>
+</div>

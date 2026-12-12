@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2.1 How LiDAR measures distance</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m2-1" data-path="m2/1-time-of-flight.html" data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 2</a> › Topic 1 of 5</p>
+<p class="kicker">Module 2 · LiDAR sensing · slides L16 p24–27</p>
+<h1>How LiDAR measures distance</h1>
+<p class="subtitle">One laser pulse, one stopwatch, one 3D point. Repeat a million times a second.</p>
+
+<div class="fit">
+  <b class="hd">Where this fits</b>
+  <div class="flow"><span class="here">Sensor</span><i>→</i><span>Representation</span><i>→</i><span>Network</span><i>→</i><span>Perception output</span><i>→</i><span>Planning</span></div>
+  <dl>
+    <dt>Builds on</dt><dd>Nothing. This is where the 3D half of the course starts.</dd>
+    <dt>Feeds</dt><dd>Every LiDAR method in Modules 2 and 3 takes this point cloud as input. Module 4 uses it as the answer key for camera depth.</dd>
+    <dt>Why driving needs it</dt><dd>A planner needs distances in metres. LiDAR measures them directly; a camera has to guess them.</dd>
+  </dl>
+</div>
+
+<details class="layer" open>
+<summary><span class="ln">1</span>Big picture</summary>
+
+<p>A car has to know <em>what</em> is around it and <em>where</em>. No single sensor answers both. The slides put it as a table: every sensor is strong at one thing and weak at another, so real cars carry several.</p>
+
+<div class="compare" data-title="The sensing stack: pick two sensors to compare" data-a="Camera" data-b="LiDAR">
+<script type="application/json">
+{"axes":["Strength","Weakness","Typical role"],
+ "items":{
+  "Camera":["Semantics, texture, traffic lights","No direct metric depth; sensitive to lighting and weather","Object classes, lanes, signs, input to vision-language models"],
+  "LiDAR":["Accurate 3D geometry, shape, free space","Sparse; weather; cost; moving parts or scanning limits","3D detection, mapping, obstacle geometry"],
+  "Radar":["Direct velocity, long range, robust to weather","Lower angular resolution, multipath, ghosting","Motion of pedestrians and cyclists, redundancy, emergency braking"],
+  "IMU / GNSS":["Ego-motion, a prior for localization","Drift, GPS outage","Temporal fusion, calibration, state estimation"]}}
+</script>
+</div>
+
+<p><strong>LiDAR's job is geometry.</strong> It fires a short laser pulse, waits for the echo, and converts the waiting time into a distance. That is called <em>time of flight</em>. Drag the target below and watch the delay change.</p>
+
+<div class="demo">
+  <b class="hd">Demo: time of flight</b>
+  <canvas id="tof"></canvas>
+  <div class="ctl">
+    <label>Distance to target <input type="range" id="tof-d" min="2" max="250" value="60" step="1"></label>
+    <label>Stopwatch precision <input type="range" id="tof-res" min="0.1" max="10" value="1" step="0.1"></label>
+  </div>
+  <p class="read" id="tof-read"></p>
+  <p class="note">The pulse crosses the screen at one fixed speed, about 3 million times slower than light, so a target twice as far takes twice as long, exactly as the formula says. The real round trip to a car 60 m away takes 400 billionths of a second.</p>
+</div>
+
+<p>The slide's summary sentence is worth remembering whole: <em>"LiDAR measures 3D geometry directly. Its usefulness comes from accurate depth, but its limitations come from sparse sampling, optical power, beam steering, and receiver physics."</em> <span class="tag">L16 p24</span> The next two topics unpack those four limits.</p>
+
+<div class="q" data-correct="f" data-id="7865851">
+  <p class="prompt">A camera gives direct metric depth, so LiDAR mainly matters at night.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. The camera row says "no direct metric depth". Depth is what LiDAR adds in all lighting; the camera adds semantics and texture.</div>
+</div>
+
+<div class="q" data-correct="t" data-id="7e037ce">
+  <p class="prompt">In time-of-flight ranging, the measured delay covers the trip out to the object <em>and</em> back.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. That round trip is why the range formula divides by 2.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">2</span>How it works</summary>
+
+<h3>From a delay to a range</h3>
+<div class="formula">R = c · Δt / 2        R: range,  c: speed of light,  Δt: round-trip delay
+ΔR ≈ c · Δt_res / 2   how precisely you time → how precisely you range</div>
+<p>Light is fast, so the delays are tiny: every extra metre of distance adds only about <strong>6.7 nanoseconds</strong> to the round trip. <span class="tag">L16 p26</span> The second line says timing precision <em>is</em> range precision. A stopwatch that is twice as sloppy gives ranges that are twice as blurry. The receiver electronics in the next topic exist to make that stopwatch sharp.</p>
+
+<h3>From a range to a 3D point</h3>
+<p>A range alone is just "something is 60 m away". The sensor also knows which direction it fired in, as two angles: azimuth φ (left and right) and elevation θ (up and down). Range plus two angles pins down one point in space.</p>
+<div class="formula">x = R cos θ cos φ
+y = R cos θ sin φ
+z = R sin θ
+
+p_i = (x_i, y_i, z_i, I_i, t_i, r_i)</div>
+<p>Each point also carries extras: intensity <code>I</code> (how strong the echo was), a timestamp <code>t</code>, and a return index <code>r</code> (one pulse can produce more than one echo). <span class="tag">L16 p27</span></p>
+
+<div class="stepper">
+  <div class="step" data-label="Fire"><h4>Fire a pulse</h4><p>The laser emits a very short flash in one known direction (azimuth φ, elevation θ) and the stopwatch starts.</p></div>
+  <div class="step" data-label="Echo"><h4>Catch the echo</h4><p>The flash hits a surface. A tiny fraction of the light bounces straight back into the receiver.</p></div>
+  <div class="step" data-label="Time"><h4>Stop the stopwatch</h4><p>The receiver reports the round-trip delay Δt. Its precision sets the range precision.</p></div>
+  <div class="step" data-label="Range"><h4>Delay becomes range</h4><p>R = c·Δt/2. Half, because the light travelled there and back.</p></div>
+  <div class="step" data-label="Point"><h4>Range plus angles becomes a point</h4><p>The spherical reading (R, θ, φ) is converted to (x, y, z). Intensity, timestamp and return index ride along.</p></div>
+  <div class="step" data-label="Sweep"><h4>Repeat across all directions</h4><p>Steer the beam and repeat. One full pass is a <em>sweep</em>; the collected points are the <em>point cloud</em>. The slide's definition: "a sampled set of rays with range, intensity, and sometimes multiple returns."</p></div>
+</div>
+
+<div class="q" data-correct="b" data-id="b522455">
+  <p class="prompt">What does the receiver's timing resolution directly limit?</p>
+  <div class="opts">
+    <button data-opt="a">How wide the field of view is</button>
+    <button data-opt="b">How finely the sensor can resolve range</button>
+    <button data-opt="c">How many returns one pulse can produce</button>
+    <button data-opt="d">How bright the echo appears</button>
+  </div>
+  <div class="explain">ΔR ≈ c·Δt_res/2: time resolution maps directly to range resolution.</div>
+</div>
+
+<div class="q" data-correct="d" data-id="1a25a7c">
+  <p class="prompt">Which of these is <em>not</em> a common field of a LiDAR point?</p>
+  <div class="opts">
+    <button data-opt="a">Intensity</button>
+    <button data-opt="b">Timestamp</button>
+    <button data-opt="c">Return index</button>
+    <button data-opt="d">RGB colour</button>
+  </div>
+  <div class="explain">A point is (x, y, z, intensity, timestamp, return index). Colour comes from cameras, which is one reason the two sensors get fused.</div>
+</div>
+
+<div class="q" data-correct="a" data-id="eec4e7a">
+  <p class="prompt">What does the sensor combine to place one return in 3D?</p>
+  <div class="opts">
+    <button data-opt="a">The range from timing, plus the azimuth and elevation it fired at</button>
+    <button data-opt="b">The range from timing, plus the echo's intensity</button>
+    <button data-opt="c">Two echoes of the same pulse, triangulated</button>
+    <button data-opt="d">The range from timing, plus the car's GPS position</button>
+  </div>
+  <div class="explain">Range gives "how far", the two firing angles give "which way". Together: x = R cosθ cosφ, y = R cosθ sinφ, z = R sinθ.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">3</span>Exam detail</summary>
+
+<h3>Why point clouds are hard for a network</h3>
+<p>Accurate depth sounds like the end of the story. It is not, and the five reasons on the slide come up again in every later module. <span class="tag">L16 p27</span></p>
+<ul>
+  <li><strong>Sparse and irregular.</strong> Not an image grid. There is no "pixel to the right".</li>
+  <li><strong>Density falls with distance.</strong> Beams fan out, so a far object catches few of them.</li>
+  <li><strong>Occlusion creates missing surfaces.</strong> You only see the side facing the sensor.</li>
+  <li><strong>Different LiDAR models scan differently.</strong> A network trained on one pattern meets another.</li>
+  <li><strong>Weather and reflectivity change the statistics.</strong> Rain, fog and dark paint weaken echoes.</li>
+</ul>
+
+<div class="demo">
+  <b class="hd">Demo: density falls with distance</b>
+  <canvas id="dens"></canvas>
+  <div class="ctl">
+    <label>Distance to the car <input type="range" id="dens-d" min="5" max="80" value="15" step="1"></label>
+  </div>
+  <p class="read" id="dens-read"></p>
+  <p class="note">Top view. The beams leave the sensor 0.4° apart, which never changes. What changes is how many of them the car is wide enough to catch.</p>
+</div>
+
+<h3>The four limits to carry forward</h3>
+<p>From the summary sentence: <strong>sparse sampling</strong> (this topic), <strong>optical power</strong>, <strong>beam steering</strong> and <strong>receiver physics</strong> (next topic). If a question asks why LiDAR is not a perfect sensor, those four words are the skeleton of the answer.</p>
+
+<div class="q written" data-id="0da8bd4">
+  <p class="prompt">A teammate says: "LiDAR already gives perfect 3D, so perception on LiDAR is easy."</p>
+  <div class="part">
+    <p class="pp">(a) Explain how a time-of-flight LiDAR turns one laser pulse into one 3D point.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>A pulse is fired in a known direction (azimuth and elevation)</li>
+      <li>The round-trip delay of the echo is measured</li>
+      <li>Range is c·Δt/2, halved because the light goes out and back</li>
+      <li>Range plus the two angles is converted to (x, y, z)</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Give three reasons a point cloud is still hard for a neural network.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>First valid reason (sparse and irregular, not a grid / density falls with distance / occlusion hides surfaces / scan patterns differ between sensors / weather and reflectivity)</li>
+      <li>Second valid reason from that list</li>
+      <li>Third valid reason from that list</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Contrast LiDAR with a camera: one strength and one weakness of each.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>LiDAR strength: accurate 3D geometry, shape or free space</li>
+      <li>LiDAR weakness: sparse, weather, cost, or scanning limits</li>
+      <li>Camera strength: semantics, texture, traffic lights</li>
+      <li>Camera weakness: no direct metric depth, or lighting and weather sensitivity</li>
+    </ul>
+  </div>
+  <div class="explain">A strong answer to (c) sets them side by side: LiDAR knows <em>where</em> but not much about <em>what</em>; the camera is the reverse. That contrast is the reason for fusion.</div>
+</div>
+</details>
+
+<div class="dots">
+  <b class="hd">Connect the dots</b>
+  <ul>
+    <li><strong>Sparse and irregular</strong> is the whole reason the next question is "how do I hand this to a network?" See <a href="3-representations.html">representations</a>.</li>
+    <li><strong>Density falls with distance</strong> is why 3D detectors do worst on far objects with a handful of points. See <a href="../m3/index.html">Module 3</a>.</li>
+    <li><strong>Direct depth</strong> is exactly what cameras lack. Module 4 trains networks to estimate depth from images, and uses LiDAR points projected into the image as the ground truth. See <a href="../m4/2-depth-types-gt-metrics.html">Module 4</a>.</li>
+    <li><strong>Occlusion</strong> leaves holes. Occupancy networks are the later attempt to reason about what is hidden. See <a href="../m5/5-occupancy-basics.html">Module 5</a>.</li>
+  </ul>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="index.html">← Module 2</a><a href="2-wavelength-hardware.html">Next: 905 vs 1550 nm →</a></nav>
+
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var C = 299792458;
+  var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // ---- time of flight ----
+  var cv = document.getElementById("tof"), dist = document.getElementById("tof-d"),
+      res = document.getElementById("tof-res"), read = document.getElementById("tof-read");
+  var t0 = performance.now();
+  var SPEED = 100;   // scene metres per second of animation: about 3 million times slower than light
+  var redraw = FG.canvas(cv, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule");
+    var d = +dist.value, x0 = 52, x1 = w - 24, gy = h * 0.68;
+    var X = function (m) { return x0 + (x1 - x0) * m / 250; };
+    ctx.strokeStyle = rule; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(6, gy); ctx.lineTo(w - 6, gy); ctx.stroke();
+    ctx.fillStyle = mu; ctx.font = "11px sans-serif"; ctx.textAlign = "center";
+    for (var m = 0; m <= 250; m += 50) {
+      ctx.fillRect(X(m), gy, 1, 5);
+      ctx.fillText(m + " m", X(m), gy + 18);
+    }
+    // the car carrying the sensor
+    ctx.fillStyle = mu;
+    ctx.fillRect(x0 - 44, gy - 14, 40, 11);
+    ctx.fillRect(x0 - 34, gy - 23, 20, 9);
+    ctx.fillStyle = ac; ctx.fillRect(x0 - 8, gy - 30, 8, 7);
+    // the target
+    ctx.fillStyle = fg; ctx.fillRect(X(d) - 1, gy - 36, 7, 36);
+    // the pulse
+    // The pulse moves at a constant on-screen speed, so the time it takes grows with the distance.
+    // After each round trip it rests for a moment with the finished stopwatch reading on show.
+    var trip = 2 * d / SPEED * 1000, cycle = trip + 700;
+    var tt = still ? trip : (performance.now() - t0) % cycle;
+    var gone = Math.min(tt, trip) / 1000 * SPEED;            // metres travelled along out-and-back path
+    var out = gone <= d, at = out ? gone : 2 * d - gone;     // metres from the sensor right now
+    var py = gy - 27, px = X(at);
+    ctx.strokeStyle = ac; ctx.setLineDash([3, 4]);
+    ctx.beginPath(); ctx.moveTo(x0, py); ctx.lineTo(X(d), py); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = ac; ctx.beginPath(); ctx.arc(px, py, 4.5, 0, 6.3); ctx.fill();
+    ctx.textAlign = "left"; ctx.font = "12px sans-serif";
+    var label = tt >= trip ? "echo received" : out ? "pulse out →" : "← echo back";
+    ctx.fillText(label + "   stopwatch: " + (gone / C * 1e9).toFixed(0) + " ns", 8, py - 16);
+  }, function (w) { return w < 460 ? 0.42 : 0.26; });
+  function readout() {
+    var d = +dist.value, r = +res.value;
+    var dt = 2 * d / C * 1e9, dr = C * r * 1e-9 / 2;
+    read.textContent = "Round-trip delay  Δt = " + dt.toFixed(0) + " ns   →   R = c·Δt/2 = " + d + " m\n" +
+      "Stopwatch precision " + r.toFixed(1) + " ns   →   range precision ≈ " +
+      (dr < 1 ? (dr * 100).toFixed(0) + " cm" : dr.toFixed(2) + " m");
+  }
+  dist.addEventListener("input", function () { readout(); redraw(); });
+  res.addEventListener("input", readout);
+  readout();
+  if (!still) (function loop() { if (!document.hidden && cv.clientWidth) redraw(); requestAnimationFrame(loop); })();
+
+  // ---- density vs distance ----
+  var cv2 = document.getElementById("dens"), dd = document.getElementById("dens-d"), read2 = document.getElementById("dens-read");
+  var redraw2 = FG.canvas(cv2, function (ctx, w, h) {
+    var mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule"), fg = FG.css("--fg");
+    var d = +dd.value, s = (w - 30) / 90, x0 = 14, cy = h / 2;
+    var hits = 0;
+    for (var a = -6; a <= 6.001; a += 0.4) {
+      var rad = a * Math.PI / 180, yAtCar = d * Math.tan(rad), hit = Math.abs(yAtCar) <= 0.9;
+      var len = hit ? d / Math.cos(rad) : 88;
+      if (hit) hits++;
+      ctx.strokeStyle = hit ? ac : rule; ctx.lineWidth = hit ? 1.4 : 1;
+      ctx.beginPath(); ctx.moveTo(x0, cy);
+      ctx.lineTo(x0 + len * Math.cos(rad) * s, cy - len * Math.sin(rad) * s); ctx.stroke();
+    }
+    ctx.fillStyle = fg; ctx.fillRect(x0 + d * s, cy - 0.9 * s, 4.5 * s, 1.8 * s);
+    ctx.fillStyle = ac; ctx.beginPath(); ctx.arc(x0, cy, 4, 0, 6.3); ctx.fill();
+    ctx.fillStyle = mu; ctx.font = "11px sans-serif"; ctx.textAlign = "center";
+    for (var m = 20; m <= 80; m += 20) ctx.fillText(m + " m", x0 + m * s, h - 6);
+    read2.textContent = "Beams landing on the back of the car: " + hits + "    (car is 1.8 m wide, " + d + " m away)";
+  }, 0.24);
+  dd.addEventListener("input", redraw2);
+});
+</script>
+</body>
+</html>

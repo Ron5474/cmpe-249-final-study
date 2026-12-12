@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Module 6: End-to-end driving and VLA models</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/manifest.js" defer></script>
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › Module 6</p>
+<p class="kicker">Module 6 · about 20% of the final</p>
+<h1>End-to-end autonomous driving and VLA models</h1>
+<p class="subtitle">From describing the scene to deciding what to do in it.</p>
+
+<div class="fit">
+  <b class="hd">Where this module fits in the course</b>
+  <div class="flow"><span>Sensor</span><i>→</i><span>Representation</span><i>→</i><span>Network</span><i>→</i><span>Perception output</span><i>→</i><span class="here">Planning</span></div>
+  <dl>
+    <dt>The story</dt><dd>Modules 1 to 5 built perception: boxes, depth, a BEV grid, occupancy. This module asks what all of it is for. UniAD connects the perception tasks so that they serve the planner. Later planners change what reaches the planner and what it outputs. VLA models put a language model inside the loop.</dd>
+    <dt>What it reuses</dt><dd>BEV features (Module 5), object queries (Module 1), things vs stuff (Module 2) and occupancy (Module 5) all return inside UniAD.</dd>
+  </dl>
+</div>
+
+<h2>The module in one picture</h2>
+<svg class="diagram map" viewBox="0 0 680 150" role="img" aria-label="Module 6 flow: UniAD, planning after UniAD, VLA driving models">
+  <a href="1-uniad.html"><rect class="d-live" x="4" y="30" width="196" height="52" rx="4"/><text class="d-text" x="102" y="52" text-anchor="middle">6.1 UniAD:</text><text class="d-text" x="102" y="68" text-anchor="middle">planning-oriented</text></a>
+  <a href="2-planning-after-uniad.html"><rect class="d-live" x="242" y="30" width="196" height="52" rx="4"/><text class="d-text" x="340" y="52" text-anchor="middle">6.2 After UniAD: PARA-Drive,</text><text class="d-text" x="340" y="68" text-anchor="middle">vocabulary scoring, diffusion</text></a>
+  <a href="3-vla-driving.html"><rect class="d-live" x="480" y="30" width="196" height="52" rx="4"/><text class="d-text" x="578" y="52" text-anchor="middle">6.3 VLA models: EMMA,</text><text class="d-text" x="578" y="68" text-anchor="middle">OmniDrive, MindVLA</text></a>
+  <path class="d-line" d="M200 56h42M438 56h42"/>
+  <text class="d-mut" x="102" y="108" text-anchor="middle">five modules trained for the plan</text>
+  <text class="d-mut" x="340" y="108" text-anchor="middle">what reaches the planner, what it outputs</text>
+  <text class="d-mut" x="578" y="108" text-anchor="middle">a language model in the loop</text>
+  <path class="d-dash" d="M4 92h196M242 92h196M480 92h196"/>
+</svg>
+
+<h2>Topics, in order</h2>
+<ul class="cards">
+  <li><a href="1-uniad.html">6.1 UniAD: planning-oriented end-to-end driving</a><span class="prog" data-prog="m6-1"></span>
+      <span class="meta">Why modular pipelines lose information, the five query modules, training recipe, 1.8 FPS · L4 p8, L25 p12, p15, L26 p3–10</span></li>
+  <li><a href="2-planning-after-uniad.html">6.2 After UniAD: parallel heads, many futures, vocabulary scoring and diffusion</a><span class="prog" data-prog="m6-2"></span>
+      <span class="meta">PARA-Drive, regression averaging, VADv2, Hydra-MDP, DiffusionDrive · L26 p11–16, p19</span></li>
+  <li><a href="3-vla-driving.html">6.3 VLA driving models: EMMA, OmniDrive, MindVLA</a><span class="prog" data-prog="m6-3"></span>
+      <span class="meta">What a language model adds and costs, tokens vs diffusion action heads, latency · L4 p12–13, L5 p3–5, L25 p10, L26 p17–18, p20–27</span></li>
+  <li><a href="quiz.html"><strong>Module 6 quiz</strong></a><span class="prog" data-prog="m6-quiz"></span>
+      <span class="meta">12 true/false, 12 multiple choice, 6 short answers with parts · exam mode: nothing is marked until you submit</span></li>
+</ul>
+
+<h2>What the professor's outline lists</h2>
+<div class="scroll"><table>
+  <tr><th>Outline line</th><th>Where it is covered</th></tr>
+  <tr><td>Planning-oriented end-to-end driving (UniAD: task coordination, five query modules, training recipe, and efficiency bottlenecks)</td><td><a href="1-uniad.html">6.1</a>. The slides give one line on efficiency (1.8 FPS on an A100); the page says so.</td></tr>
+  <tr><td>Post-UniAD planning paradigms (parallel task heads / PARA-Drive, multimodality and regression averaging, trajectory vocabulary scoring / VADv2 and Hydra-MDP, diffusion planning / DiffusionDrive)</td><td><a href="2-planning-after-uniad.html">6.2</a></td></tr>
+  <tr><td>Multimodal LLM / VLA driving models (e.g., EMMA, OmniDrive, MindVLA)</td><td><a href="3-vla-driving.html">6.3</a></td></tr>
+</table></div>
+
+<nav class="lessons"><a href="../index.html">← Guide home</a><a href="1-uniad.html">Start: 6.1 →</a></nav>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,274 @@
+[
+ {
+  "family": "Sensors on the car",
+  "axes": [
+   "Strength",
+   "Weakness",
+   "Typical role"
+  ],
+  "items": {
+   "Camera": [
+    "Semantics, texture, traffic lights",
+    "No direct metric depth; sensitive to lighting and weather",
+    "Object classes, lanes, signs, input to vision-language models"
+   ],
+   "LiDAR": [
+    "Accurate 3D geometry, shape, free space",
+    "Sparse; weather; cost; moving parts or scanning limits",
+    "3D detection, mapping, obstacle geometry"
+   ],
+   "Radar": [
+    "Direct velocity, long range, robust to weather",
+    "Lower angular resolution, multipath, ghosting",
+    "Motion of pedestrians and cyclists, redundancy, emergency braking"
+   ],
+   "IMU / GNSS": [
+    "Ego-motion, a prior for localization",
+    "Drift, GPS outage",
+    "Temporal fusion, calibration, state estimation"
+   ]
+  }
+ },
+ {
+  "family": "LiDAR wavelength: 905 nm vs 1550 nm",
+  "axes": [
+   "Detector",
+   "Advantages",
+   "Trade-offs",
+   "Who picks it",
+   "Example"
+  ],
+  "items": {
+   "905 nm (near infrared)": [
+    "Silicon APD / SPAD / SiPM",
+    "Low cost; mature, CMOS-compatible supply chain; common in driver-assist LiDAR",
+    "Lower maximum permissible exposure (less power allowed); more sensitive to ambient sunlight",
+    "Passenger cars, where cost and manufacturability come first",
+    "Hesai AT128: 128 VCSEL arrays at 905 nm"
+   ],
+   "1550 nm (short-wave infrared)": [
+    "InGaAs, or a coherent receiver",
+    "Higher eye-safe transmit power; long range; compatible with FMCW",
+    "Detector and laser cost; integration and manufacturing complexity",
+    "Robotaxis and long-range highway systems, which can justify the cost for range, redundancy and velocity sensing",
+    "Luminar Iris: 1550 nm fiber laser, InGaAs receiver (Volvo EX90)"
+   ]
+  }
+ },
+ {
+  "family": "LiDAR receivers",
+  "axes": [
+   "Operating mode",
+   "Strength",
+   "Typical use"
+  ],
+  "items": {
+   "APD": [
+    "Linear avalanche",
+    "Good sensitivity, mature for 905 nm",
+    "Scanning time-of-flight LiDAR"
+   ],
+   "SPAD": [
+    "Geiger mode: fires on a single photon",
+    "Very high sensitivity and precise timing",
+    "Flash and direct time-of-flight, phones, solid-state arrays"
+   ],
+   "SiPM": [
+    "An array of SPAD microcells",
+    "High gain, robust photon counting",
+    "Automotive 905 nm receiver arrays"
+   ],
+   "InGaAs": [
+    "Short-wave infrared photodiode",
+    "Works at 1550 nm; coherent detection",
+    "Long-range 1550 nm and FMCW systems"
+   ]
+  }
+ },
+ {
+  "family": "LiDAR beam steering",
+  "axes": [
+   "Pros",
+   "Cons",
+   "Where it appears"
+  ],
+  "items": {
+   "Spinning mechanical": [
+    "360° coverage; mature; high power",
+    "Large, moving parts, cost, packaging",
+    "Early Velodyne units, robotaxi roof sensors"
+   ],
+   "MEMS / hybrid solid-state": [
+    "Compact; fewer moving parts; fits automotive integration",
+    "Limited aperture; scan-pattern and reliability constraints",
+    "Innoviz, Hesai AT/ATX-style hybrids"
+   ],
+   "Flash / addressable array": [
+    "No scanner at all; potentially low cost",
+    "Power is spread over the whole field, so range and resolution are limited",
+    "Phone depth sensors, short and mid range"
+   ],
+   "Optical phased array": [
+    "Chip-scale; no large moving parts",
+    "Efficiency, sidelobes, aperture and thermal complexity",
+    "Emerging FMCW and silicon-photonics designs"
+   ]
+  }
+ },
+ {
+  "family": "Point cloud representations",
+  "axes": [
+   "What it is",
+   "Network it allows",
+   "Strength",
+   "Weakness",
+   "Used by"
+  ],
+  "items": {
+   "Raw points": [
+    "A set of N points, each (x, y, z, intensity)",
+    "PointNet-style or attention networks that accept unordered sets",
+    "Exact geometry, no quantization, order does not matter",
+    "Unordered with irregular density; hard to scale to dense scenes",
+    "PointNet++, PointRCNN, PTv3"
+   ],
+   "Voxel grid": [
+    "A 3D grid with features stored per occupied cell",
+    "Sparse 3D CNN",
+    "True 3D locality; convolutions apply",
+    "Memory grows with the cube of resolution and most cells are empty, so it needs sparse convolution",
+    "VoxelNet, SECOND, CenterPoint"
+   ],
+   "Pillars": [
+    "Vertical columns on a 2D ground grid, with no height bins",
+    "An ordinary 2D CNN in bird's-eye view",
+    "Efficient, fast, detection-friendly",
+    "Less vertical detail: fine height structure is lost",
+    "PointPillars"
+   ],
+   "Range image": [
+    "An H × W picture: rows are laser beams (elevation), columns are azimuth",
+    "An ordinary 2D CNN",
+    "Fast, dense, preserves the scan's own layout",
+    "Projection artifacts and density distortion; an object's size in the picture changes with range",
+    "SqueezeSeg, RangeNet++, SalsaNext"
+   ],
+   "BEV grid": [
+    "A top-down feature map",
+    "2D CNN",
+    "It is the planner's own frame; easy to fuse with maps and other sensors",
+    "Height is squashed",
+    "BEVFusion, BEVFormer, LSS"
+   ]
+  }
+ },
+ {
+  "family": "Two kinds of 2D projection",
+  "axes": [
+   "Coordinate axes",
+   "Coverage",
+   "Density pattern",
+   "Common use",
+   "Main weakness"
+  ],
+  "items": {
+   "Spherical range view": [
+    "Azimuth × elevation of the LiDAR scan",
+    "360° with a full spinning LiDAR",
+    "One sample per laser firing; structured scan lines",
+    "LiDAR-only semantic segmentation",
+    "Range-image discretization and boundary bleeding"
+   ],
+   "LiDAR projected into the camera image": [
+    "Camera pixel coordinates, after calibration",
+    "Only the camera's field of view; points outside the image are dropped",
+    "A very sparse overlay on dense RGB pixels",
+    "Camera-LiDAR fusion, depth supervision, point painting",
+    "Calibration sensitivity; points outside the camera view are lost"
+   ]
+  }
+ },
+ {
+  "family": "Range-image segmentation: SqueezeSeg vs RangeNet++",
+  "axes": [
+   "Representation",
+   "Backbone",
+   "How labels are cleaned up",
+   "What that fixes"
+  ],
+  "items": {
+   "SqueezeSeg (2018)": [
+    "Range image, H × W × 5",
+    "Borrowed from SqueezeNet, a lightweight CNN (AlexNet-level accuracy with 50× fewer parameters)",
+    "A CRF run as a recurrent layer, in the image domain, then clustering of foreground points into objects",
+    "Encourages neighbouring pixels to agree"
+   ],
+   "RangeNet++ (2019)": [
+    "Range image",
+    "RangeNet53, inspired by Darknet53",
+    "A fast GPU k-nearest-neighbour search in 3D point space, replacing the CRF",
+    "Recovers a label for every original point, even ones that share a pixel or are not in the image, and removes discretization and blur artifacts"
+   ]
+  }
+ },
+ {
+  "family": "Segmentation losses",
+  "axes": [
+   "Idea",
+   "How it handles imbalance",
+   "Link to mIoU"
+  ],
+  "items": {
+   "Cross-entropy": [
+    "The standard per-point (or per range-pixel) classifier loss",
+    "It does not: every point counts the same, so the majority classes can dominate the loss",
+    "Indirect: it rewards per-point correctness, not overlap"
+   ],
+   "Weighted cross-entropy": [
+    "Cross-entropy with a larger weight on rare classes",
+    "Static: raises rare-class gradients with one fixed weight per class",
+    "Indirect"
+   ],
+   "Focal loss": [
+    "Cross-entropy scaled down wherever the model is already confident and right",
+    "Dynamic: downweights easy majority points, so hard and rare points drive the gradient",
+    "Indirect"
+   ],
+   "Lovász-Softmax": [
+    "A continuous, convex surrogate for IoU (the slide adds 'smooth'), fed with softmax probabilities",
+    "Each class's IoU is optimized, so a rare class matters as much as a common one",
+    "Direct: it 'optimizes closer to mIoU'"
+   ]
+  }
+ },
+ {
+  "family": "What LiDAR perception outputs",
+  "axes": [
+   "What comes out",
+   "Best for",
+   "Blind spot"
+  ],
+  "items": {
+   "3D detection": [
+    "A sparse set of boxes: class, centre, size, yaw, score",
+    "Tracking and behaviour prediction",
+    "Only the classes it was trained on, each reduced to a box, so true shape is lost; says nothing about road or free space"
+   ],
+   "Semantic segmentation": [
+    "A semantic class for every LiDAR point",
+    "Drivable surface, vegetation, static scene parsing; also free-space priors and map building",
+    "Does not separate object instances, and does not fill in occluded space"
+   ],
+   "Panoptic segmentation": [
+    "Semantic classes for all points, plus instance IDs for countable objects",
+    "Object-level scene parsing without fixed boxes",
+    "Still labels only the points that were observed; hidden space stays unknown"
+   ],
+   "Occupancy prediction": [
+    "Every voxel is free, occupied, or a semantic class",
+    "Planning, unknown shapes, occlusion-aware scene completion",
+    "Dense and heavy: every voxel needs an answer, and the ground truth is costly to build"
+   ]
+  }
+ }
+]

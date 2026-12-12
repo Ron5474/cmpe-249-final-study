@@ -1,0 +1,78 @@
+[
+ {
+  "family": "Transformer detectors (the DETR family)",
+  "axes": [
+   "Problem it attacks",
+   "Key idea",
+   "Its queries",
+   "Numbers on the slides"
+  ],
+  "items": {
+   "DETR": [
+    "Dense anchors plus NMS: it recasts detection as set prediction",
+    "A fixed set of learned object queries; Hungarian matching assigns each ground-truth box to exactly one query, so NMS is unnecessary",
+    "N = 100 learned embeddings, the same for every image; they start without spatial meaning",
+    "42.0 AP with ResNet-50; 300–500 epochs on COCO"
+   ],
+   "Deformable DETR": [
+    "Global attention: O(HW²), single scale",
+    "Deformable attention: each query samples K = 4 learned points per head (M = 8) and per level (L = 4) around a reference point; linear cost, multi-scale without FPN",
+    "As in DETR; the two-stage variant initialises queries from top-K encoder features",
+    "About 50 epochs instead of 500; better small-object AP"
+   ],
+   "DAB-DETR": [
+    "Queries carry no geometry",
+    "Query position = a 4-D anchor box (x, y, w, h); each decoder layer predicts Δ(x, y, w, h) and the refined box feeds the next layer; box width and height scale the attention region",
+    "4-D anchor boxes, refined per layer",
+    "None given"
+   ],
+   "DN-DETR": [
+    "Hungarian assignment is unstable early: a moving target",
+    "Denoising queries: copies of ground-truth boxes with noise on centre and size and some flipped labels, fed as extra queries and trained to reconstruct the exact ground truth, with no matching",
+    "The normal queries plus training-only denoising queries, kept apart by an attention mask",
+    "None given; dropped at inference, so zero test-time cost"
+   ],
+   "DINO": [
+    "Bundles the earlier fixes; adds rejecting near-duplicates and better query initialisation",
+    "Contrastive denoising (small-noise copies reconstruct the ground truth, larger-noise copies answer 'no object'), mixed query selection, look forward twice",
+    "Anchor positions from the top-K encoder outputs; the content embedding stays learned",
+    "49.0 AP in 12 epochs with ResNet-50, 40× fewer epochs than DETR; 63.3 AP with Swin-L + Objects365"
+   ],
+   "RT-DETR": [
+    "The deployment gap: end-to-end detection without sacrificing speed",
+    "Hybrid encoder (AIFI: one transformer layer on S5 only; CCFF: convolution fusion of the scales), uncertainty-minimal query selection, decoder depth adjustable at inference without retraining",
+    "The top-300 encoder tokens (positions + content), chosen by uncertainty; 200 denoising queries in training",
+    "53.1 AP at 108 FPS with ResNet-50 on a T4; 54.3 AP at 74 FPS with ResNet-101; 72 epochs on COCO"
+   ]
+  }
+ },
+ {
+  "family": "Dense CNN detector vs query-based detector",
+  "axes": [
+   "What it predicts",
+   "Who is responsible for an object",
+   "How duplicates are handled",
+   "Weak spot"
+  ],
+  "items": {
+   "Dense CNN detector (YOLO-style)": [
+    "Boxes and classes directly over dense locations: 25,200 candidate boxes for a 640 × 640 image",
+    "A label-assignment rule: a fixed anchor-IoU threshold in older detectors, a dynamic cost with the top-k candidates per object in newer ones",
+    "NMS after the network: keep the highest-score box, suppress boxes with IoU above a threshold; the thresholds must be tuned for deployment",
+    "NMS is a hand-tuned post-processing step; extreme foreground/background imbalance in training"
+   ],
+   "DETR": [
+    "A fixed set of N = 100 object queries; each gives one (class, box) or 'no object'",
+    "Hungarian matching: each ground-truth box goes to exactly one query; every other query is trained toward 'no object'",
+    "Penalised in training by the one-to-one matching, so no NMS at test time",
+    "Slow convergence (300–500 epochs), weak on small objects, expensive global attention"
+   ],
+   "RT-DETR": [
+    "300 queries picked from the encoder's tokens; each gives one class and box",
+    "The same one-to-one Hungarian assignment as DETR",
+    "No NMS at test time, so no NMS step to tune",
+    "None stated on the slides; its trade-off is that running fewer decoder layers buys speed and costs accuracy"
+   ]
+  }
+ }
+]

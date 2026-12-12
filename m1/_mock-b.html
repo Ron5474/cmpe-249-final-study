@@ -1,0 +1,86 @@
+<!-- Module 1 part B (transformer detectors) questions for the two cross-module mock exams. Links are relative to m1/. -->
+<!-- TF -->
+<div class="q" data-correct="t">
+  <p class="prompt">In DETR's training, a query that predicts a good box on an object already matched to another query is trained toward "no object".</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. "Hungarian algorithm assigns each GT box to exactly one query — duplicates are penalised." Every unmatched query has ∅ as its target, wherever its box is. This is what makes NMS unnecessary. → <a href="4-detr-hungarian.html">1.4</a></div>
+</div>
+
+<div class="q" data-correct="f">
+  <p class="prompt">The models that followed DETR (Deformable DETR, DN-DETR, DINO, RT-DETR) trained faster mainly because they replaced the set-prediction loss with a dense, one-to-many loss.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. "Everything after DETR keeps the set-prediction loss and attacks its cost": cheaper attention, queries with geometry, denoising queries, better query initialisation. RT-DETR still uses the "same one-to-one assignment as DETR". → <a href="5-dn-detr-dino.html">1.5</a></div>
+</div>
+
+<!-- MCQ -->
+<div class="q" data-correct="c">
+  <p class="prompt">Which pairing of a model with its contribution is correct?</p>
+  <div class="opts">
+    <button data-opt="a">Deformable DETR: denoising queries</button>
+    <button data-opt="b">DAB-DETR: contrastive denoising</button>
+    <button data-opt="c">DN-DETR: extra queries made from noised ground-truth boxes, which must be reconstructed</button>
+    <button data-opt="d">DINO: transformer attention on the S5 feature map only</button>
+  </div>
+  <div class="explain">DN-DETR introduced denoising queries. Deformable DETR's contribution is deformable attention, DAB-DETR's is anchor-box queries, contrastive denoising is DINO's, and attention on S5 only is RT-DETR's hybrid encoder. → <a href="5-dn-detr-dino.html">1.5</a></div>
+</div>
+
+<div class="q" data-correct="d">
+  <p class="prompt">A camera detector must run above 100 FPS on a T4 GPU, with no NMS step to tune. Which result on the slides fits?</p>
+  <div class="opts">
+    <button data-opt="a">DETR with ResNet-50: 42.0 AP</button>
+    <button data-opt="b">DINO with Swin-L: 63.3 AP</button>
+    <button data-opt="c">RT-DETR with ResNet-101: 54.3 AP at 74 FPS</button>
+    <button data-opt="d">RT-DETR with ResNet-50: 53.1 AP at 108 FPS</button>
+  </div>
+  <div class="explain">"R50: 53.1 AP at 108 FPS on a T4 (TensorRT FP16) — and no NMS step to tune." The ResNet-101 model is more accurate but runs at 74 FPS. The slides give no real-time speed for DETR or DINO. → <a href="6-rt-detr.html">1.6</a></div>
+</div>
+
+<!-- SA -->
+<div class="q written">
+  <p class="prompt">An image contains 3 objects. A DETR with N = 100 object queries and a YOLO-style dense detector are both trained on it.</p>
+  <div class="part">
+    <p class="pp">(a) Describe what Hungarian matching does with DETR's 100 predictions and the 3 objects, and what each query is then trained toward.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>It finds the one-to-one pairing of predictions and ground-truth objects with the lowest total cost</li>
+      <li>Each object goes to exactly one query (the targets are padded with "no object" up to 100)</li>
+      <li>The 3 matched queries are trained toward their object's class and box</li>
+      <li>The other 97 are trained toward "no object", even if their box is near an object</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Explain why the dense detector needs NMS on this image at test time and DETR does not.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>The dense detector predicts at dense locations, so many candidate boxes land on each object</li>
+      <li>NMS keeps the highest-score box and suppresses boxes that overlap it above an IoU threshold</li>
+      <li>In DETR a duplicate was penalised during training, so each object is output once</li>
+      <li>NMS is geometric post-processing with thresholds to tune; DETR has no such step</li>
+    </ul>
+  </div>
+  <div class="explain">→ <a href="4-detr-hungarian.html">1.4</a>, and <a href="3-label-assignment.html">1.3</a> for the dense detector's assignment</div>
+</div>
+
+<div class="q written">
+  <p class="prompt">Faster training, then faster inference.</p>
+  <div class="part">
+    <p class="pp">(a) Explain what denoising queries are, why they help training, and why they cost nothing at inference.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Copies of the ground-truth boxes with noise on centre and size (and some labels flipped), fed to the decoder as extra queries</li>
+      <li>Each must reconstruct its own ground truth, with no matching: a fixed target</li>
+      <li>Hungarian matching gives a moving target early in training, so the fixed one makes training faster and more stable</li>
+      <li>They are training-only: dropped at inference</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Give the three design ideas that make RT-DETR a real-time detector.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Efficient hybrid encoder: attention only on the coarsest scale (S5), convolutions for multi-scale fusion</li>
+      <li>Better initial queries: the top-300 encoder features whose class score and box quality agree</li>
+      <li>Tunable at inference: drop decoder layers to trade accuracy for speed, without retraining</li>
+    </ul>
+  </div>
+  <div class="explain">→ <a href="5-dn-detr-dino.html">1.5</a> and <a href="6-rt-detr.html">1.6</a></div>
+</div>

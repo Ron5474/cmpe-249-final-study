@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Module 4 quiz</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m4-quiz" data-path="m4/quiz.html" data-root="../" data-exam>
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 4</a> › Quiz</p>
+<p class="kicker">Module 4 · Monocular, self-supervised and foundation depth · about 45 minutes</p>
+<h1>Module 4 quiz</h1>
+<p class="subtitle">Same three question types as the final: true/false, multiple choice, short answer with parts. All new questions.</p>
+
+<div class="win">
+<strong>What this is:</strong> a one-module practice set: 12 true/false, 12 multiple choice and 6 short answers, all on Module 4. It is not the full mock. The full-format, timed mock exams across all modules are <a href="../mock-a.html">mock A</a> and <a href="../mock-b.html">mock B</a>.
+</div>
+<div class="win">
+<strong>How to use this:</strong> closed book, one sitting. Answer everything, then submit. For short answers, write every part; after you submit, reveal each rubric and tick the points you actually wrote. Anything you miss is saved to the <a href="../missed.html">review page</a>.
+</div>
+<p class="note" data-mode-note></p>
+<p class="score"></p>
+
+<h2>Part A: True / False</h2>
+
+<div class="q" data-correct="f" data-id="04c8f97">
+  <p class="prompt">Projecting LiDAR points into an image automatically removes points that are hidden behind a nearer object.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. "Projection does not solve visibility or depth ordering by itself." A hidden point still gets a pixel; a separate rule (nearest point wins) is needed. → <a href="1-projective-geometry.html">4.1</a></div>
+</div>
+
+<div class="q" data-correct="t" data-id="c33e065">
+  <p class="prompt">In the KITTI chain, the rectification rotation R0_rect is applied after the point is in the reference camera frame and before the projection matrix P2.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. s·[u, v, 1]ᵀ = P2 · R0_rect · Tr_velo_to_cam · [x, y, z, 1]ᵀ, read right to left. → <a href="1-projective-geometry.html">4.1</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="a1aed9a">
+  <p class="prompt">The rectified camera frame and the Velodyne LiDAR frame use the same axis convention: x forward, y left, z up.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. That is the Velodyne convention. The camera frame is x right, y down, z forward, which is why a transform is needed before projecting. → <a href="1-projective-geometry.html">4.1</a></div>
+</div>
+
+<div class="q" data-correct="t" data-id="b846cc7">
+  <p class="prompt">δ1 is the fraction of valid pixels whose ratio between predicted and true depth, taken in whichever direction is larger, is below 1.25. Higher is better.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. δ1 counts pixels with max(d̂/d, d/d̂) &lt; 1.25: "How many pixels are basically correct?" → <a href="2-depth-types-gt-metrics.html">4.2</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="c538f8a">
+  <p class="prompt">AbsRel treats a 1 m error on an object 10 m away the same as a 1 m error on an object 100 m away.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. AbsRel divides each error by the true depth. The slide's example: 1 m off at 10 m counts the same as 0.1 m off at 1 m. The metric that treats metres equally is RMSE. → <a href="2-depth-types-gt-metrics.html">4.2</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="3c37b5e">
+  <p class="prompt">SILog is the slides' loss for training relative depth: it first aligns the prediction to the ground truth with a least-squares scale and shift.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. The least-squares alignment belongs to the scale-and-shift-invariant loss (relative depth). SILog is the slides' standard for metric depth and works on log-depth differences. → <a href="2-depth-types-gt-metrics.html">4.2</a></div>
+</div>
+
+<div class="q" data-correct="t" data-id="16f1094">
+  <p class="prompt">Monodepth2's photometric error mixes an SSIM term and an L1 term with α = 0.85, so the SSIM term carries most of the weight.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. pe = (α/2)(1 − SSIM) + (1 − α)·L1 with α = 0.85, "heavily favoring SSIM". → <a href="3-monodepth2.html">4.3</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="27dcbba">
+  <p class="prompt">Monodepth2's smoothness term penalizes depth changes most strongly at image edges, to keep object boundaries sharp.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. It is the opposite: the weight e^(−|∂I|) drops to near zero at an image edge, so depth is allowed to jump there. The penalty is strongest on flat, uniform regions. → <a href="3-monodepth2.html">4.3</a></div>
+</div>
+
+<div class="q" data-correct="t" data-id="d75913c">
+  <p class="prompt">The source-image location computed by Monodepth2's warp is usually fractional, so the source image is read with bilinear sampling.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. I_s→t(p_t) = I_s⟨p_s⟩, where ⟨ ⟩ is bilinear sampling. → <a href="3-monodepth2.html">4.3</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="c290d9e">
+  <p class="prompt">In DINOv2, sharpening means giving the teacher a higher softmax temperature than the student.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. The teacher's temperature is lower (the slide's example: τ_s = 0.1, τ_t = 0.04). A low temperature makes the distribution "peakier". → <a href="4-foundation-depth.html">4.4</a></div>
+</div>
+
+<div class="q" data-correct="t" data-id="675cd13">
+  <p class="prompt">Depth Anything V2 combines a DINOv2-style encoder with a DPT-style decoder.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. The encoder "supplies strong generic features"; the DPT-style dense head "fuses multi-scale features back to pixels". → <a href="4-foundation-depth.html">4.4</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="de07667">
+  <p class="prompt">ZoeDepth-KITTI and DA-V2-Metric-Outdoor both output relative depth, like MiDaS.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. Both are the metric rungs of the ladder. MiDaS/DPT and Depth-Anything-V2 are the relative ones. → <a href="4-foundation-depth.html">4.4</a></div>
+</div>
+
+<h2>Part B: Multiple choice</h2>
+
+<div class="q" data-correct="b" data-id="208e741">
+  <p class="prompt">The nuScenes LiDAR-to-camera chain goes LiDAR → ego → global → ego → camera. Why does it pass through the global frame?</p>
+  <div class="opts">
+    <button data-opt="a">nuScenes provides no calibration between its sensors</button>
+    <button data-opt="b">The LiDAR and the camera fire at different times, and the car's motion in between must be undone</button>
+    <button data-opt="c">The global frame removes lens distortion</button>
+    <button data-opt="d">The global frame is where the camera intrinsics are stored</button>
+  </div>
+  <div class="explain">The two ego poses are at different timestamps: "Camera fired 37 ms before this LiDAR keyframe: skip the ego-pose step and points smear by metres at speed." → <a href="1-projective-geometry.html">4.1</a></div>
+</div>
+
+<div class="q" data-correct="c" data-id="6676f8f">
+  <p class="prompt">A toy car close to the camera and a real car far away cover the same pixels. What do the slides call this, and what follows from it?</p>
+  <div class="opts">
+    <button data-opt="a">Occlusion; the hidden car must be tracked over time</button>
+    <button data-opt="b">Rectification; the two images must be aligned row by row</button>
+    <button data-opt="c">Scale ambiguity; single-image metric depth requires learned priors and calibration</button>
+    <button data-opt="d">Collapse; the network outputs the same depth for every image</button>
+  </div>
+  <div class="explain">"A small nearby object can match a large distant one." The image alone cannot tell them apart. → <a href="1-projective-geometry.html">4.1</a></div>
+</div>
+
+<div class="q" data-correct="a" data-id="f68e656">
+  <p class="prompt">Which formula back-projects a pixel (u, v) with depth d into a 3D point in the camera frame?</p>
+  <div class="opts">
+    <button data-opt="a">X_cam = d · K⁻¹ · [u, v, 1]ᵀ</button>
+    <button data-opt="b">X_cam = K · [u, v, d]ᵀ</button>
+    <button data-opt="c">X_cam = R0_rect · Tr_velo_to_cam · [u, v, 1]ᵀ</button>
+    <button data-opt="d">X_cam = [u / d, v / d, 1]ᵀ</button>
+  </div>
+  <div class="explain">K⁻¹ turns the pixel into a ray; d says how far along it. "Once D is metric, every pixel can become a 3D point candidate." → <a href="1-projective-geometry.html">4.1</a></div>
+</div>
+
+<div class="q" data-correct="c" data-id="0f00809">
+  <p class="prompt">Which depth metric do the slides say "acts as an outlier detector"?</p>
+  <div class="opts">
+    <button data-opt="a">AbsRel</button>
+    <button data-opt="b">RMSE_log</button>
+    <button data-opt="c">SqRel</button>
+    <button data-opt="d">δ3</button>
+  </div>
+  <div class="explain">SqRel squares the error before dividing by the true depth, so it "heavily punishes large mistakes". → <a href="2-depth-types-gt-metrics.html">4.2</a></div>
+</div>
+
+<div class="q" data-correct="d" data-id="1040694">
+  <p class="prompt">In the SILog loss, what is the role of the second term, −(α/N²)·(Σ Δᵢ)²?</p>
+  <div class="opts">
+    <button data-opt="a">It sharpens depth at object edges</button>
+    <button data-opt="b">It removes pixels with no LiDAR return</button>
+    <button data-opt="c">It gives far pixels a larger weight than near ones</button>
+    <button data-opt="d">It offsets global scale errors: the scale-invariant penalty</button>
+  </div>
+  <div class="explain">The first term is the mean squared log difference. The second is the "scale-invariant penalty that offsets the global scale errors"; α is usually 0.5 to 1.0. Edge sharpness is the gradient term of the relative loss. → <a href="2-depth-types-gt-metrics.html">4.2</a></div>
+</div>
+
+<div class="q" data-correct="a" data-id="97ccd22">
+  <p class="prompt">A metric depth model built for one camera gives a much larger error on a different camera, and most of that error disappears after one median scale correction. Which cause do the slides give?</p>
+  <div class="opts">
+    <button data-opt="a">The model has no focal-length input, and the two cameras' focal lengths differ</button>
+    <button data-opt="b">The second dataset's LiDAR has fewer beams</button>
+    <button data-opt="c">The Garg crop was not applied</button>
+    <button data-opt="d">The model was trained with a photometric loss</button>
+  </div>
+  <div class="explain">AbsRel 0.555 raw, 0.185 after median scaling; "model has no focal-length input" (KITTI f ≈ 721 px, nuScenes ≈ 1266 px). Metric depth is "usually camera-domain specific". → <a href="2-depth-types-gt-metrics.html">4.2</a></div>
+</div>
+
+<div class="q" data-correct="d" data-id="b29ab42">
+  <p class="prompt">In Monodepth2's view synthesis, p_s ~ K · T_t→s · D_t(p_t) · K⁻¹ · p_t, what does K⁻¹ · p_t give?</p>
+  <div class="opts">
+    <button data-opt="a">The matching pixel in the source frame</button>
+    <button data-opt="b">The camera's motion between the two frames</button>
+    <button data-opt="c">The photometric error at pixel p_t</button>
+    <button data-opt="d">The ray through target pixel p_t</button>
+  </div>
+  <div class="explain">K⁻¹ p_t is the ray; multiplying by D_t(p_t) picks the 3D point; T_t→s moves it to the source camera; K projects it to p_s. → <a href="3-monodepth2.html">4.3</a></div>
+</div>
+
+<div class="q" data-correct="b" data-id="77734a1">
+  <p class="prompt">A car drives steadily ahead at exactly the camera's speed. What goes wrong in Monodepth2 training, and which mechanism handles it?</p>
+  <div class="opts">
+    <button data-opt="a">It is hidden in one source frame; the minimum over sources picks the other</button>
+    <button data-opt="b">Its pixels do not move between frames, which would corrupt depth learning; auto-masking drops them</button>
+    <button data-opt="c">Its depth is noisy; the smoothness term averages it</button>
+    <button data-opt="d">Its brightness changes; the SSIM term ignores it</button>
+  </div>
+  <div class="explain">The auto-mask keeps a pixel only if the warped source beats the unwarped source. For a same-speed car the unwarped frame already matches, so the pixel is dropped. → <a href="3-monodepth2.html">4.3</a></div>
+</div>
+
+<div class="q" data-correct="a" data-id="aa01f51">
+  <p class="prompt">Which is Monodepth2's total loss as the slides give it?</p>
+  <div class="opts">
+    <button data-opt="a">L = μ · L_p + λ · L_s, with λ = 0.001</button>
+    <button data-opt="b">L = L_p + L_SILog</button>
+    <button data-opt="c">L = λ · L_p + μ · L_s, with λ = 0.85</button>
+    <button data-opt="d">L = min(L_p, L_s)</button>
+  </div>
+  <div class="explain">μ is the auto-mask on the photometric loss L_p; λ = 0.001 weights the smoothness loss L_s. 0.85 is α inside the photometric error. SILog needs ground-truth depth, which Monodepth2 does not use. → <a href="3-monodepth2.html">4.3</a></div>
+</div>
+
+<div class="q" data-correct="c" data-id="7271f94">
+  <p class="prompt">Which line matches each DINOv2 collapse fix to the collapse it prevents?</p>
+  <div class="opts">
+    <button data-opt="a">Centering prevents a uniform output; sharpening prevents one dimension dominating</button>
+    <button data-opt="b">Centering prevents overfitting; sharpening prevents vanishing gradients</button>
+    <button data-opt="c">Centering prevents one dimension dominating; sharpening prevents a uniform output</button>
+    <button data-opt="d">Both prevent the student from seeing global crops</button>
+  </div>
+  <div class="explain">Centering subtracts a moving-average centre from the teacher's logits. Alone it could lead to "a completely uniform, flat distribution", which the low teacher temperature (sharpening) prevents. → <a href="4-foundation-depth.html">4.4</a></div>
+</div>
+
+<div class="q" data-correct="b" data-id="9f9fe32">
+  <p class="prompt">What is the job of DPT's Reassemble operation?</p>
+  <div class="opts">
+    <button data-opt="a">It updates the teacher's weights from the student's</button>
+    <button data-opt="b">It converts the transformer's tokens back into an image-like 2D feature map at a chosen resolution</button>
+    <button data-opt="c">It generates pseudo labels for unlabeled images</button>
+    <button data-opt="d">It predicts the relative camera pose between two frames</button>
+  </div>
+  <div class="explain">"Standard Transformers output a flat 1D sequence of tokens", so Reassemble rebuilds a spatial map at 1/s of the input resolution; Fusion blocks then combine and upsample the maps. → <a href="4-foundation-depth.html">4.4</a></div>
+</div>
+
+<div class="q" data-correct="d" data-id="4439994">
+  <p class="prompt">Which model on the slides' ladder is "relative pretraining plus metric bin head and domain-specific metric tuning"?</p>
+  <div class="opts">
+    <button data-opt="a">MiDaS / DPT</button>
+    <button data-opt="b">Depth-Anything-V2</button>
+    <button data-opt="c">DA-V2-Metric-Outdoor</button>
+    <button data-opt="d">ZoeDepth-KITTI</button>
+  </div>
+  <div class="explain">ZoeDepth predicts "a distribution over learned metric depth centers". DA-V2-Metric-Outdoor instead uses a simple DPT metric head with direct depth regression. → <a href="4-foundation-depth.html">4.4</a></div>
+</div>
+
+<h2>Part C: Short answer</h2>
+
+<div class="q written" data-id="dae16fa">
+  <p class="prompt">The LiDAR-to-image chain.</p>
+  <div class="part">
+    <p class="pp">(a) Name the three KITTI matrices that take a LiDAR point to a pixel, in the order they are applied, and explain what each does.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Tr_velo_to_cam: the extrinsic (rotation + translation) from the LiDAR frame to the reference camera frame</li>
+      <li>R0_rect: the rectification rotation</li>
+      <li>P2: the projection matrix holding the intrinsics (focal lengths, principal point)</li>
+      <li>Then divide by the third coordinate (depth) to get the pixel</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Explain why errors in this chain are dangerous, and what the slides recommend to catch them.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>A sign error or a missing rectification step still gives plausible-looking but wrong projections</li>
+      <li>It can destroy evaluation or rotate an entire BEV; or: skipping the ego-pose (timing) step smears points</li>
+      <li>Debug strategy: project 3D boxes and LiDAR points onto images before training</li>
+    </ul>
+  </div>
+  <div class="explain">→ <a href="1-projective-geometry.html">4.1</a></div>
+</div>
+
+<div class="q written" data-id="e301447">
+  <p class="prompt">A camera as a depth sensor.</p>
+  <div class="part">
+    <p class="pp">(a) Explain why one image cannot give the metric distance to a point.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Projection divides by depth: u = fx·X/Z + cx, v = fy·Y/Z + cy</li>
+      <li>One image point corresponds to an entire 3D ray</li>
+      <li>Scale ambiguity: a small nearby object can match a large distant one</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Give two further reasons from the slides why a camera is a weak depth sensor.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Occlusion: the visible surface says little about hidden volume</li>
+      <li>Texture and lighting alter appearance without changing geometry</li>
+      <li>Multi-camera overlap is limited: most rays have no stereo pair</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Explain what back-projection needs, and why metric depth matters for it.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>X_cam = d · K⁻¹ [u, v, 1]ᵀ: it needs the intrinsics K and a depth d for the pixel</li>
+      <li>With metric depth every pixel can become a 3D point candidate</li>
+      <li>Needed for distance, voxel lifting, collision checking, planning (or BEV, occupancy)</li>
+    </ul>
+  </div>
+  <div class="explain">Tick any two of the three points in (b). → <a href="1-projective-geometry.html">4.1</a> and <a href="2-depth-types-gt-metrics.html">4.2</a></div>
+</div>
+
+<div class="q written" data-id="0218b2c">
+  <p class="prompt">Depth metrics.</p>
+  <div class="part">
+    <p class="pp">(a) Explain what AbsRel, RMSE and δ1 each measure.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>AbsRel: mean absolute error divided by true depth; proportional, scale-normalized</li>
+      <li>RMSE: root mean squared error in metres; dominated by far-field errors</li>
+      <li>δ1: fraction of pixels whose ratio to the truth is below 1.25 (within 25%); accuracy-like, higher is better</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) A model has a low AbsRel but a high RMSE. Explain what this combination suggests and how you would check.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Errors are small in proportion to depth but large in metres</li>
+      <li>That points to errors on far pixels, because RMSE is not relative to distance</li>
+      <li>Check by reporting error per range bin instead of one average</li>
+    </ul>
+  </div>
+  <div class="explain">The slide's example for RMSE: "a 10-meter mistake on a distant building dwarfs a 1-meter mistake on a nearby car". → <a href="2-depth-types-gt-metrics.html">4.2</a></div>
+</div>
+
+<div class="q written" data-id="55aa5da">
+  <p class="prompt">Losses for depth.</p>
+  <div class="part">
+    <p class="pp">(a) Compare the SILog loss and the scale-and-shift-invariant loss: which depth type each trains, and how each works.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>SILog: metric depth; mean squared difference of log depths (ratios, not absolute differences)</li>
+      <li>SILog's second term offsets global scale errors, weighted by α</li>
+      <li>Scale-and-shift-invariant: relative depth; first fit a scale s and shift t by least squares, then score the aligned prediction</li>
+      <li>A gradient-matching term keeps object edges crisp</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Explain why scale-and-shift invariance lets one model train on many datasets, and what it costs.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Datasets (stereo, SfM, LiDAR, synthetic) have depth units that disagree or unknown camera parameters</li>
+      <li>The loss ignores scale and shift, so only shape and ordering are learned</li>
+      <li>Cost: the output is relative; it needs a scale (and shift) before driving use</li>
+    </ul>
+  </div>
+  <div class="explain">"The choice of loss function determines whether the model learns metric or relative depth." → <a href="2-depth-types-gt-metrics.html">4.2</a> and <a href="4-foundation-depth.html">4.4</a></div>
+</div>
+
+<div class="q written" data-id="32cc7bf">
+  <p class="prompt">Monodepth2.</p>
+  <div class="part">
+    <p class="pp">(a) Explain, step by step, how a source frame is warped into the target view.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>K⁻¹ turns a target pixel into a ray; the predicted depth picks the 3D point on it</li>
+      <li>The predicted pose T moves that point into the source camera's frame</li>
+      <li>K projects it to a source pixel</li>
+      <li>The source colour there is copied back with bilinear sampling</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) The camera car waits at a red light for 30 seconds of the training video, and nothing in view moves. Explain what Monodepth2 does with these frames and why.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Nothing moved, so the unwarped source frame already matches the target</li>
+      <li>The auto-mask keeps a pixel only if the warped source has a lower error than the unwarped source, so these pixels are dropped</li>
+      <li>Otherwise static frames would corrupt depth learning</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) State one thing Monodepth2 cannot give, and why.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Metric scale: depth is correct only up to one global factor</li>
+      <li>No depth labels (or other metric reference) are used in training</li>
+    </ul>
+  </div>
+  <div class="explain">→ <a href="3-monodepth2.html">4.3</a></div>
+</div>
+
+<div class="q written" data-id="a001010">
+  <p class="prompt">Foundation models for depth.</p>
+  <div class="part">
+    <p class="pp">(a) Both DINOv2 and Depth Anything V2 use a teacher and a student. Contrast the two teachers.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>DINOv2 teacher: same architecture as the student; its weights are an EMA of the student's (no backpropagation)</li>
+      <li>It gives a target distribution for another crop of the same image; no labels anywhere</li>
+      <li>Depth Anything V2 teacher: a large depth model trained first on synthetic labels (~595K)</li>
+      <li>It produces depth pseudo labels for 62M+ real unlabeled images, which the students learn from</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Explain the three ingredients the slides list for depth foundation models.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Scale-shift-invariant loss: train relative depth on datasets whose units disagree</li>
+      <li>Feature alignment with a frozen DINOv2: keep the semantics of the frozen encoder</li>
+      <li>Metric scale from the focal length: d_metric = d_canonical · f / f_canonical</li>
+    </ul>
+  </div>
+  <div class="explain">→ <a href="4-foundation-depth.html">4.4</a></div>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="4-foundation-depth.html">← Foundation models for depth</a><a href="../missed.html">Review what I missed →</a></nav>
+
+</main>
+</body>
+</html>

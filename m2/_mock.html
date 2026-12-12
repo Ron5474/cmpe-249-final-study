@@ -1,0 +1,189 @@
+<!-- Module 2 questions for the two cross-module mock exams. Assembled by _tools/build_pages.py. -->
+<!-- TF -->
+<div class="q" data-correct="f">
+  <p class="prompt">A spinning mechanical LiDAR and a flash LiDAR differ mainly in the laser wavelength they use.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. They differ in <em>beam steering</em>: one sweeps a beam around mechanically, the other lights the whole field at once with no scanner. Wavelength (905 or 1550 nm) is a separate choice. → <a href="2-wavelength-hardware.html">2.2</a></div>
+</div>
+
+<div class="q" data-correct="t">
+  <p class="prompt">Pillars and a bird's-eye-view grid both give up vertical detail in exchange for a 2D layout that an ordinary 2D CNN can process.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. Pillars have no height bins ("less vertical detail"), and in a BEV grid height is squashed. Both are processed by a 2D CNN. → <a href="3-representations.html">2.3</a></div>
+</div>
+
+<div class="q" data-correct="f">
+  <p class="prompt">Lovász-Softmax is a per-point loss like cross-entropy; the only difference is that it gives rare classes a larger fixed weight.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. A larger fixed weight per class describes weighted cross-entropy. Lovász-Softmax is a surrogate for IoU itself, which is why it "optimizes closer to mIoU". → <a href="4-segmentation-metrics-losses.html">2.4</a></div>
+</div>
+
+<div class="q" data-correct="t">
+  <p class="prompt">Occupancy prediction gives an answer for every voxel, while semantic segmentation gives a class only to the LiDAR returns.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. Occupancy: "every voxel is free / occupied / semantic". Semantic segmentation predicts "a semantic class for every LiDAR return" and does not fill in occluded space. → <a href="5-things-vs-stuff.html">2.5</a></div>
+</div>
+
+<!-- MCQ -->
+<div class="q" data-correct="a">
+  <p class="prompt">Which pair correctly matches a LiDAR representation with a network built on it?</p>
+  <div class="opts">
+    <button data-opt="a">Pillars: PointPillars</button>
+    <button data-opt="b">Range image: VoxelNet</button>
+    <button data-opt="c">Voxel grid: SqueezeSeg</button>
+    <button data-opt="d">Raw points: RangeNet++</button>
+  </div>
+  <div class="explain">PointPillars is built on pillars. VoxelNet uses a voxel grid; SqueezeSeg and RangeNet++ both work on a range image. → <a href="3-representations.html">2.3</a></div>
+</div>
+
+<div class="q" data-correct="b">
+  <p class="prompt">A long-range highway LiDAR should also sense velocity. Which design do the slides associate with that?</p>
+  <div class="opts">
+    <button data-opt="a">905 nm with a silicon SiPM receiver</button>
+    <button data-opt="b">1550 nm with an InGaAs or coherent receiver, compatible with FMCW</button>
+    <button data-opt="c">905 nm flash illumination with no scanner</button>
+    <button data-opt="d">Any wavelength, as long as the steering is mechanical</button>
+  </div>
+  <div class="explain">1550 nm allows higher eye-safe transmit power, so longer range, and is compatible with FMCW. The slides place it with robotaxis and long-range highway systems, which accept the cost for range, redundancy and velocity sensing. → <a href="2-wavelength-hardware.html">2.2</a></div>
+</div>
+
+<div class="q" data-correct="a">
+  <p class="prompt">A LiDAR segmentation model reports 97% point accuracy, 93% frequency-weighted IoU and 63% mIoU. What is the most likely explanation?</p>
+  <div class="opts">
+    <button data-opt="a">It does badly on one or more rare classes, and only mIoU gives every class the same weight</button>
+    <button data-opt="b">mIoU was computed on fewer points than the other two</button>
+    <button data-opt="c">Frequency-weighted IoU leaves the common classes out</button>
+    <button data-opt="d">Point accuracy cannot be computed for LiDAR</button>
+  </div>
+  <div class="explain">Accuracy and frequency-weighted IoU are dominated by the classes with the most points. mIoU averages one IoU per class, so a failing rare class pulls it down. → <a href="4-segmentation-metrics-losses.html">2.4</a></div>
+</div>
+
+<div class="q" data-correct="b">
+  <p class="prompt">Which statement about "things" and "stuff" matches the slides?</p>
+  <div class="opts">
+    <button data-opt="a">Buildings are things, because buildings can be counted</button>
+    <button data-opt="b">Things get an instance ID for each object; stuff gets a class only</button>
+    <button data-opt="c">Panoptic segmentation leaves stuff points unlabelled</button>
+    <button data-opt="d">Things are whatever is static; stuff is whatever moves</button>
+  </div>
+  <div class="explain">Things (vehicles, pedestrians, cyclists) get instance IDs; stuff (road, sidewalk, vegetation, building) gets a class only. Building is on the stuff list, and panoptic segmentation still gives every point a class. → <a href="5-things-vs-stuff.html">2.5</a></div>
+</div>
+
+<!-- SA -->
+<div class="q written">
+  <p class="prompt">A pedestrian 80 m ahead is much harder for a LiDAR to capture than one 15 m ahead.</p>
+  <div class="part">
+    <p class="pp">(a) Give the two separate reasons a far object returns fewer usable points.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Geometry: the beams fan out with distance, so fewer of them land on the object</li>
+      <li>Photon budget: the echo from far away is weaker</li>
+      <li>So some far echoes fall below what the receiver can detect</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Compare how a 905 nm and a 1550 nm design cope with range, and what each choice costs.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>905 nm: silicon receivers (APD, SPAD, SiPM), low cost and a mature supply chain</li>
+      <li>905 nm: lower permitted exposure, so less transmit power</li>
+      <li>1550 nm: higher eye-safe transmit power, so longer range</li>
+      <li>1550 nm: needs InGaAs or a coherent receiver; detector, laser and integration cost more</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Name two properties of the resulting point cloud that make it hard for a neural network.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>It is sparse and irregular, not a grid</li>
+      <li>Density falls with distance (or: occlusion hides surfaces)</li>
+    </ul>
+  </div>
+  <div class="explain">The thread: the physics of the sensor decides what the network is given. → <a href="1-time-of-flight.html">2.1</a>, <a href="2-wavelength-hardware.html">2.2</a></div>
+</div>
+
+<div class="q written">
+  <p class="prompt">You must choose a LiDAR representation for two jobs: a real-time detector on an embedded computer, and a network that labels every point of a full 360° scan.</p>
+  <div class="part">
+    <p class="pp">(a) For the detector, compare pillars with a voxel grid and choose one.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Pillars: vertical columns with no height bins, processed by a 2D CNN in bird's-eye view; efficient and fast</li>
+      <li>Voxel grid: a 3D grid processed by a sparse 3D CNN; keeps true 3D locality</li>
+      <li>Voxel cost: memory grows with the cube of resolution and most cells are empty</li>
+      <li>Choice with reason: pillars for speed, accepting less vertical detail</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) For the segmentation network, explain why a range image is attractive, and name two problems it brings.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>A range image is a dense H × W picture (rows are beams, columns are azimuth), so a fast 2D CNN applies and the scan's own layout is kept</li>
+      <li>Problem: projection artifacts and density distortion; an object's size in the picture changes with range</li>
+      <li>Problem: discretization and boundary bleeding, so labels need clean-up back in 3D (RangeNet++ uses k-nearest neighbours)</li>
+    </ul>
+  </div>
+  <div class="explain">Every representation trades geometric detail against speed and regular structure. → <a href="3-representations.html">2.3</a></div>
+</div>
+
+<div class="q written">
+  <p class="prompt">Two LiDAR segmentation models are compared for urban driving. Model A: 96% point accuracy, 58% mIoU. Model B: 93% point accuracy, 71% mIoU.</p>
+  <div class="part">
+    <p class="pp">(a) Which would you prefer, and how can the two metrics disagree like this?</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Prefer B</li>
+      <li>Point accuracy counts points, so road, buildings and vegetation dominate it</li>
+      <li>mIoU averages one IoU per class, so rare classes count as much as common ones</li>
+      <li>A is probably missing rare, safety-critical classes such as pedestrians or bikes</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Model A was trained with plain cross-entropy. Compare two changes to the loss that respond to class imbalance, and say what state-of-the-art methods use.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>One option explained: weighted cross-entropy (fixed larger weight on rare classes) or focal loss (downweights easy, confident points)</li>
+      <li>A second option explained, different from the first; Lovász-Softmax as the surrogate for IoU also counts</li>
+      <li>State of the art: Lovász-Softmax combined with cross-entropy or focal loss</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) The slides warn that the "right" metric depends on the task. Give their example.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Planning may care more about drivable space and obstacles than about the average class score</li>
+    </ul>
+  </div>
+  <div class="explain">The metric and the loss should care about the same thing the task cares about. → <a href="4-segmentation-metrics-losses.html">2.4</a></div>
+</div>
+
+<div class="q written">
+  <p class="prompt">One LiDAR sweep shows a pedestrian standing beside a parked car on a road. It is handed to four teams: 3D detection, semantic segmentation, panoptic segmentation and occupancy.</p>
+  <div class="part">
+    <p class="pp">(a) Say what the first three teams' outputs contain for this scene.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Detection: a box each for the pedestrian and the car, with class, centre, size, yaw and score; nothing for the road</li>
+      <li>Semantic: a class for every point, with no notion of separate objects</li>
+      <li>Panoptic: a class for every point, plus an instance ID for each thing (the pedestrian, the car); road points get a class only</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Explain what occupancy adds, and why the slides call it best for planning.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Every voxel is free, occupied or given a semantic class</li>
+      <li>It copes with unknown shapes</li>
+      <li>It is occlusion-aware scene completion: it answers for space the sensor did not directly observe</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Why is it wrong to compare a detection score with a segmentation score?</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>The outputs differ: boxes, points, instances, voxels. The slides say to ask which one a method outputs before comparing scores</li>
+      <li>Each output type has its own benchmarks and metrics</li>
+    </ul>
+  </div>
+  <div class="explain">Boxes are compact and trackable; dense outputs are complete. They answer different questions. → <a href="5-things-vs-stuff.html">2.5</a></div>
+</div>

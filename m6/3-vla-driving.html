@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>6.3 VLA driving models: EMMA, OmniDrive, MindVLA</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m6-3" data-path="m6/3-vla-driving.html" data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 6</a> › Topic 3 of 3</p>
+<p class="kicker">Module 6 · Multimodal LLM / VLA driving · slides L4 p12–13 · L5 p3–5 · L25 p10 · L26 p17–18, p20–27</p>
+<h1>VLA driving models: EMMA, OmniDrive, MindVLA</h1>
+<p class="subtitle">Put a pretrained language model inside the driving network: what it adds, and what it costs.</p>
+
+<div class="fit">
+  <b class="hd">Where this fits</b>
+  <div class="flow"><span>Cameras + route text</span><i>→</i><span class="here">Language model</span><i>→</i><span class="here">Action head</span><i>→</i><span>Trajectory</span><i>→</i><span>Feedback</span></div>
+  <dl>
+    <dt>Builds on</dt><dd><a href="1-uniad.html">UniAD</a>, which trains every module for the plan, and the <a href="2-planning-after-uniad.html">diffusion planner</a>, reused here as the action head.</dd>
+    <dt>Feeds</dt><dd>This is the end of the course path: sensing, perception and planning inside one model.</dd>
+    <dt>Why driving needs it</dt><dd>Rare situations cannot be written rule by rule. A model pretrained on the internet has already met many of them.</dd>
+  </dl>
+</div>
+
+<details class="layer" open>
+<summary><span class="ln">1</span>Big picture</summary>
+
+<p>A <strong>large language model (LLM)</strong> is a network trained on huge amounts of text to produce the next <em>token</em> (a word piece). A <strong>multimodal</strong> LLM, or vision-language model (VLM), also reads images. A <strong>vision-language-action (VLA)</strong> model goes one step further and outputs actions.</p>
+<p>"VLA does not mean a chatbot drives the car. It means perception, semantics, goals, and actions can be trained in a unified representation." The slide's chain: <strong>Vision</strong> (multi-camera video, LiDAR, radar) → <strong>Language</strong> (goals, rules, explanations, scene semantics) → <strong>Action</strong> (trajectory, control, behaviour intent) → <strong>Feedback</strong> (closed-loop outcomes, safety monitors). <span class="tag">L5 p5</span></p>
+<p>Waymo's <strong>EMMA</strong>, built on Gemini, is the plainest example. One model plans, detects objects and reads the road, and "all outputs are generated autoregressively in tokenized form": one token after another, like text. <span class="tag">L26 p17</span></p>
+
+<div class="demo">
+  <b class="hd">Demo: one model, three driving outputs, all as tokens</b>
+  <div class="ctl"><span class="seg" id="tok-mode"><button data-v="plan" class="on">Planning</button><button data-v="det">Perception</button><button data-v="graph">Road graph</button></span></div>
+  <canvas id="tok"></canvas>
+  <div class="ctl"><label>Tokens generated <input type="range" id="tok-n" min="0" max="18" value="18" step="1"></label></div>
+  <p class="read" id="tok-read"></p>
+  <p class="note"><span class="tag add">added for intuition</span> The three heads are the slide's: ego trajectory waypoints, 3D bounding boxes, lane graph elements. The text format and numbers are made up, and a real tokenizer splits numbers further. Drag the slider back to zero and forward again.</p>
+</div>
+
+<p>What the language model brings is knowledge from pretraining. What it costs is speed and guarantees: "language priors are not physical guarantees". <span class="tag">L5 p3</span></p>
+
+<div class="q" data-correct="f" data-id="ef2dacf">
+  <p class="prompt">VLA means that a chatbot talks with the driver and its text replies steer the car.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. "VLA does not mean a chatbot drives the car. It means perception, semantics, goals, and actions can be trained in a unified representation."</div>
+</div>
+
+<div class="q" data-correct="t" data-id="ff74f44">
+  <p class="prompt">EMMA generates its outputs, including waypoints, 3D boxes and road-graph elements, autoregressively in tokenized form.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. Planner trajectories, object detections and road-graph elements are "represented in a unified text/token space".</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">2</span>How it works</summary>
+
+<p>The slides' VLA row has four slots: cameras and navigation text, a VLM that reasons, an action expert, a trajectory. <span class="tag">L25 p12</span> The three named models fill the slots differently.</p>
+
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 150" role="img" aria-label="VLA pipeline: cameras and text are encoded into tokens, a language model reasons, an action head outputs a trajectory, and a rationale can be produced as text">
+    <g data-s="1">
+      <rect class="d-box" x="2" y="14" width="112" height="40" rx="4"/><text class="d-text" x="58" y="31" text-anchor="middle">Cameras</text><text class="d-small" x="58" y="46" text-anchor="middle">multi-view video</text>
+      <rect class="d-box" x="2" y="92" width="112" height="40" rx="4"/><text class="d-text" x="58" y="109" text-anchor="middle">Text</text><text class="d-small" x="58" y="124" text-anchor="middle">command, ego state</text>
+      <rect class="d-box" x="144" y="14" width="110" height="40" rx="4"/><text class="d-text" x="199" y="31" text-anchor="middle">Scene encoder</text><text class="d-small" x="199" y="46" text-anchor="middle">scene tokens</text>
+      <rect class="d-box" x="144" y="92" width="110" height="40" rx="4"/><text class="d-text" x="199" y="109" text-anchor="middle">Tokenizer</text><text class="d-small" x="199" y="124" text-anchor="middle">text tokens</text>
+      <path class="d-line" d="M114 34h30M114 112h30"/>
+    </g>
+    <g data-s="2"><rect class="d-box" x="286" y="40" width="130" height="66" rx="4"/><text class="d-text" x="351" y="69" text-anchor="middle">Language model</text><text class="d-small" x="351" y="86" text-anchor="middle">pretrained VLM / LLM</text><path class="d-line" d="M254 34L286 60M254 112L286 88"/></g>
+    <g data-s="3"><rect class="d-box" x="448" y="14" width="112" height="40" rx="4"/><text class="d-text" x="504" y="31" text-anchor="middle">Action head</text><text class="d-small" x="504" y="46" text-anchor="middle">tokens or diffusion</text><rect class="d-box" x="590" y="14" width="88" height="40" rx="4"/><text class="d-text" x="634" y="39" text-anchor="middle">Trajectory</text><path class="d-line" d="M416 60L448 34M560 34h30"/></g>
+    <g data-s="4"><rect class="d-box" x="448" y="92" width="112" height="40" rx="4"/><text class="d-text" x="504" y="109" text-anchor="middle">Rationale</text><text class="d-small" x="504" y="124" text-anchor="middle">text, optional</text><path class="d-line" d="M416 88L448 112"/></g>
+  </svg>
+  <div class="step" data-label="Encode"><h4>Turn the scene into tokens</h4><ul><li><strong>EMMA:</strong> camera images go in as vision input; the navigation command and past ego states go in as text (the figure; L4 p12 says "camera inputs plus navigation / ego-state"). The L26 p17 text lists "multi-modal input (cameras, nav signals, map)".</li><li><strong>OmniDrive:</strong> "perception grounding → convert video into symbolic scene tokens", with a Q-Former (from BLIP-2): a small transformer whose learned queries read the image features.</li><li><strong>MindVLA:</strong> "Gaussian encoding: instead of rasterizing into voxels/BEV, features are attached to 3D Gaussians".</li></ul></div>
+  <div class="step" data-label="Reason"><h4>Let a language model reason over them</h4><ul><li><strong>EMMA:</strong> Gemini. "Co-training across tasks can share world knowledge and reasoning structure across perception and planning."</li><li><strong>OmniDrive:</strong> "reasoning with instructions → DriveGPT fuses nav + scene".</li><li><strong>MindVLA:</strong> MindGPT, the LLM in the slide's figure; the slide also lists a "Mixture-of-Experts (MoE) architecture combined with sparse attention mechanisms".</li></ul></div>
+  <div class="step" data-label="Act"><h4>Output the action</h4><p>"An action head (tokens or a flow/diffusion expert) outputs the plan."</p><ul><li><strong>EMMA:</strong> waypoints as tokens, from the language model itself.</li><li><strong>OmniDrive:</strong> "diffusion/transformer decode continuous trajectories".</li><li><strong>MindVLA:</strong> a "diffusion-based action token decoder".</li></ul></div>
+  <div class="step" data-label="Explain"><h4>Say why</h4><ul><li><strong>EMMA:</strong> chain-of-thought reasoning writes a driving rationale (critical objects, behaviour description, driving decision) before the waypoints.</li><li><strong>OmniDrive:</strong> "self-reflection → during training, models also predict explanations/rationales (why it picked this action)".</li></ul></div>
+</div>
+<p><span class="tag">L4 p12 · L26 p17, p18, p21</span> <span class="tag add">added for intuition</span> A 3D Gaussian is a soft blob in space that carries a feature. A mixture of experts is a set of specialist sub-networks, of which only some run for a given input.</p>
+
+<div class="compare" data-title="Pick two VLA models" data-a="EMMA" data-b="MindVLA">
+<script type="application/json">
+{"axes":["Who and when","How the scene gets in","How the action comes out","What stands out on the slides"],
+ "items":{
+  "EMMA":["Waymo, 2024. 'End-to-End Multimodal Model for Autonomous Driving', built on top of Gemini","Camera images as vision input; navigation command and ego history as text. The L26 p17 text lists 'cameras, nav signals, map'","As tokens, generated autoregressively: ego waypoints, and also 3D boxes and road-graph elements","One model for perception, prediction and planning in a unified token space. Reported limits: limited frame context, no LiDAR/radar in the main model, high compute cost"],
+  "OmniDrive":["NVIDIA, 2024. A 'Drive LLM-Agent framework'","Perception grounding: video becomes symbolic scene tokens (Q-Former from BLIP-2)","'Diffusion/Transformer decode continuous trajectories'","Four stages: perception grounding, reasoning with instructions (DriveGPT fuses navigation and scene), action generation, self-reflection (rationales predicted during training)"],
+  "MindVLA":["Li Auto. Keynote at NVIDIA GTC, March 2025","Gaussian encoding: features attached to 3D Gaussians instead of being rasterized into voxels or BEV","Diffusion-based action token decoder","Mixture-of-Experts architecture with sparse attention. The slide's figure adds reinforcement learning with a world model"],
+  "ORION":["ICCV 2025. 'Vision-Language Instructed Action Generation'","Surround-view image features projected into BEV with a lift-splat-like method; lanes, agents and map elements encoded as vectors","A query-based transformer decoder (like in DETR) predicts the ego trajectory and surrounding agent behaviour","On the slides, not named in the outline"],
+  "Alpamayo 2 Edge":["NVIDIA, November 2026. 'An industrial development model'","Surround observations and navigation feed an adaptive reasoning backbone","A diffusion-based action expert produces continuous future driving trajectories","Public weights and recipes. The example behind the slides' latency formula. Not named in the outline"]}}
+</script>
+</div>
+
+<div class="q" data-correct="c" data-id="e85a043">
+  <p class="prompt">Which model attaches features to 3D Gaussians "instead of rasterizing into voxels/BEV"?</p>
+  <div class="opts">
+    <button data-opt="a">EMMA</button><button data-opt="b">OmniDrive</button>
+    <button data-opt="c">MindVLA</button><button data-opt="d">UniAD</button>
+  </div>
+  <div class="explain">MindVLA's Gaussian encoding. UniAD is the opposite case: everything reads a rasterized BEV grid.</div>
+</div>
+
+<div class="q" data-correct="a" data-id="22a56aa">
+  <p class="prompt">Which pairing of model and action output matches the slides?</p>
+  <div class="opts">
+    <button data-opt="a">EMMA: waypoints as autoregressive tokens. MindVLA: a diffusion-based action decoder</button>
+    <button data-opt="b">EMMA: a diffusion-based action decoder. MindVLA: waypoints as autoregressive tokens</button>
+    <button data-opt="c">Both: scores over a fixed trajectory vocabulary</button>
+    <button data-opt="d">Both: one regressed trajectory refined against occupancy</button>
+  </div>
+  <div class="explain">The slides' two kinds of action head: "tokens or a flow/diffusion expert". Vocabulary scoring is VADv2 and Hydra-MDP; occupancy refinement is UniAD.</div>
+</div>
+
+<div class="q" data-correct="d" data-id="0fa35e2">
+  <p class="prompt">What is OmniDrive's "self-reflection" stage?</p>
+  <div class="opts">
+    <button data-opt="a">The planner re-runs at test time until no collision is predicted</button>
+    <button data-opt="b">The car asks the driver to confirm each manoeuvre</button>
+    <button data-opt="c">The trajectory is denoised a second time</button>
+    <button data-opt="d">During training the model also predicts explanations of why it picked the action</button>
+  </div>
+  <div class="explain">"During training, models also predict explanations/rationales (why it picked this action)." It is a training signal, not a safety check at test time.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">3</span>Exam detail</summary>
+
+<h3>What a language model adds</h3>
+<div class="scroll"><table>
+  <tr><th>Gain</th><th>Slide's words</th></tr>
+  <tr><td>Semantic priors</td><td>"Internet-scale pretraining gives models concepts such as construction zones, emergency vehicles, traffic norms, and human intent."</td></tr>
+  <tr><td>Instruction interface</td><td>"Natural language can specify goals, constraints, preferences"</td></tr>
+  <tr><td>Chain-of-thought diagnostics</td><td>"Models can generate explanations, critique trajectories, and help engineers inspect failures."</td></tr>
+  <tr><td>Open-set perception</td><td>"VLMs can recognize unusual objects and long-tail situations beyond fixed taxonomies."</td></tr>
+  <tr><td>Agentic operation</td><td>"Reason-act loops allow models to call tools, query maps, generate scenarios, label data"</td></tr>
+</table></div>
+<p><span class="tag">L5 p4</span></p>
+
+<h3>What it costs</h3>
+<ul>
+  <li><strong>New risks:</strong> "Hallucination, latency, lack of physical grounding, and poor calibration are unacceptable in safety-critical control loops." <span class="tag">L5 p4</span></li>
+  <li><strong>Grounding:</strong> "The hardest issue is grounding: actions must obey physics, vehicle dynamics, maps, laws, and safety constraints." <span class="tag">L5 p5</span></li>
+  <li><strong>Still unsolved:</strong> the model "must still solve latency, 3D precision, and closed-loop safety". Open question: "How do we combine language reasoning with metric 3D geometry without sacrificing reliability?" <span class="tag">L4 p13</span></li>
+  <li><strong>The deployment gap:</strong> "Large models reason well but are slow." <span class="tag">L26 p27</span> EMMA's authors report "limited frame context, no LiDAR/radar in the main model, and high compute cost". <span class="tag">L4 p12</span></li>
+</ul>
+
+<h3>Fitting a VLA into the car's time budget</h3>
+<p class="formula">Total latency = sensor encoding + context / reasoning + action sampling + runtime overhead</p>
+<div class="demo">
+  <b class="hd">Demo: latency is a sum of four terms</b>
+  <canvas id="lat"></canvas>
+  <div class="ctl">
+    <label>Reasoning tokens <input type="range" id="lat-r" min="0" max="80" value="50" step="5"></label>
+    <label>Diffusion steps <input type="range" id="lat-d" min="1" max="20" value="10" step="1"></label>
+  </div>
+  <p class="read" id="lat-read"></p>
+  <p class="note"><span class="tag add">added for intuition</span> The unit costs and the budget are made up. Only the four-term sum is from the slide. Try to get under budget with the diffusion slider alone.</p>
+</div>
+<p>"Reducing diffusion steps addresses only one part of the deployment cost." The slide's other levers: "distill useful scene reasoning from a larger teacher", "use adaptive reasoning for cases that need more deliberation", and "optimize visual inputs, kernels, precision, and decoding". Then "measure complete pixel-to-trajectory latency on target hardware". <span class="tag">L26 p25</span></p>
+
+<div class="aside"><span class="tag">adjacent, skim</span> <strong>In products.</strong> Li Auto's OTA 6.4 (2024) is a hybrid: the modular pipeline is "still active", end-to-end models are added "for certain scenarios", and a VLM handles road semantics and voice or navigation commands. The Xpeng P7 runs VLA and VLM on three chips of 750 TOPS each, 2,250 TOPS in total. <span class="tag">L25 p10</span> MindVLA is a keynote; MindVLA-U1 (May 2026) is the paper, where "shared attention supports language classification and continuous action regression". "Do not equate every research setting with the shipped stack." <span class="tag">L26 p22–23</span></div>
+
+<div class="q written" data-id="3ab3d4e">
+  <p class="prompt">A company plans to replace its UniAD-style planner with a VLA model.</p>
+  <div class="part">
+    <p class="pp">(a) Explain what treating driving as a VLA problem means, and name three things a pretrained language model adds.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>VLA: perception, semantics, goals and actions trained in a unified representation (vision and language in, action out); not a chatbot driving the car</li>
+      <li>Semantic priors from internet-scale pretraining (construction zones, emergency vehicles, traffic norms, human intent)</li>
+      <li>An instruction interface, or explanations (chain-of-thought diagnostics)</li>
+      <li>Open-set perception: unusual objects and long-tail situations beyond fixed taxonomies</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Compare EMMA, OmniDrive and MindVLA: how the scene gets in and how the action comes out.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>EMMA: built on Gemini; camera images plus navigation and ego-state text (or "cameras, nav signals, map"); all outputs as autoregressive tokens (waypoints, 3D boxes, road graph)</li>
+      <li>OmniDrive: video converted into scene tokens (Q-Former), DriveGPT fuses navigation and scene, a diffusion/transformer decoder gives continuous trajectories, rationales in training</li>
+      <li>MindVLA: features on 3D Gaussians instead of voxels/BEV, Mixture-of-Experts with sparse attention, diffusion-based action decoder</li>
+      <li>The contrast: actions as tokens (EMMA) versus a separate continuous action decoder (OmniDrive, MindVLA)</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Explain what the language model costs, and why cutting diffusion steps alone does not fix the latency.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Risks: hallucination, latency, lack of physical grounding, poor calibration; language priors are not physical guarantees</li>
+      <li>Large models reason well but are slow; EMMA reports high compute cost (also limited frame context, no LiDAR/radar)</li>
+      <li>Total latency = sensor encoding + context/reasoning + action sampling + runtime overhead</li>
+      <li>Diffusion steps are only the action-sampling term; also distill from a larger teacher, use adaptive reasoning, optimize inputs, kernels, precision and decoding</li>
+    </ul>
+  </div>
+  <div class="explain">A fair closing line: the language model moves knowledge in and moves guarantees out. That is why the slides keep pairing it with feedback, safety monitors and measured latency.</div>
+</div>
+</details>
+
+<div class="dots">
+  <b class="hd">Connect the dots</b>
+  <ul>
+    <li><strong>The whole course path, folded into one model.</strong> The first slot is still Module 5's question, how to represent the 3D scene: a BEV grid in <a href="../m5/4-bevformer.html">BEVFormer</a> and UniAD, voxels in <a href="../m5/5-occupancy-basics.html">occupancy</a>, 3D Gaussians in MindVLA.</li>
+    <li><strong>Old parts in new models.</strong> ORION lifts images into BEV with a "lift-splat-like method" (<a href="../m5/1-lss.html">LSS</a>) and plans with a "query-based decoder (like in DETR)" (<a href="../m1/4-detr-hungarian.html">DETR</a>). OmniDrive's Q-Former reads images with learned queries.</li>
+    <li><strong>The action head is the last topic's planner.</strong> The <a href="2-planning-after-uniad.html">diffusion decoder</a> reappears in OmniDrive, MindVLA and Alpamayo.</li>
+    <li><strong>Teachers again.</strong> Hydra-MDP learns from privileged teachers; an onboard VLA is distilled "from a larger teacher".</li>
+    <li><strong>What UniAD kept visible.</strong> <a href="1-uniad.html">UniAD</a> still has named modules and an occupancy check. A VLA hides more inside one network; the slides' "modern compromise" keeps "interpretable safety monitors". <span class="tag add">my inference</span> The link between the two is not drawn on the slides.</li>
+    <li><strong>Sensors.</strong> EMMA's main model has no LiDAR or radar: back to the trade-off of <a href="../m2/1-time-of-flight.html">measured depth</a> against depth a network must infer.</li>
+  </ul>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="2-planning-after-uniad.html">← After UniAD</a><a href="quiz.html">Module 6 quiz →</a></nav>
+
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  // ---- one model, three outputs, all as tokens ----
+  var cv = document.getElementById("tok"), ns = document.getElementById("tok-n"), read = document.getElementById("tok-read"), task = "plan";
+  var TASK = {
+    plan: { ask: "Plan the ego trajectory.", toks: ["Critical", "object:", "cyclist", "ahead,", "right", "side.", "Decision:", "keep", "speed,", "move", "left.", "Waypoints:",
+            "(6,0.0)", "(12,0.4)", "(18,0.9)", "(24,0.9)", "(30,0.5)", "(36,0.0)"] },
+    det: { ask: "List the objects as 3D boxes.", toks: ["cyclist", "centre(16,-1.6)", "size(1.9,0.7)", "car", "centre(27,3.5)", "size(4.6,1.9)"] },
+    graph: { ask: "Describe the lanes.", toks: ["lane_A:", "(0,0.0)", "(20,0.0)", "(40,0.0)", "lane_B:", "(0,3.5)", "(20,3.5)", "(40,3.5)", "A|B:adjacent"] }
+  };
+  var redraw = FG.canvas(cv, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), bg = FG.css("--bg");
+    var S0 = -1, S1 = 41, Y0 = -4.2, Y1 = 6.6, T = TASK[task], n = Math.min(+ns.value, T.toks.length);
+    var X = function (s) { return (s - S0) / (S1 - S0) * w; }, Y = function (y) { return (Y1 - y) / (Y1 - Y0) * h; };
+    function box(s, y, l, wd) { return [X(s - l / 2), Y(y + wd / 2), X(s + l / 2) - X(s - l / 2), Y(y - wd / 2) - Y(y + wd / 2)]; }
+    ctx.font = "11px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = FG.mix(bg, mu, 0.14); ctx.fillRect(0, Y(5.25), w, Y(-1.75) - Y(5.25));
+    ctx.strokeStyle = mu; ctx.lineWidth = 1; ctx.setLineDash([8, 8]); ctx.beginPath(); ctx.moveTo(0, Y(1.75)); ctx.lineTo(w, Y(1.75)); ctx.stroke(); ctx.setLineDash([]);
+    // what the cameras see (scenery): a cyclist and a car
+    [[16, -1.6, 1.9, 0.7, "cyclist"], [27, 3.5, 4.6, 1.9, "car"]].forEach(function (o) {
+      var r = box(o[0], o[1], o[2], o[3]); ctx.fillStyle = FG.mix(bg, mu, 0.5); ctx.fillRect(r[0], r[1], r[2], r[3]);
+      if (task !== "det") { ctx.fillStyle = mu; ctx.fillText(o[4], r[0] + r[2] / 2, r[1] + r[3] + 12); }
+    });
+    var e = box(2, 0, 4.4, 1.9); ctx.fillStyle = fg; ctx.fillRect(e[0], e[1], e[2], e[3]); ctx.fillText("ego", e[0] + e[2] / 2, e[1] - 5);
+    ctx.strokeStyle = ac; ctx.fillStyle = ac; ctx.lineWidth = 2;
+    var num = function (t) { return t.replace(/[^0-9,.\-]/g, "").split(",").map(Number); };
+    if (task === "plan") {
+      var pts = T.toks.slice(12, n).map(num);
+      ctx.beginPath(); ctx.moveTo(X(4.2), Y(0));
+      pts.forEach(function (p) { ctx.lineTo(X(p[0]), Y(p[1])); }); ctx.stroke();
+      pts.forEach(function (p, i) { ctx.beginPath(); ctx.arc(X(p[0]), Y(p[1]), 4, 0, 6.3); ctx.fill(); ctx.fillText("" + (i + 1), X(p[0]), Y(p[1]) - 8); });
+    } else if (task === "det") {
+      [0, 3].forEach(function (k) {
+        if (n <= k + 1) return;
+        var c = num(T.toks[k + 1]);
+        if (n > k + 2) { var sz = num(T.toks[k + 2]), r = box(c[0], c[1], sz[0], sz[1]); ctx.strokeRect(r[0] - 4, r[1] - 4, r[2] + 8, r[3] + 8); ctx.fillText(T.toks[k], X(c[0]), r[1] - 9); }
+        else { ctx.beginPath(); ctx.arc(X(c[0]), Y(c[1]), 4, 0, 6.3); ctx.fill(); ctx.fillText(T.toks[k] + " (centre only)", X(c[0]), Y(c[1]) - 9); }
+      });
+    } else {
+      [1, 5].forEach(function (k) {
+        var pts = T.toks.slice(k, Math.min(n, k + 3)).map(num);
+        if (!pts.length) return;
+        ctx.beginPath(); pts.forEach(function (p, i) { if (i) ctx.lineTo(X(p[0]), Y(p[1])); else ctx.moveTo(X(p[0]), Y(p[1])); }); ctx.stroke();
+        pts.forEach(function (p) { ctx.beginPath(); ctx.arc(X(p[0]), Y(p[1]), 4, 0, 6.3); ctx.fill(); });
+        ctx.fillText(T.toks[k - 1].replace(":", "").replace("_", " "), X(10), Y(pts[0][1]) - 8);
+      });
+      if (n >= 9) { ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(X(30), Y(0)); ctx.lineTo(X(30), Y(3.5)); ctx.stroke(); ctx.setLineDash([]); ctx.textAlign = "left"; ctx.fillText("adjacent", X(30) + 6, Y(1.75) - 5); }
+    }
+    read.textContent = "Prompt: [camera images] + \"Command: go straight. Speed: 8 m/s.\" + \"" + T.ask + "\"\n" +
+      "Output, " + n + " of " + T.toks.length + " tokens: " + (n ? T.toks.slice(0, n).join(" ") : "(nothing yet)");
+  }, function (w) { return w < 460 ? 0.6 : 0.34; });
+  ns.addEventListener("input", redraw);
+  FG.seg(document.getElementById("tok-mode"), function (v) { task = v; ns.max = TASK[v].toks.length; ns.value = ns.max; redraw(); });
+
+  // ---- latency is a sum ----
+  var cv2 = document.getElementById("lat"), rs = document.getElementById("lat-r"), ds = document.getElementById("lat-d"), read2 = document.getElementById("lat-read");
+  var redraw2 = FG.canvas(cv2, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule"), ok = FG.css("--ok"), bad = FG.css("--bad");
+    var parts = [["Sensor encoding", 25], ["Context / reasoning", 1.5 * +rs.value], ["Action sampling", 3 * +ds.value], ["Runtime overhead", 10]];
+    var total = parts.reduce(function (a, p) { return a + p[1]; }, 0), BUDGET = 100, MAX = 220, over = total > BUDGET;
+    var rows = parts.concat([["Total", total]]), narrow = w < 460, rh = h / rows.length;
+    var lw = narrow ? 0 : 150, x0 = narrow ? 6 : lw + 8, bw = w - x0 - 44;
+    ctx.font = "12px sans-serif"; ctx.textBaseline = "middle";
+    rows.forEach(function (r, i) {
+      var y = rh * i + (narrow ? rh * 0.68 : rh / 2), last = i === rows.length - 1;
+      ctx.fillStyle = mu;
+      if (narrow) { ctx.textAlign = "left"; ctx.fillText(r[0], x0, rh * i + rh * 0.27); } else { ctx.textAlign = "right"; ctx.fillText(r[0], lw, y); }
+      ctx.fillStyle = rule; ctx.fillRect(x0, y - 7, bw, 14);
+      ctx.fillStyle = last ? (over ? bad : ok) : i === 1 || i === 2 ? ac : mu; ctx.fillRect(x0, y - 7, bw * Math.min(1, r[1] / MAX), 14);
+      ctx.fillStyle = fg; ctx.textAlign = "left"; ctx.fillText(r[1].toFixed(0), x0 + bw + 8, y);
+      if (last) {
+        var bx = x0 + bw * BUDGET / MAX;
+        ctx.strokeStyle = fg; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(bx, y - 12); ctx.lineTo(bx, y + 12); ctx.stroke();
+        ctx.fillStyle = fg; ctx.font = "10px sans-serif"; ctx.textAlign = "center"; ctx.fillText("budget 100", bx, y - 18); ctx.font = "12px sans-serif";
+      }
+    });
+    var one = total - parts[2][1] + 3;
+    read2.textContent = "Total " + total.toFixed(0) + " units against a budget of 100: " + (over ? "too slow." : "fits.") + "\n" +
+      "Action sampling is " + (parts[2][1] / total * 100).toFixed(0) + "% of the total. With a single diffusion step the total would be " + one.toFixed(0) +
+      (one > BUDGET ? ", still over budget." : ".");
+  }, function (w) { return w < 460 ? 0.8 : 0.36; });
+  rs.addEventListener("input", redraw2); ds.addEventListener("input", redraw2);
+});
+</script>
+</body>
+</html>

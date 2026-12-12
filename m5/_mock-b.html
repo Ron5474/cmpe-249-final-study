@@ -1,0 +1,103 @@
+<!-- Module 5 part B (3D occupancy) questions for the two cross-module mock exams. Assembled by _tools/build_pages.py. -->
+<!-- TF -->
+<div class="q" data-correct="t">
+  <p class="prompt">A depth map already says something about free space: along each camera ray, the cells in front of the measured surface are empty.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. "Depth gives both a surface and a set of empty cells along the camera ray." What it does not give is what lies behind the surface: "Occupancy is more useful than depth when planners need unknown space, occlusion, and dynamic obstacles." → <a href="5-occupancy-basics.html">5.5</a></div>
+</div>
+
+<div class="q" data-correct="f">
+  <p class="prompt">FlashOcc is fast because it processes only the occupied voxels and skips the empty ones.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. FlashOcc holds no voxel-level features at all. It is fast because it stays in 2D: ordinary 2D convolutions on the BEV map, then channel-to-height, a reshape with no parameters. Selecting only the active voxels is PanoOcc's sparse instance path. → <a href="7-efficient-panoptic-occupancy.html">5.7</a></div>
+</div>
+
+<!-- MCQ -->
+<div class="q" data-correct="c">
+  <p class="prompt">Aggregating many LiDAR sweeps makes occupancy labels denser. Which side effect do the slides name?</p>
+  <div class="opts">
+    <button data-opt="a">It removes the semantic labels of the points</button>
+    <button data-opt="b">It makes static surfaces sparser</button>
+    <button data-opt="c">It can smear moving objects</button>
+    <button data-opt="d">It turns unknown voxels into occupied ones</button>
+  </div>
+  <div class="explain">"Aggregating sweeps densifies static surfaces but can smear moving objects." The SurroundOcc pipeline also separates static scene points from object points before stacking them. → <a href="5-occupancy-basics.html">5.5</a></div>
+</div>
+
+<div class="q" data-correct="b">
+  <p class="prompt">Which statement correctly contrasts TPVFormer and FlashOcc?</p>
+  <div class="opts">
+    <button data-opt="a">TPVFormer uses 2D convolutions only; FlashOcc uses deformable attention on voxel queries</button>
+    <button data-opt="b">TPVFormer keeps three feature planes and sums them for each point; FlashOcc keeps one BEV map and reshapes its channels into height</button>
+    <button data-opt="c">Both store a dense voxel feature grid and differ only in the loss</button>
+    <button data-opt="d">TPVFormer finds instances with a centre heatmap; FlashOcc finds them with DETR object queries</button>
+  </div>
+  <div class="explain">TPVFormer: f_3D(x, y, z) = F_xy(x, y) + F_xz(x, z) + F_yz(y, z). FlashOcc: F_2D with C·Z channels is reshaped into C × X × Y × Z. Neither stores a dense voxel feature grid, and neither predicts instances. → <a href="6-occupancy-architectures.html">5.6</a>, <a href="7-efficient-panoptic-occupancy.html">5.7</a></div>
+</div>
+
+<!-- SA -->
+<div class="q written">
+  <p class="prompt">A camera occupancy network needs dense 3D labels. A dataset provides LiDAR sweeps with semantic labels and the ego pose of every sweep.</p>
+  <div class="part">
+    <p class="pp">(a) Describe, in order, how dense occupancy labels are built from these sweeps.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Each sweep is split into static scene points and points on moving objects</li>
+      <li>Sweeps are aligned into one reference frame with the ego-motion transforms and concatenated; scene and objects are reassembled (sparse occupancy labels)</li>
+      <li>Poisson surface reconstruction wraps a watertight mesh over the points: it fills the gaps between beams and gives objects volume</li>
+      <li>Voxelization: a voxel inside the mesh is occupied, with the class of the nearest labelled points</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Explain why "free" and "unknown" must be kept apart, and how the loss uses the difference.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Free vs unknown is a visibility statement: free means a ray verified that the cell is empty; unknown means nobody observed it</li>
+      <li>Unobserved space should be ignored or modelled as unknown, not labelled free</li>
+      <li>Visibility masking in the loss: weight 0 for unknown voxels, a free-space weight for ray-verified free voxels</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) A cheaper baseline fills the grid from a predicted metric depth map with no learning. Explain how, and why the slides call it weak.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Back-project each pixel with its depth, transform the point into the ego frame, attach a semantic tag, and drop it into its voxel</li>
+      <li>It marks only the surfaces the camera sees; nothing hidden is filled in</li>
+      <li>Learned occupancy networks "complete the hidden geometry"; the baseline is "weak by design"</li>
+    </ul>
+  </div>
+  <div class="explain">Labels are created, not measured, and what was never observed stays out of both the labels and the loss. → <a href="5-occupancy-basics.html">5.5</a>, <a href="6-occupancy-architectures.html">5.6</a></div>
+</div>
+
+<div class="q written">
+  <p class="prompt">TPVFormer, FlashOcc and PanoOcc are three answers to the cost of dense 3D occupancy.</p>
+  <div class="part">
+    <p class="pp">(a) State the cost problem they respond to.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>A dense grid holds a feature for every voxel: X·Y·Z locations (the slide's count: 200³ = 8,000,000)</li>
+      <li>Attention or 3D convolutions over such a volume are expensive in memory and computation</li>
+      <li>Most of that volume is empty air (often more than 90% of the voxels)</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Explain each design's answer.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>TPVFormer: three orthogonal planes (top, side, front); a point's feature is the sum of its three projections; O(X·Y + X·Z + Y·Z)</li>
+      <li>FlashOcc: 2D convolutions on a BEV map whose head outputs C·Z channels; channel-to-height reshapes them into a 3D volume with zero parameters</li>
+      <li>PanoOcc: voxel queries with attention at a coarse resolution, 3D deconvolution to upsample, and heavy instance computation only on selected active voxels</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Explain which of these designs output instances, and how.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>TPVFormer and FlashOcc give semantic occupancy only: a class per voxel</li>
+      <li>PanoOcc is panoptic: DETR object queries on the pooled active voxels, then a refine module that produces 3D instance masks</li>
+      <li>Panoptic-FlashOcc extends FlashOcc: a centerness head (centre heatmap and regression) and nearest assigning of each thing voxel to a centre</li>
+      <li>In both, stuff remains semantic and things gain instance identity</li>
+    </ul>
+  </div>
+  <div class="explain">Compress the grid (TPVFormer), never build it until the last step (FlashOcc), or build it coarsely and spend only where it matters (PanoOcc). → <a href="6-occupancy-architectures.html">5.6</a>, <a href="7-efficient-panoptic-occupancy.html">5.7</a></div>
+</div>

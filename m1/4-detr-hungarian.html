@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1.4 DETR and Hungarian matching</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m1-4" data-path="m1/4-detr-hungarian.html" data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 1</a> › Topic 4 of 6</p>
+<p class="kicker">Module 1 · Transformer detectors · slides L13 p40 · L14 p10–25 · L15 p2–10</p>
+<h1>DETR and Hungarian matching</h1>
+<p class="subtitle">A fixed set of slots, and a rule that each object may fill only one of them.</p>
+
+<div class="fit">
+  <b class="hd">Where this fits</b>
+  <div class="flow"><span>Image</span><i>→</i><span>Backbone</span><i>→</i><span>Encoder</span><i>→</i><span class="here">Head: object queries</span><i>→</i><span class="here">Assignment: one-to-one matching</span><i>→</i><span>Boxes, no NMS</span></div>
+  <dl>
+    <dt>Builds on</dt><dd><a href="3-label-assignment.html">Label assignment</a>: which prediction is responsible for which object. DETR's answer is the strictest: exactly one. The backbone is still a CNN (ResNet-50, <a href="1-backbone-blocks.html">topic 1</a>).</dd>
+    <dt>Feeds</dt><dd>Topics <a href="5-dn-detr-dino.html">5</a> and <a href="6-rt-detr.html">6</a> keep this page's loss and attack its cost. Object queries return in Modules 5 and 6.</dd>
+    <dt>Why driving needs it</dt><dd>It removes anchors and NMS, two hand-tuned parts. But: "The idea was elegant; the first version was not yet practical for real-time driving." <span class="tag">L14 p24</span></dd>
+  </dl>
+</div>
+
+<details class="layer" open>
+<summary><span class="ln">1</span>Big picture</summary>
+
+<p><strong>The problem.</strong> A CNN detector such as YOLO predicts boxes at every cell of a grid (<em>dense prediction</em>): 25,200 candidates for a 640 × 640 image. <span class="tag">L8 p20</span> Many land on the same object. So a clean-up step follows: <strong>non-maximum suppression (NMS)</strong> keeps the best-scoring box and deletes boxes that overlap it by more than a threshold τ. It "is not a neural network layer", and its thresholds "must be tuned for deployment". <span class="tag">L9 p7</span></p>
+<p><strong>The idea.</strong> "DETR changed the objective: object detection can be set prediction, not dense anchors plus NMS." <span class="tag">L13 p40</span> Three terms carry it:</p>
+<ul>
+  <li><strong>Set prediction.</strong> The network outputs N = 100 predictions at once, treated as a set: no order, no duplicates wanted. <span class="tag">L14 p11, p16</span></li>
+  <li><strong>Object query.</strong> One of N learned vectors, like an empty slot asking "is there an object for me, and where?" Each "predicts one (class, box) or 'no object'" (written ∅). N is far larger than the number of objects, so most slots answer ∅. <span class="tag">L15 p2, p3</span></li>
+  <li><strong>Hungarian (bipartite) matching.</strong> The training rule for who answers for which labelled (ground-truth, GT) box: "Hungarian algorithm assigns each GT box to exactly one query — duplicates are penalised." <span class="tag">L15 p2</span></li>
+</ul>
+
+<div class="win"><strong>Remember:</strong> "One query = one object. NMS is unnecessary because matching forbids two queries per object." <span class="tag">L15 p3</span></div>
+
+<div class="demo">
+  <b class="hd">Demo: two ways to end with one box per object</b>
+  <div class="ctl">
+    <span class="seg" id="nms-mode">
+      <button data-v="dense" class="on">Dense head, raw</button>
+      <button data-v="nms">Dense head + NMS</button>
+      <button data-v="detr">DETR queries</button>
+    </span>
+  </div>
+  <canvas id="nms"></canvas>
+  <div class="ctl" id="nms-tctl"><label>NMS overlap threshold τ <input type="range" id="nms-t" min="0.1" max="0.9" value="0.5" step="0.05"></label></div>
+  <p class="read" id="nms-read"></p>
+  <p class="note">In "Dense head + NMS", drag τ down, then up: the two pedestrians overlap, so a low τ deletes one and a high τ leaves duplicates. "DETR queries" has no τ at all.</p>
+  <p class="note"><span class="tag add">toy scene</span> 13 hand-placed candidates, 6 queries. The NMS rule is the real one.</p>
+</div>
+
+<p>Matching happens only "during training". <span class="tag">L14 p11</span> At test time the answers that are not ∅ are the detections. <span class="tag add">added precision</span></p>
+
+<div class="q" data-correct="f" data-id="9fed3cf">
+  <p class="prompt">At test time, DETR removes duplicate boxes by running the Hungarian algorithm on its 100 predictions.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. Hungarian matching needs ground-truth boxes, which exist only in training. It teaches the queries not to duplicate; at test time there is no matching and no NMS.</div>
+</div>
+
+<div class="q" data-correct="t" data-id="8766c77">
+  <p class="prompt">For a typical image, most of DETR's N = 100 object queries are expected to answer "no object".</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. "N ≫ objects per image"; a query that finds nothing answers ∅.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">2</span>How it works</summary>
+
+<h3>The pipeline</h3>
+<p>"CNN features → transformer encoder → N object queries → set of (class, box)." <span class="tag">L15 p3</span></p>
+
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 118" role="img" aria-label="DETR pipeline: image, ResNet-50 backbone, flatten plus positional encoding, six encoder layers, six decoder layers fed by 100 object queries, class and box heads, and Hungarian matching with the loss during training only">
+    <g data-s="1"><rect class="d-box" x="2" y="10" width="64" height="40" rx="4"/><text class="d-text" x="34" y="35" text-anchor="middle">image</text></g>
+    <path class="d-line" d="M66 30h12"/>
+    <g data-s="1"><rect class="d-box" x="78" y="10" width="92" height="40" rx="4"/><text class="d-text" x="124" y="35" text-anchor="middle">ResNet-50</text></g>
+    <path class="d-line" d="M170 30h12"/>
+    <g data-s="2"><rect class="d-box" x="182" y="10" width="106" height="40" rx="4"/><text class="d-text" x="235" y="27" text-anchor="middle">flatten +</text><text class="d-text" x="235" y="43" text-anchor="middle">pos. enc.</text></g>
+    <path class="d-line" d="M288 30h12"/>
+    <g data-s="3"><rect class="d-box" x="300" y="10" width="100" height="40" rx="4"/><text class="d-text" x="350" y="35" text-anchor="middle">encoder ×6</text></g>
+    <path class="d-line" d="M400 30h12"/>
+    <g data-s="5"><rect class="d-box" x="412" y="10" width="106" height="40" rx="4"/><text class="d-text" x="465" y="35" text-anchor="middle">decoder ×6</text></g>
+    <path class="d-line" d="M518 30h12"/>
+    <g data-s="6"><rect class="d-box" x="530" y="10" width="148" height="40" rx="4"/><text class="d-text" x="604" y="35" text-anchor="middle">FFN: class + box</text></g>
+    <g data-s="4"><rect class="d-box" x="378" y="74" width="174" height="36" rx="4"/><text class="d-text" x="465" y="97" text-anchor="middle">N = 100 object queries</text></g>
+    <path class="d-line" d="M465 74V50"/>
+    <g data-s="7"><rect class="d-box" x="564" y="74" width="114" height="36" rx="4"/><text class="d-text" x="621" y="90" text-anchor="middle">matching + loss</text><text class="d-small" x="621" y="104" text-anchor="middle">training only</text></g>
+    <path class="d-dash" d="M621 74V50"/>
+  </svg>
+  <div class="step" data-label="Backbone"><h4>A CNN turns pixels into features</h4><p>ResNet-50 turns the image into a coarse grid, 32 times smaller along each side, with C = 2048 numbers (channels) per cell. A 1×1 convolution shrinks 2048 to d = 256. An 800 × 800 image gives a 25 × 25 grid. <span class="tag">L14 p12, p22</span></p></div>
+  <div class="step" data-label="Flatten"><h4>Unroll the grid into tokens, and add positions</h4><p>The grid is unrolled into a list of H·W <em>tokens</em>: 25 × 25 = 625 vectors of 256 numbers (the slide: "a d×HW feature map"). A list has no sense of place, so a 2D positional encoding (x, y) is added to each token. <span class="tag">L14 p12, p22</span></p></div>
+  <div class="step" data-label="Encoder"><h4>Encoder ×6: every location talks to every other</h4><p>"Self-attention over image tokens lets each location exchange context globally." <span class="tag">L14 p10</span> The price: "cost grows with the square of the number of pixels". <span class="tag">L15 p3</span> 625 tokens means 625 × 625 pairs per layer.</p></div>
+  <div class="step" data-label="Queries"><h4>N = 100 object queries wait at the decoder</h4><p>100 learned vectors of 256 numbers. They are parameters of the model, the same for every image, not computed from the picture: "learnt positional encodings that we refer to as object queries". <span class="tag">L14 p14</span></p></div>
+  <div class="step" data-label="Decoder"><h4>Decoder ×6: the queries read the image</h4><p>Each layer has <strong>self-attention</strong> among the 100 queries and <strong>cross-attention</strong> from every query to the 625 image tokens: "Object queries cross-attend to image tokens; each query becomes one object slot." All N are decoded "in parallel", not one after another. <span class="tag">L14 p10, p12</span></p></div>
+  <div class="step" data-label="Heads"><h4>Two small heads turn each query into an answer</h4><p><strong>Class head:</strong> a linear layer and softmax over K + 1 classes; the extra one is ∅. <strong>Box head:</strong> a 3-layer MLP giving a normalized box (cx, cy, w, h). Output shapes (b, 100, classes + 1) and (b, 100, 4): per image, 100 queries, each with class scores and four box numbers. <span class="tag">L14 p16 · L15 p3</span></p></div>
+  <div class="step" data-label="Matching"><h4>Training only: Hungarian matching, then the loss</h4><p>The labels are padded with ∅ up to 100 ("use background for padding"), then paired one-to-one with the predictions. A matched query is trained toward its object; every other query toward ∅. <span class="tag">L14 p13, p16</span></p></div>
+</div>
+
+<div class="drill order" data-answer="image|ResNet-50|flatten + pos. enc.|encoder ×6|decoder ×6 (N = 100 queries)|FFN: class + box"><p class="prompt"><strong>Rebuild the DETR pipeline.</strong> Tap the stages in order.</p></div>
+
+<h3>Hungarian matching, step by step</h3>
+<p><em>Bipartite matching</em> pairs two groups, here predictions and ground-truth objects, so that each member gets at most one partner. Unlike anchor assignment, "we need to find unique one-to-one matches without any duplicates." <span class="tag">L14 p13</span> The Hungarian algorithm returns the pairing with the lowest total cost:</p>
+<div class="formula">σ* = argmin<sub>σ</sub> Σ<sub>i</sub> C( y<sub>i</sub> , ŷ<sub>σ(i)</sub> )</div>
+<p>σ is one pairing; C is the cost of pairing object i with prediction σ(i). <span class="tag">L22 p12</span></p>
+
+<div class="demo">
+  <b class="hd">Demo: who is responsible for each object?</b>
+  <div class="ctl">
+    <span class="seg" id="hun-step">
+      <button data-v="cost" class="on">1 Costs</button>
+      <button data-v="greedy">2 Each object picks its cheapest</button>
+      <button data-v="hung">3 Hungarian: lowest total</button>
+    </span>
+  </div>
+  <canvas id="hun"></canvas>
+  <div class="ctl"><button id="hun-new">New predictions</button><button id="hun-first">Back to the first example</button></div>
+  <div class="legend" id="hun-leg"></div>
+  <p class="read" id="hun-read"></p>
+  <p class="note">Go through the three steps. Watch q5: its box is on the car, but q1 is better, so q5 is told ∅. That is "duplicates are penalised", and why the trained network needs no NMS.</p>
+  <p class="note"><span class="tag add">toy cost</span> (1 − probability of the object's class) + L1 box distance + (1 − GIoU): the three ingredients of DETR's loss, unweighted. Five queries stand in for 100.</p>
+</div>
+
+<div class="q" data-correct="b" data-id="28493b9">
+  <p class="prompt">In the original DETR, what is an object query?</p>
+  <div class="opts">
+    <button data-opt="a">An anchor box placed at every cell of the feature grid</button>
+    <button data-opt="b">A learned embedding, one of a fixed set of N, that the decoder turns into one prediction or "no object"</button>
+    <button data-opt="c">A region proposal produced by a first-stage network</button>
+    <button data-opt="d">An image token produced by the encoder</button>
+  </div>
+  <div class="explain">A learned vector, the same for every image, that ends as one (class, box) or ∅. Image tokens (d) are what queries attend to; anchors (a) and proposals (c) are what DETR does without.</div>
+</div>
+
+<div class="q" data-correct="c" data-id="813fc01">
+  <p class="prompt">An image has 3 labelled objects and DETR has N = 100 queries. After Hungarian matching, how many queries are trained toward "no object"?</p>
+  <div class="opts">
+    <button data-opt="a">0</button>
+    <button data-opt="b">3</button>
+    <button data-opt="c">97</button>
+    <button data-opt="d">100</button>
+  </div>
+  <div class="explain">Each object is assigned to exactly one query, so 3 queries get an object and the other 97 get ∅. Option b is the number of matched queries.</div>
+</div>
+
+<div class="q" data-correct="d" data-id="4c439bf">
+  <p class="prompt">Which operation lets an object query collect evidence from the image?</p>
+  <div class="opts">
+    <button data-opt="a">Self-attention among the image tokens in the encoder</button>
+    <button data-opt="b">Self-attention among the queries in the decoder</button>
+    <button data-opt="c">The softmax in the class head</button>
+    <button data-opt="d">Cross-attention from the queries to the image tokens in the decoder</button>
+  </div>
+  <div class="explain">"Object queries cross-attend to image tokens." Encoder self-attention (a) mixes image tokens with each other and involves no query. Decoder self-attention (b) connects queries to other queries, not to the image.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">3</span>Exam detail</summary>
+
+<h3>The loss, as on the slide</h3>
+<div class="formula">L<sub>Hungarian</sub>(y, ŷ) = Σ<sub>i=1…N</sub> [ −log p̂<sub>σ̂(i)</sub>(c<sub>i</sub>) + 1<sub>{c<sub>i</sub> ≠ ∅}</sub> · L<sub>box</sub>(b<sub>i</sub>, b̂<sub>σ̂(i)</sub>) ]
+
+L<sub>box</sub> = λ<sub>L1</sub> · ‖b − b̂‖<sub>1</sub> + λ<sub>giou</sub> · (1 − GIoU(b, b̂))</div>
+<ul>
+  <li><strong>σ̂(i)</strong> is the query that Hungarian matching gave to target i; c<sub>i</sub> and b<sub>i</sub> are that target's class and box.</li>
+  <li><strong>−log p̂(c<sub>i</sub>)</strong> is the classification loss, counted for all N queries, including those that should say ∅.</li>
+  <li><strong>1<sub>{c<sub>i</sub> ≠ ∅}</sub></strong> switches the box loss on only for queries matched to a real object.</li>
+</ul>
+<p>"Three components to the loss: classification loss, l1 bounding box distance loss, and GIoU loss". <span class="tag">L14 p13, p14</span> GIoU (Generalized Intersection over Union) is a variant of IoU. <span class="tag">L9 p12</span></p>
+
+<h3>Why DETR trains slowly, and its other limits</h3>
+<p>The result: "R50: 42.0 AP COCO, comparable to Faster R-CNN — but needs 500 epochs, and small-object AP lags." <span class="tag">L15 p3</span> Three limitations: <span class="tag">L14 p24</span></p>
+<div class="scroll"><table>
+  <tr><th>Limitation</th><th>The slide's words</th></tr>
+  <tr><td><strong>Slow convergence</strong></td><td>"Original DETR often needed 300–500 epochs on COCO because object queries start unstructured and matching is unstable."</td></tr>
+  <tr><td><strong>Small objects</strong></td><td>"Single-scale or coarse features make small-object localization challenging, especially in driving scenes."</td></tr>
+  <tr><td><strong>Computation</strong></td><td>"Global attention over many image tokens is expensive; naive multi-scale attention is even worse."</td></tr>
+</table></div>
+<p>Two causes of slow convergence:</p>
+<ul>
+  <li><strong>Queries do not know where to look.</strong> They "start without spatial meaning", so early predictions are near random, "which makes Hungarian matching unstable and convergence slow": the query answering for an object keeps changing. <span class="tag">L16 p14</span></li>
+  <li><strong>Attention starts unfocused.</strong> "At initialization, the attention modules cast nearly uniform attention weights to all the pixels", and need long training "to focus on sparse meaningful locations". <span class="tag">L14 p25</span></li>
+</ul>
+<p>"Everything after DETR keeps the set-prediction loss and attacks its cost." <span class="tag">L15 p2</span> The first fix is below; the rest are on the <a href="5-dn-detr-dino.html">next page</a>.</p>
+
+<h3>Deformable DETR: look at a few points</h3>
+<p>"Each query samples K learned points per head and per level, instead of every pixel." <span class="tag">L15 p7</span></p>
+
+<div class="demo">
+  <b class="hd">Demo: global attention against deformable attention</b>
+  <div class="ctl">
+    <span class="seg" id="def-mode">
+      <button data-v="global" class="on">Global attention</button>
+      <button data-v="deform">Deformable attention</button>
+    </span>
+  </div>
+  <canvas id="def"></canvas>
+  <div class="ctl"><label>Feature map size H = W <input type="range" id="def-h" min="10" max="50" value="25" step="5"></label></div>
+  <p class="read" id="def-read"></p>
+  <p class="note">Enlarge the map in each mode. The deformable query still reads four points, "regardless of the spatial size of the feature maps". <span class="tag">L15 p9</span></p>
+  <p class="note"><span class="tag add">toy picture</span> One query, one head, one level; offsets and weights are hand-set.</p>
+</div>
+
+<p>Each query has a <strong>reference point</strong>. From the query the network predicts K <strong>offsets</strong> and K <strong>weights</strong>, reads the feature map at reference point + offset, and takes the weighted sum, on every head and level: "attention = local + adaptive". <span class="tag">L15 p8</span></p>
+<div class="formula">DeformAttn(z<sub>q</sub>, p̂<sub>q</sub>, {x<sup>l</sup>}) = Σ<sub>m</sub> W<sub>m</sub> [ Σ<sub>l</sub> Σ<sub>k</sub> A<sub>mlqk</sub> · W′<sub>m</sub> x<sup>l</sup>( φ<sub>l</sub>(p̂<sub>q</sub>) + Δp<sub>mlqk</sub> ) ]</div>
+<p><strong>z<sub>q</sub></strong> is the query's feature, <strong>p̂<sub>q</sub></strong> its reference point, <strong>x<sup>l</sup></strong> the feature map of level l, and <strong>φ<sub>l</sub></strong> places the point on that level. The sums run over M = 8 heads, L = 4 levels and K = 4 points, each with an offset <strong>Δp</strong> and a weight <strong>A</strong>. W are learnable projections. <span class="tag">L15 p10</span></p>
+<p>What it buys: <span class="tag">L15 p9, p10</span></p>
+<ul>
+  <li><strong>Cost:</strong> "O(N_q·M·L·K) samples, not O(N_q·H·W): linear."</li>
+  <li><strong>Multi-scale for free:</strong> "Every query samples all 4 levels — no FPN needed." High-resolution levels, which small objects need, become affordable.</li>
+  <li><strong>Training:</strong> "~50 epochs instead of 500; better small-object AP." A small fixed number of keys per query mitigates "the issues of convergence and feature spatial resolution".</li>
+</ul>
+
+<div class="compare" data-title="Pick two detectors" data-a="Dense CNN detector (YOLO-style)" data-b="DETR">
+<script type="application/json">
+{"axes":["What it predicts","Who is responsible for an object","How duplicates are handled","Attention and cost","Training length","Weak spot"],
+ "items":{
+  "Dense CNN detector (YOLO-style)":["Boxes and classes directly over dense locations: thousands of candidates per image (25,200 at 640 × 640)","An assignment rule over anchors or grid cells: a fixed anchor-IoU threshold in older detectors, a dynamic cost with the top-k cells per object in newer ones. Several positives per object","Removed after the network by NMS: keep the highest-score box, suppress boxes with IoU above τ. Thresholds must be tuned","Convolutional dense head, single forward pass, strong for real-time applications","Shorter: DETR 'requires much longer training epochs to converge than the existing object detectors'","Needs NMS and its tuning; extreme foreground/background imbalance during training"],
+  "DETR":["A fixed set of N = 100 object queries; each gives one (class, box) or 'no object'","Hungarian matching: each ground-truth box goes to exactly one query (one-to-one); every other query is trained toward 'no object'","Penalised during training by the one-to-one matching, so no NMS at test time","Global self-attention over all H/32 × W/32 positions, single scale; cost grows with the square of the number of pixels","300–500 epochs on COCO; 42.0 AP with ResNet-50","Slow convergence, weak on small objects, expensive attention"],
+  "Deformable DETR":["The same set of object queries","★ The same Hungarian one-to-one matching ('everything after DETR keeps the set-prediction loss')","★ As in DETR: no NMS","Deformable attention: each query samples K = 4 learned points per head (M = 8) and per level (L = 4) around a reference point. Linear cost, multi-scale without FPN","About 50 epochs instead of 500 (10 times fewer), with better small-object AP","★ Queries still carry no geometry and start at random, and Hungarian assignment is still unstable early: the next page's fixes"]}}
+</script>
+</div>
+<p><span class="tag">L8 p17, p20 · L9 p7 · L12 p26 · L14 p24–25 · L15 p2–10</span> Cells marked ★ are <span class="tag add">my inference</span>, not slide text.</p>
+
+<div class="q written" data-id="51e1a9f">
+  <p class="prompt">Your team runs a YOLO-style detector on the front camera and is considering a DETR-style model instead.</p>
+  <div class="part">
+    <p class="pp">(a) Explain what an object query is, and how one-to-one Hungarian matching lets DETR work without anchors and without NMS.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>One of a fixed set of N = 100 learned embeddings; each becomes one (class, box) or "no object"</li>
+      <li>During training, Hungarian (bipartite) matching assigns each ground-truth box to exactly one query</li>
+      <li>All other queries are trained toward "no object", so a second box on the same object is penalised</li>
+      <li>So each object is output once: no anchors, and no NMS step or threshold at test time</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Contrast this with how a dense CNN detector arrives at one box per object.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>It predicts at dense locations: thousands of candidate boxes, many on the same object</li>
+      <li>Label assignment gives each object several positives (an IoU threshold, or the top-k by a cost)</li>
+      <li>NMS then removes duplicates: keep the highest score, suppress boxes above an IoU threshold</li>
+      <li>NMS is geometric post-processing, not a learned layer, and its thresholds must be tuned</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Explain why the original DETR trains slowly, and how Deformable DETR reduces the problem.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>It needed about 300–500 epochs on COCO</li>
+      <li>Queries start unstructured, with no spatial meaning, so the Hungarian matching is unstable early in training</li>
+      <li>Attention starts nearly uniform over all pixels and needs long training to focus</li>
+      <li>Deformable attention: each query samples a few learned points around a reference point; linear cost, multi-scale, about 50 epochs instead of 500</li>
+    </ul>
+  </div>
+  <div class="explain">Both detectors must decide who is responsible for each object. The dense one decides loosely and cleans up afterwards; DETR decides strictly and pays with slow training.</div>
+</div>
+</details>
+
+<div class="dots">
+  <b class="hd">Connect the dots</b>
+  <ul>
+    <li><strong>Who is responsible for this object?</strong> <a href="3-label-assignment.html">Label assignment</a>, answered a third way: an anchor-IoU threshold (static), the top-k cells per object (Task-Aligned Assigner, one-to-many), or exactly one query (Hungarian, one-to-one). Only one-to-one needs no NMS. <span class="tag add">"one-to-many" is my term; the slide says "top-k"</span></li>
+    <li><strong>Queries move into 3D.</strong> In <a href="../m5/3-detr3d-petr.html">DETR3D and PETR</a> a query stands for a possible 3D object, reads six cameras, and is trained with the same "Set loss (Hungarian)". <span class="tag">L22 p10</span></li>
+    <li><strong>Queries as a grid.</strong> <a href="../m5/4-bevformer.html">BEVFormer</a> uses one query per ground cell and samples image features with this page's deformable attention. <span class="tag">L23 p18, p20</span></li>
+    <li><strong>Queries as the currency of a driving stack.</strong> In <a href="../m6/1-uniad.html">UniAD</a>, "Detection queries find new agents. Track queries maintain existing agents", and an ego query becomes the planned trajectory. <span class="tag">L26 p5, p9</span></li>
+    <li><strong>The same contrast in 3D.</strong> A dense heatmap (<a href="../m3/3-centerpoint.html">CenterPoint</a>): "NMS often required". Object queries: "set-based matching". <span class="tag">L22 p12</span></li>
+  </ul>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="quiz-a.html">← Module 1 quiz, part A</a><a href="5-dn-detr-dino.html">Next: DN-DETR and DINO →</a></nav>
+
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  function iou(a, b) {
+    var x0 = Math.max(a[0], b[0]), y0 = Math.max(a[1], b[1]), x1 = Math.min(a[2], b[2]), y1 = Math.min(a[3], b[3]);
+    var inter = Math.max(0, x1 - x0) * Math.max(0, y1 - y0);
+    var uni = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter;
+    return { v: inter / uni, uni: uni };
+  }
+  // Simple pictograms so the objects are visible without their boxes.
+  function drawThing(ctx, kind, b, X, Y, col) {
+    var x0 = X(b[0]), y0 = Y(b[1]), x1 = X(b[2]), y1 = Y(b[3]), w = x1 - x0, h = y1 - y0;
+    ctx.fillStyle = col;
+    if (kind === "car") {
+      ctx.fillRect(x0 + w * 0.03, y0 + h * 0.42, w * 0.94, h * 0.4);
+      ctx.beginPath(); ctx.moveTo(x0 + w * 0.2, y0 + h * 0.42); ctx.lineTo(x0 + w * 0.3, y0 + h * 0.06); ctx.lineTo(x0 + w * 0.72, y0 + h * 0.06); ctx.lineTo(x0 + w * 0.86, y0 + h * 0.42); ctx.fill();
+      [0.24, 0.76].forEach(function (f) { ctx.beginPath(); ctx.arc(x0 + w * f, y0 + h * 0.82, h * 0.17, 0, 7); ctx.fill(); });
+    } else {
+      ctx.beginPath(); ctx.arc(x0 + w / 2, y0 + h * 0.12, Math.min(w * 0.3, h * 0.1), 0, 7); ctx.fill();
+      ctx.fillRect(x0 + w * 0.22, y0 + h * 0.25, w * 0.56, h * 0.42);
+      ctx.fillRect(x0 + w * 0.26, y0 + h * 0.67, w * 0.19, h * 0.32);
+      ctx.fillRect(x0 + w * 0.55, y0 + h * 0.67, w * 0.19, h * 0.32);
+      if (kind === "cyc") {
+        ctx.lineWidth = Math.max(1.5, h * 0.05); ctx.strokeStyle = col;
+        [0.12, 0.88].forEach(function (f) { ctx.beginPath(); ctx.arc(x0 + w * f, y0 + h * 0.82, h * 0.16, 0, 7); ctx.stroke(); });
+      }
+    }
+  }
+  function rect(ctx, b, X, Y, col, lw, dash) {
+    ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.setLineDash(dash || []);
+    ctx.strokeRect(X(b[0]), Y(b[1]), X(b[2]) - X(b[0]), Y(b[3]) - Y(b[1]));
+    ctx.setLineDash([]);
+  }
+
+  // ---------- demo 1: dense head + NMS against a set of queries ----------
+  (function () {
+    var cv = document.getElementById("nms"), ts = document.getElementById("nms-t"), tctl = document.getElementById("nms-tctl"),
+        read = document.getElementById("nms-read"), mode = "dense";
+    // The scene is 100 units wide and 50 tall. Boxes are [x0, y0, x1, y1].
+    var OBJ = [
+      { name: "car", kind: "car", b: [8, 21, 46, 43] },
+      { name: "pedestrian A", kind: "ped", b: [58, 13, 68, 44] },
+      { name: "pedestrian B", kind: "ped", b: [62, 15, 72, 45] }
+    ];
+    // Candidate boxes of the dense head: an offset for each edge, and a score.
+    var JIT = [
+      [[0.5, -0.5, -0.5, 0.5, 0.93], [-3, -2, 1, 1.5, 0.81], [4, 2.5, 5, 3, 0.74], [-5, 3, -6, 4, 0.62], [6, -4, 7, -2, 0.55]],
+      [[0.3, 0.5, -0.2, -0.5, 0.90], [-1.5, -2, -0.5, 1, 0.77], [-2.5, 2, -2, 2.5, 0.66], [-0.8, 4, -1.6, -3, 0.52]],
+      [[0.2, -0.4, 0.3, 0.4, 0.86], [-1.5, 1.5, -1.2, -1, 0.72], [-1.5, -2, 1.5, 2, 0.60], [-1, -2.5, -1, -2.5, 0.50]]
+    ];
+    var CAND = [];
+    OBJ.forEach(function (o, i) {
+      JIT[i].forEach(function (j) { CAND.push({ o: i, s: j[4], b: [o.b[0] + j[0], o.b[1] + j[1], o.b[2] + j[2], o.b[3] + j[3]] }); });
+    });
+    CAND.sort(function (a, b) { return b.s - a.s; });
+    var QUERY = [
+      { o: 0, cls: "car", b: [8.6, 21.4, 45.2, 43.5] }, null,
+      { o: 1, cls: "pedestrian", b: [58.3, 13.5, 67.8, 43.6] }, null,
+      { o: 2, cls: "pedestrian", b: [62.2, 14.7, 72.3, 45.3] }, null
+    ];
+    function nms(t) {
+      var keep = [];
+      CAND.forEach(function (c) {
+        c.keep = keep.every(function (k) { return iou(k.b, c.b).v <= t; });
+        if (c.keep) keep.push(c);
+      });
+      return keep;
+    }
+    function scoreLabel(ctx, c, X, Y) {
+      var t = c.s.toFixed(2);
+      if (c.o === 0) { ctx.textAlign = "left"; ctx.fillText(t, X(c.b[0]), Y(c.b[1]) - 4); }
+      else if (c.o === 1) { ctx.textAlign = "right"; ctx.fillText(t, X(c.b[0]) - 4, Y(c.b[1]) + 10); }
+      else { ctx.textAlign = "left"; ctx.fillText(t, X(c.b[2]) + 4, Y(c.b[1]) + 10); }
+    }
+    var redraw = FG.canvas(cv, function (ctx, w, h) {
+      var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule"), bg = FG.css("--bg");
+      var narrow = w < 460, strip = narrow ? 50 : 30;
+      var s = Math.min(w / 100, (h - strip) / 50), ox = (w - 100 * s) / 2, oy = Math.max(0, (h - strip - 50 * s) / 2);
+      var X = function (x) { return ox + x * s; }, Y = function (y) { return oy + y * s; };
+      var t = +ts.value, msg = "";
+      ctx.strokeStyle = rule; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X(0), Y(46.5)); ctx.lineTo(X(100), Y(46.5)); ctx.stroke();
+      OBJ.forEach(function (o) { drawThing(ctx, o.kind, o.b, X, Y, FG.mix(bg, mu, 0.45)); });
+      ctx.font = "11px sans-serif"; ctx.textBaseline = "alphabetic";
+      if (mode === "dense") {
+        CAND.forEach(function (c) { rect(ctx, c.b, X, Y, ac, 1.2); });
+        ctx.fillStyle = mu; ctx.textAlign = "left";
+        ctx.fillText(CAND.length + " candidate boxes, 3 objects", 6, h - strip / 2 + 4);
+        msg = "Dense head, before clean-up: " + CAND.length + " candidate boxes for 3 objects.\nSeveral boxes sit on every object. Something has to remove the extras.";
+      } else if (mode === "nms") {
+        var keep = nms(t), cnt = [0, 0, 0];
+        CAND.forEach(function (c) { if (!c.keep) rect(ctx, c.b, X, Y, mu, 1, [3, 3]); });
+        ctx.fillStyle = ac;
+        keep.forEach(function (c) {
+          rect(ctx, c.b, X, Y, ac, 2.2);
+          if (!cnt[c.o]) scoreLabel(ctx, c, X, Y);
+          cnt[c.o]++;
+        });
+        ctx.fillStyle = mu; ctx.textAlign = "left";
+        ctx.fillText("solid = kept, dashed = suppressed", 6, h - strip / 2 + 4);
+        var missed = OBJ.filter(function (o, i) { return !cnt[i]; }).map(function (o) { return o.name; });
+        var dup = OBJ.filter(function (o, i) { return cnt[i] > 1; }).map(function (o) { return o.name; });
+        msg = "NMS at τ = " + t.toFixed(2) + ": " + keep.length + " of " + CAND.length + " boxes kept.";
+        if (missed.length) msg += "\nMissed: " + missed.join(", ") + ". Every box on it overlaps pedestrian A's best box by more than τ, so NMS removed a real person as a duplicate.";
+        if (dup.length) msg += "\nDuplicates left on: " + dup.join(", ") + ". Their overlap with the best box is under τ, so NMS let them through.";
+        if (!missed.length && !dup.length) msg += "\nOne box per object. This τ works for this scene.";
+      } else {
+        ctx.fillStyle = ac;
+        QUERY.forEach(function (q, i) {
+          if (!q) return;
+          rect(ctx, q.b, X, Y, ac, 2.2);
+          var lab = "q" + (i + 1);
+          if (q.o === 0) { ctx.textAlign = "left"; ctx.fillText(lab, X(q.b[0]), Y(q.b[1]) - 4); }
+          else if (q.o === 1) { ctx.textAlign = "right"; ctx.fillText(lab, X(q.b[0]) - 4, Y(q.b[1]) + 10); }
+          else { ctx.textAlign = "left"; ctx.fillText(lab, X(q.b[2]) + 4, Y(q.b[1]) + 10); }
+        });
+        // One chip per query, in the strip under the scene.
+        var cx = 6, cy = h - strip + 4, ch = 20;
+        ctx.textAlign = "left";
+        QUERY.forEach(function (q, i) {
+          var lab = "q" + (i + 1) + (q ? " " + q.cls : " ∅ no object"), tw = ctx.measureText(lab).width + 12;
+          if (cx + tw > w - 4) { cx = 6; cy += ch + 4; }
+          ctx.strokeStyle = q ? ac : rule; ctx.lineWidth = q ? 1.5 : 1; ctx.strokeRect(cx, cy, tw, ch);
+          ctx.fillStyle = q ? ac : mu; ctx.fillText(lab, cx + 6, cy + 14);
+          cx += tw + 6;
+        });
+        msg = "6 queries in this toy (DETR: N = 100). 3 answer with an object, 3 answer \"no object\".\nOne box per object, with no clean-up step and no threshold τ.";
+      }
+      read.textContent = msg;
+    }, function (w) { return w < 460 ? 0.68 : 0.56; });
+    ts.addEventListener("input", redraw);
+    FG.seg(document.getElementById("nms-mode"), function (v) { mode = v; tctl.style.display = v === "nms" ? "" : "none"; redraw(); });
+  })();
+
+  // ---------- demo 2: Hungarian matching on a cost matrix ----------
+  (function () {
+    var cv = document.getElementById("hun"), read = document.getElementById("hun-read"), leg = document.getElementById("hun-leg"), step = "cost";
+    var W = 100, H = 50, CLS = ["car", "pedestrian", "cyclist"];
+    var GT = [
+      { n: "A", c: "car", kind: "car", b: [6, 24, 40, 44] },
+      { n: "B", c: "pedestrian", kind: "ped", b: [52, 14, 62, 44] },
+      { n: "C", c: "cyclist", kind: "cyc", b: [70, 18, 88, 44] }
+    ];
+    // First example: q2 is the cheapest prediction for both B and C, and q5 is a second box on the car.
+    var FIRST = [
+      { b: [7, 23.5, 40.5, 44.5], c: "car", p: 0.9, la: "bl" },
+      { b: [59, 16, 79, 44], c: "cyclist", p: 0.6, la: "tl" },
+      { b: [78, 11, 97, 40], c: "cyclist", p: 0.5, la: "tr" },
+      { b: [30, 2, 46, 13], c: "car", p: 0.4, la: "tl" },
+      { b: [10, 26, 44, 46], c: "car", p: 0.8, la: "br" }
+    ];
+    var P = FIRST, M, best, greedy;
+    function giou(a, b) {
+      var r = iou(a, b), c = (Math.max(a[2], b[2]) - Math.min(a[0], b[0])) * (Math.max(a[3], b[3]) - Math.min(a[1], b[1]));
+      return r.v - (c - r.uni) / c;
+    }
+    function l1(a, b) {
+      function n(x) { return [(x[0] + x[2]) / 2 / W, (x[1] + x[3]) / 2 / H, (x[2] - x[0]) / W, (x[3] - x[1]) / H]; }
+      var p = n(a), q = n(b), s = 0;
+      for (var i = 0; i < 4; i++) s += Math.abs(p[i] - q[i]);
+      return s;
+    }
+    function cost(g, q) { return (1 - (q.c === g.c ? q.p : (1 - q.p) / 2)) + l1(g.b, q.b) + (1 - giou(g.b, q.b)); }
+    function solve() {
+      M = P.map(function (q) { return GT.map(function (g) { return cost(g, q); }); });
+      best = null;
+      var n = P.length, a, b, c, t;
+      for (a = 0; a < n; a++) for (b = 0; b < n; b++) for (c = 0; c < n; c++) {
+        if (a === b || a === c || b === c) continue;
+        t = M[a][0] + M[b][1] + M[c][2];
+        if (!best || t < best.t) best = { t: t, m: [a, b, c] };
+      }
+      greedy = [0, 1, 2].map(function (i) {
+        var mn = 0;
+        for (var j = 1; j < n; j++) if (M[j][i] < M[mn][i]) mn = j;
+        return mn;
+      });
+    }
+    function reroll() {
+      var out = [], r = Math.random;
+      GT.forEach(function (g) {          // one rough prediction near each object ...
+        var bw = (g.b[2] - g.b[0]) * (0.75 + r() * 0.6), bh = (g.b[3] - g.b[1]) * (0.75 + r() * 0.5);
+        var cx = (g.b[0] + g.b[2]) / 2 + (r() - 0.5) * 18, cy = (g.b[1] + g.b[3]) / 2 + (r() - 0.5) * 10;
+        cx = Math.min(W - bw / 2 - 1, Math.max(bw / 2 + 1, cx)); cy = Math.min(H - bh / 2 - 2, Math.max(bh / 2 + 1, cy));
+        out.push({ b: [cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2], c: r() < 0.8 ? g.c : CLS[Math.floor(r() * 3)], p: 0.45 + r() * 0.5, la: "tl" });
+      });
+      for (var i = 0; i < 2; i++) {      // ... and two boxes anywhere
+        var w2 = 10 + r() * 24, h2 = 10 + r() * 20, x = 1 + r() * (W - w2 - 2), y = 1 + r() * (H - h2 - 4);
+        out.push({ b: [x, y, x + w2, y + h2], c: CLS[Math.floor(r() * 3)], p: 0.35 + r() * 0.4, la: "tl" });
+      }
+      out.sort(function () { return r() - 0.5; });
+      P = out; solve(); redraw();
+    }
+    solve();
+    var redraw = FG.canvas(cv, function (ctx, w, h) {
+      var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule"), bg = FG.css("--bg"), bad = FG.css("--bad");
+      var stacked = w < 560, sw = stacked ? w : w * 0.56, s = sw / W;
+      var X = function (x) { return x * s; }, Y = function (y) { return y * s; };
+      var matched = {};                 // prediction index -> object index, for the step being shown
+      if (step === "hung") best.m.forEach(function (j, i) { matched[j] = i; });
+      // scene
+      ctx.strokeStyle = rule; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, Y(46.5)); ctx.lineTo(sw, Y(46.5)); ctx.stroke();
+      GT.forEach(function (g) { drawThing(ctx, g.kind, g.b, X, Y, FG.mix(bg, mu, 0.4)); });
+      ctx.font = "bold 12px sans-serif"; ctx.textBaseline = "alphabetic";
+      GT.forEach(function (g) {
+        rect(ctx, g.b, X, Y, fg, 2);
+        ctx.fillStyle = bg; ctx.fillRect(X(g.b[0]) + 2, Y(g.b[3]) - 16, 14, 14);
+        ctx.fillStyle = fg; ctx.textAlign = "left"; ctx.fillText(g.n, X(g.b[0]) + 5, Y(g.b[3]) - 5);
+      });
+      ctx.font = "11px sans-serif";
+      P.forEach(function (q, j) {
+        var on = step !== "hung" || matched[j] !== undefined, col = on ? ac : mu;
+        rect(ctx, q.b, X, Y, col, on ? 1.8 : 1.2, [5, 3]);
+        if (step === "hung" && on) {
+          var g = GT[matched[j]].b;
+          ctx.strokeStyle = ac; ctx.lineWidth = 1.5; ctx.beginPath();
+          ctx.moveTo(X((q.b[0] + q.b[2]) / 2), Y((q.b[1] + q.b[3]) / 2)); ctx.lineTo(X((g[0] + g[2]) / 2), Y((g[1] + g[3]) / 2)); ctx.stroke();
+          ctx.fillStyle = ac; ctx.beginPath(); ctx.arc(X((g[0] + g[2]) / 2), Y((g[1] + g[3]) / 2), 3, 0, 7); ctx.fill();
+        }
+        var lab = "q" + (j + 1) + (step === "hung" && !on ? " ∅" : ""), right = q.la === "tr" || q.la === "br";
+        var ly = q.la === "tl" || q.la === "tr" ? Y(q.b[1]) + 12 : Y(q.b[3]) + 12;
+        ctx.fillStyle = col; ctx.textAlign = right ? "right" : "left";
+        ctx.fillText(lab, right ? X(q.b[2]) - 3 : X(q.b[0]) + 3, ly);
+      });
+      // cost matrix
+      var mx = stacked ? 0 : sw + 16, my = stacked ? sw * H / W + 14 : 4, mw = w - mx - 2;
+      var hw = 36, tw = 46, cw = (mw - hw - tw) / 3, rh = 26, hh = 22;
+      ctx.textBaseline = "middle"; ctx.font = "11px sans-serif"; ctx.fillStyle = mu; ctx.textAlign = "center";
+      ["A car", "B ped.", "C cyc."].forEach(function (t, i) { ctx.fillText(t, mx + hw + cw * (i + 0.5), my + hh / 2); });
+      if (step === "hung") ctx.fillText("trained as", mx + hw + cw * 3 + tw / 2, my + hh / 2);
+      var picks = {};
+      greedy.forEach(function (j) { picks[j] = (picks[j] || 0) + 1; });
+      P.forEach(function (q, j) {
+        var y = my + hh + rh * j, twice = step === "greedy" && picks[j] > 1;
+        ctx.textAlign = "left"; ctx.fillStyle = twice ? bad : fg; ctx.font = (twice ? "bold " : "") + "11px sans-serif";
+        ctx.fillText("q" + (j + 1) + (twice ? " ×" + picks[j] : ""), mx + 2, y + rh / 2);
+        ctx.font = "11px sans-serif";
+        GT.forEach(function (g, i) {
+          var x = mx + hw + cw * i, hit = (step === "greedy" && greedy[i] === j) || (step === "hung" && best.m[i] === j);
+          ctx.strokeStyle = rule; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, cw - 1, rh - 1);
+          if (hit && step === "hung") { ctx.fillStyle = ac; ctx.fillRect(x + 2, y + 2, cw - 4, rh - 4); }
+          if (hit && step === "greedy") { ctx.strokeStyle = twice ? bad : ac; ctx.lineWidth = 2.5; ctx.strokeRect(x + 3, y + 3, cw - 6, rh - 6); }
+          ctx.fillStyle = hit && step === "hung" ? bg : fg; ctx.textAlign = "center";
+          ctx.fillText(M[j][i].toFixed(2), x + cw / 2, y + rh / 2 + 1);
+        });
+        if (step === "hung") {
+          var m = matched[j];
+          ctx.textAlign = "left"; ctx.fillStyle = m === undefined ? mu : ac;
+          ctx.fillText(m === undefined ? "→ ∅" : "→ " + GT[m].n, mx + hw + cw * 3 + 8, y + rh / 2 + 1);
+        }
+      });
+      var qn = function (j) { return "q" + (j + 1); };
+      if (step === "cost") {
+        read.textContent = "Each cell is the cost of making that query answer for that object.\nLow cost = right class and a close box. Lowest in the table: " +
+          (function () { var bj = 0, bi = 0; M.forEach(function (r, j) { r.forEach(function (v, i) { if (v < M[bj][bi]) { bj = j; bi = i; } }); }); return qn(bj) + " with " + GT[bi].n + " (" + M[bj][bi].toFixed(2) + ")"; })() + ".";
+      } else if (step === "greedy") {
+        var clash = Object.keys(picks).filter(function (j) { return picks[j] > 1; });
+        read.textContent = "Cheapest per object: " + greedy.map(function (j, i) { return GT[i].n + " → " + qn(j); }).join(", ") + ".\n" +
+          (clash.length ? qn(+clash[0]) + " was picked " + picks[clash[0]] + " times. One query cannot be two objects, so this is not a one-to-one matching."
+                        : "No query was picked twice this time, so the cheapest picks already form a one-to-one matching. Press New predictions to find a clash.");
+      } else {
+        var un = P.map(function (q, j) { return j; }).filter(function (j) { return matched[j] === undefined; });
+        read.textContent = "Hungarian: " + best.m.map(function (j, i) { return GT[i].n + " → " + qn(j); }).join(", ") + ". Total cost " + best.t.toFixed(2) +
+          ", the lowest of all 60 one-to-one pairings.\n" + un.map(qn).join(" and ") + " are trained toward \"no object\" (∅), wherever their boxes are.";
+      }
+    }, function (w) { return w < 560 ? (0.5 * w + 172) / w : 0.3; });
+    leg.innerHTML = '<span><i style="background:' + FG.css("--fg") + '"></i>solid box: ground truth A, B, C</span><span><i style="background:' + FG.css("--accent") + '"></i>dashed box: a query\'s prediction</span>';
+    FG.seg(document.getElementById("hun-step"), function (v) { step = v; redraw(); });
+    document.getElementById("hun-new").addEventListener("click", reroll);
+    document.getElementById("hun-first").addEventListener("click", function () { P = FIRST; solve(); redraw(); });
+  })();
+
+  // ---------- demo 3: global attention against deformable attention ----------
+  (function () {
+    var cv = document.getElementById("def"), hs = document.getElementById("def-h"), read = document.getElementById("def-read"), mode = "global";
+    var REF = [0.6, 0.48];
+    var OFF = [[-0.2, -0.07, 0.4], [-0.07, 0.11, 0.3], [0.08, -0.13, 0.2], [0.19, 0.05, 0.1]];   // dx, dy as fractions of the map, weight
+    var redraw = FG.canvas(cv, function (ctx, w, h) {
+      var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule");
+      var n = +hs.value, narrow = w < 460, side = narrow ? w - 2 : Math.min(h - 2, w * 0.46), c = side / n, i;
+      if (mode === "global") { ctx.fillStyle = ac; ctx.globalAlpha = 0.28; ctx.fillRect(1, 1, side, side); ctx.globalAlpha = 1; }
+      ctx.strokeStyle = rule; ctx.lineWidth = 1; ctx.beginPath();
+      for (i = 0; i <= n; i++) { ctx.moveTo(1 + i * c, 1); ctx.lineTo(1 + i * c, 1 + side); ctx.moveTo(1, 1 + i * c); ctx.lineTo(1 + side, 1 + i * c); }
+      ctx.stroke();
+      var rx = 1 + REF[0] * side, ry = 1 + REF[1] * side;
+      ctx.font = "11px sans-serif"; ctx.textBaseline = "alphabetic";
+      if (mode === "deform") {
+        OFF.forEach(function (o) {
+          var px = rx + o[0] * side, py = ry + o[1] * side;
+          ctx.strokeStyle = ac; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(px, py); ctx.stroke();
+          ctx.fillStyle = ac; ctx.globalAlpha = 0.8; ctx.beginPath(); ctx.arc(px, py, 4 + 16 * o[2], 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+        });
+        ctx.fillStyle = ac; ctx.textAlign = "left"; ctx.fillText("4 sampled points (size = weight)", 8, side - 8);
+      } else {
+        ctx.fillStyle = fg; ctx.textAlign = "left"; ctx.fillText("every position is read", 8, side - 8);
+      }
+      ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(rx, ry, 5, 0, 7); ctx.fill();
+      ctx.textAlign = "left"; ctx.fillText("reference point", rx + 9, ry - 8);
+      // bars: how many positions one head reads on this map
+      var px0 = narrow ? 4 : side + 24, py0 = narrow ? side + 22 : 22, pw = w - px0 - 6, hw = n * n;
+      ctx.fillStyle = mu; ctx.fillText("Positions one attention head reads on this map", px0, py0);
+      [["Global: H × W = " + n + " × " + n + " = " + hw.toLocaleString("en-US"), hw, mode === "global"],
+       ["Deformable: K = 4", 4, mode === "deform"]].forEach(function (r, k) {
+        var y = py0 + 28 + k * 46;
+        ctx.fillStyle = r[2] ? fg : mu; ctx.fillText(r[0], px0, y);
+        ctx.fillStyle = rule; ctx.fillRect(px0, y + 6, pw, 12);
+        ctx.fillStyle = r[2] ? ac : mu; ctx.fillRect(px0, y + 6, Math.max(2, pw * r[1] / 2500), 12);
+      });
+      read.textContent = mode === "global"
+        ? "Global attention on a " + n + " × " + n + " map: the query reads all " + hw.toLocaleString("en-US") + " positions, with nearly uniform weights at the start of training.\nIn the encoder every position does this to every other: " + hw.toLocaleString("en-US") + "² = " + (hw * hw).toLocaleString("en-US") + " pairs."
+        : "Deformable attention on a " + n + " × " + n + " map: 4 sampled points near the reference point, the same as on any other map size.\nOver M = 8 heads and L = 4 levels that is 8 × 4 × 4 = 128 samples per query in total.";
+    }, function (w) { return w < 460 ? 1.42 : 0.46; });
+    hs.addEventListener("input", redraw);
+    FG.seg(document.getElementById("def-mode"), function (v) { mode = v; redraw(); });
+  })();
+});
+</script>
+</body>
+</html>

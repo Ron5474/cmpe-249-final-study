@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5.4 BEVFormer, and bottom-up vs top-down</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m5-4" data-path="m5/4-bevformer.html" data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 5</a> › Topic 4 of 7</p>
+<p class="kicker">Module 5 · Multi-camera BEV · slides L21 p26–27, 38 · L22 p8–9, 14, 31–40 · L23 p18–21</p>
+<h1>BEVFormer, and bottom-up vs top-down</h1>
+<p class="subtitle">One query for every BEV cell. Each asks the cameras and the previous frame what is there. Then the two paradigms side by side.</p>
+
+<div class="fit">
+  <b class="hd">Where this fits</b>
+  <div class="flow"><span>Cameras</span><i>→</i><span>Image features</span><i>→</i><span class="here">BEV queries pull features, in space and time</span><i>→</i><span>BEV map</span><i>→</i><span>Heads</span></div>
+  <dl>
+    <dt>Builds on</dt><dd><a href="3-detr3d-petr.html">DETR3D</a>: project a 3D reference point into the cameras and sample. <a href="1-lss.html">LSS</a>, as the opposite direction.</dd>
+    <dt>Feeds</dt><dd><a href="../m6/1-uniad.html">UniAD</a>, whose first training stage starts "from BEVFormer". <span class="tag">L25 p15</span> <a href="5-occupancy-basics.html">Occupancy</a>, which adds height to the grid.</dd>
+    <dt>Why driving needs it</dt><dd>One BEV map with a memory of the last frame can feed detection, map segmentation and trajectory prediction heads.</dd>
+  </dl>
+</div>
+
+<details class="layer" open>
+<summary><span class="ln">1</span>Big picture</summary>
+
+<h3>BEVFormer reverses the paradigm</h3>
+<p>"Earlier methods (like LSS) worked 'bottom-up'—predicting depth for every single 2D pixel to lift them into a 3D space. BEVFormer reverses this paradigm." It starts from the grid: "these BEV queries actively reach out and sample the 2D multi-camera features to figure out what occupies their specific 3D location". <span class="tag">L22 p31</span></p>
+
+<h3>A query for every cell</h3>
+<p>DETR3D's queries stand for objects. BEVFormer's are "grid-shaped BEV embeddings — each representing a cell in BEV space rather than an object hypothesis" ("e.g., a 0.5m×0.5m square grid cell"). Each cell asks "What's in here at timestamp t?" and looks in two places: <span class="tag">L22 p31, p34</span></p>
+<ul>
+  <li><strong>Spatial cross-attention:</strong> this frame's camera images.</li>
+  <li><strong>Temporal self-attention:</strong> the previous frame's BEV map.</li>
+</ul>
+
+<div class="demo">
+  <b class="hd">Demo: the two directions of travel</b>
+  <div class="ctl">
+    <span class="seg" id="dir-mode">
+      <button data-v="up" class="on">Bottom-up: pixel → cells</button>
+      <button data-v="down">Top-down: cell → pixel</button>
+    </span>
+  </div>
+  <canvas id="dir"></canvas>
+  <div class="ctl">
+    <label id="dir-l1">Pixel <input type="range" id="dir-px" min="1" max="9" value="4" step="1"></label>
+    <label id="dir-l2">Cell: metres ahead <input type="range" id="dir-cx" min="5" max="41" value="21" step="2"></label>
+    <label id="dir-l3">Cell: metres to the side <input type="range" id="dir-cy" min="-9" max="9" value="3" step="2"></label>
+  </div>
+  <p class="read" id="dir-read"></p>
+  <p class="note">From above: one camera (left) with a 9-pixel image. Bottom-up starts at a pixel and spreads its feature along the ray by a depth distribution. Top-down starts at a BEV cell, projects it into the image and reads the pixel it hits. A cell outside the camera's view is not a "hit view" and is skipped.</p>
+  <p class="note"><span class="tag add">how this toy is simplified</span> One camera, one image row, height ignored. <span class="tag add">my inference</span> The dashed cells project to the same pixel: the projection alone cannot say which of them holds the object. The slides: "No family eliminates projective ambiguity; each chooses where to represent and resolve it." <span class="tag">L22 p14</span></p>
+</div>
+
+<div class="q" data-correct="f" data-id="adecd7d">
+  <p class="prompt">A BEVFormer query stands for one possible object, like a DETR3D query.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. It stands for a place: "a cell in BEV space rather than an object hypothesis".</div>
+</div>
+
+<div class="q" data-correct="t" data-id="c6c1f06">
+  <p class="prompt">BEVFormer fills its BEV grid without predicting a depth distribution for each pixel.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. "No Explicit Depth Bins": it samples the images at projected 3D reference points instead. <span class="tag">L22 p32</span></div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">2</span>How it works</summary>
+
+<h3>From queries to a BEV map</h3>
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 150" role="img" aria-label="BEVFormer: BEV queries pass through temporal self-attention with the previous BEV and spatial cross-attention with camera features, six times, giving the current BEV map for the heads">
+    <text class="d-small" x="277" y="12" text-anchor="middle">× 6 encoder layers</text>
+    <path class="d-dash" d="M146 18h262"/>
+    <g data-s="1"><rect class="d-box" x="2" y="28" width="118" height="46" rx="4"/><text class="d-text" x="61" y="48" text-anchor="middle">BEV queries</text><text class="d-small" x="61" y="64" text-anchor="middle">one per grid cell</text></g>
+    <path class="d-line" d="M120 51h26"/>
+    <g data-s="2"><rect class="d-box" x="146" y="28" width="118" height="46" rx="4"/><text class="d-text" x="205" y="48" text-anchor="middle">Temporal</text><text class="d-small" x="205" y="64" text-anchor="middle">self-attention</text>
+      <path class="d-line" d="M205 108V76"/><path class="d-line" d="M199 84l6-8 6 8"/><text class="d-small" x="205" y="124" text-anchor="middle">previous BEV B(t−1),</text><text class="d-small" x="205" y="138" text-anchor="middle">warped by ego motion</text></g>
+    <path class="d-line" d="M264 51h26"/>
+    <g data-s="3"><rect class="d-box" x="290" y="28" width="118" height="46" rx="4"/><text class="d-text" x="349" y="48" text-anchor="middle">Spatial</text><text class="d-small" x="349" y="64" text-anchor="middle">cross-attention</text>
+      <path class="d-line" d="M349 108V76"/><path class="d-line" d="M343 84l6-8 6 8"/><text class="d-small" x="349" y="124" text-anchor="middle">camera features F(t)</text><text class="d-small" x="349" y="138" text-anchor="middle">from the backbone</text></g>
+    <path class="d-line" d="M408 51h26"/>
+    <g data-s="4"><rect class="d-box" x="434" y="28" width="102" height="46" rx="4"/><text class="d-text" x="485" y="48" text-anchor="middle">BEV map B(t)</text><text class="d-small" x="485" y="64" text-anchor="middle">C × H × W</text>
+      <text class="d-small" x="485" y="124" text-anchor="middle">kept as B(t−1)</text><text class="d-small" x="485" y="138" text-anchor="middle">for the next frame</text></g>
+    <path class="d-line" d="M536 51h26"/>
+    <g data-s="5"><rect class="d-box" x="562" y="28" width="116" height="46" rx="4"/><text class="d-text" x="620" y="48" text-anchor="middle">Heads</text><text class="d-small" x="620" y="64" text-anchor="middle">detection, map, …</text></g>
+  </svg>
+  <div class="step" data-label="BEV queries"><h4>A grid of learnable queries</h4><p>"A set of learnable BEV queries, one per grid cell in a top-down (x, y) space." Shape (B, H×W, C): for each of B scenes, one vector of C numbers per cell, with the H × W cells listed in one long row. "Each query has a reference 3D coordinate": its own position on the ground. <span class="tag">L22 p34, p37</span> <span class="tag">L23 p18</span> (L23 p18–21 are titled "BEVFusion", but their text describes BEVFormer.)</p></div>
+  <div class="step" data-label="Time"><h4>Temporal self-attention: ask the last frame</h4><p class="formula">Q_t′ = SelfAttn(Q_t, K_{t−1}, V_{t−1})</p><p>"Before a query looks at the current cameras, it interacts with the BEV queries from the previous timestamp (after warping them using ego-motion to align the coordinates)." Queries come from this frame; keys and values from the last one. <span class="tag">L22 p32</span> <span class="tag">L23 p20</span></p></div>
+  <div class="step" data-label="Space"><h4>Spatial cross-attention: ask the cameras</h4><p>Lift the cell to several heights, because "a 2D BEV cell lacks height (Z)". Project each point: (u, v) = Π(K[R|t][x, y, z, 1]ᵀ). "Only camera views where the BEV query lands inside the image (called 'hit views') are considered." Sample features around the projected points with deformable attention. <span class="tag">L22 p32, p36–37</span></p></div>
+  <div class="step" data-label="BEV map"><h4>Six layers, then a map</h4><p>Temporal then spatial attention is repeated six times. Then "the updated BEV queries are reshaped into a 2D BEV map": B × C × H<sub>bev</sub> × W<sub>bev</sub>, meaning C features for every ground cell. The map is kept as history for the next frame. <span class="tag">L22 p37</span> <span class="tag">L23 p18, p21</span></p></div>
+  <div class="step" data-label="Heads"><h4>Task heads on the BEV map</h4><p>"The final BEV feature map can feed various heads": 3D object detection, map segmentation, trajectory prediction. <span class="tag">L22 p37</span></p></div>
+</div>
+
+<h3>The spatial cross-attention formula</h3>
+<div class="formula">q_i′ = Σ_c Σ_m A(q_i, p_icm) · F_c(p_icm)</div>
+<svg class="diagram" viewBox="0 0 680 150" role="img" aria-label="Side view: three reference points on a vertical pillar above one BEV cell project to three different pixels of a camera image">
+  <path class="d-line" d="M30 126h620"/>
+  <text class="d-small" x="640" y="142" text-anchor="end">ground</text>
+  <rect class="d-box" x="40" y="76" width="34" height="22" rx="3"/><text class="d-small" x="57" y="68" text-anchor="middle">camera c</text>
+  <path class="d-line" d="M230 54v58"/><text class="d-small" x="230" y="44" text-anchor="middle">image plane: three pixels p_icm (m = 1, 2, 3)</text>
+  <rect class="d-box" x="470" y="120" width="60" height="12" style="stroke:var(--accent);stroke-width:2.5"/>
+  <text class="d-acc-text" x="500" y="147" text-anchor="middle">BEV cell i</text>
+  <path class="d-dash" d="M500 120V40"/>
+  <path class="d-accent" d="M74 87L500 120"/><path class="d-accent" d="M74 87L500 84"/><path class="d-accent" d="M74 87L500 48"/>
+  <circle cx="500" cy="120" r="5" style="fill:var(--accent)"/><circle cx="500" cy="84" r="5" style="fill:var(--accent)"/><circle cx="500" cy="48" r="5" style="fill:var(--accent)"/>
+  <text class="d-small" x="512" y="112">0 m</text><text class="d-small" x="512" y="88">1 m</text><text class="d-small" x="512" y="52">2 m</text>
+  <circle cx="230" cy="99.1" r="4" style="fill:var(--fg)"/><circle cx="230" cy="85.9" r="4" style="fill:var(--fg)"/><circle cx="230" cy="72.7" r="4" style="fill:var(--fg)"/>
+  <text class="d-small" x="560" y="80">reference points</text><text class="d-small" x="560" y="94">on a pillar</text>
+</svg>
+<ul>
+  <li><strong>Σ<sub>c</sub>:</strong> over "all relevant cameras c that can see this 3D location".</li>
+  <li><strong>Σ<sub>m</sub>:</strong> over "m different 3D reference points along a vertical pillar (e.g., points at 0m, 1m, 2m high) above that BEV cell".</li>
+  <li><strong>p<sub>icm</sub>:</strong> the reference point projected into camera c. <strong>F<sub>c</sub>(p<sub>icm</sub>):</strong> the multi-scale image features sampled there.</li>
+  <li><strong>A:</strong> the deformable attention weight. "The query learns which heights and which cameras provide the most useful information." <span class="tag">L22 p32</span></li>
+</ul>
+
+<div class="demo">
+  <b class="hd">Demo: what the ego-motion warp aligns</b>
+  <div class="ctl">
+    <span class="seg" id="tw-mode">
+      <button data-v="raw" class="on">Previous BEV as stored</button>
+      <button data-v="warp">Warped by ego motion</button>
+    </span>
+  </div>
+  <canvas id="tw"></canvas>
+  <div class="legend">
+    <span><i style="background:none;border:2px dashed var(--muted)"></i>previous frame, B(t−1)</span>
+    <span><i style="background:var(--accent)"></i>this frame, B(t)</span>
+  </div>
+  <p class="read" id="tw-read"></p>
+  <p class="note">"Ego-motion compensation aligns the static world; moving objects remain misaligned." <span class="tag">L22 p33</span> <span class="tag add">how this toy is simplified</span> Our car drove 4 m straight ahead between the frames; the other car drove 6 m.</p>
+</div>
+
+<div class="drill sort" data-bins="Bottom-up|Top-down">
+  <p class="prompt"><strong>Sort them.</strong> Which direction of travel?</p>
+  <span data-bin="Bottom-up" data-why="LSS predicts depth for every pixel and lifts it into 3D.">LSS</span>
+  <span data-bin="Top-down" data-why="BEV queries reach out and sample the camera features.">BEVFormer</span>
+  <span data-bin="Bottom-up" data-why="BEVDepth keeps the lift-splat design and supervises its depth.">BEVDepth</span>
+  <span data-bin="Top-down" data-why="Each 3D query projects a reference point into the cameras.">DETR3D</span>
+  <span data-bin="Bottom-up" data-why="The lift step: a depth distribution per pixel.">A depth distribution for every pixel</span>
+  <span data-bin="Top-down" data-why="Queries placed in 3D fetch image evidence.">Queries in 3D fetch image features</span>
+  <span data-bin="Bottom-up" data-why="The splat step of LSS and BEVDet.">Sum pooling into pillars</span>
+  <span data-bin="Top-down" data-why="BEVFormer samples at projected points and avoids depth probability distributions.">No explicit depth bins</span>
+</div>
+
+<div class="q" data-correct="a" data-id="5f474e6">
+  <p class="prompt">Why does BEVFormer use several reference points on a vertical pillar above each BEV cell?</p>
+  <div class="opts">
+    <button data-opt="a">A 2D BEV cell has no height, so several heights are projected into the images</button>
+    <button data-opt="b">To predict a depth distribution for each pixel</button>
+    <button data-opt="c">To remove duplicate boxes without NMS</button>
+    <button data-opt="d">To line up the previous frame with the current one</button>
+  </div>
+  <div class="explain">"Because a 2D BEV cell lacks height (Z), the network samples m different 3D reference points along a vertical pillar." Option d is the ego-motion warp.</div>
+</div>
+
+<div class="q" data-correct="c" data-id="ecf7b42">
+  <p class="prompt">What happens to the previous frame's BEV before temporal self-attention uses it?</p>
+  <div class="opts">
+    <button data-opt="a">It is projected back into the camera images</button>
+    <button data-opt="b">It is reduced to the top-K object queries</button>
+    <button data-opt="c">It is warped by ego motion so its coordinates line up with the current frame</button>
+    <button data-opt="d">It is supervised with LiDAR depth</button>
+  </div>
+  <div class="explain">"After warping them using ego-motion to align the coordinates." Option b is StreamPETR's memory, d is BEVDepth.</div>
+</div>
+
+<div class="q" data-correct="b" data-id="65a9613">
+  <p class="prompt">In spatial cross-attention, which camera views does one BEV query use?</p>
+  <div class="opts">
+    <button data-opt="a">All six views, every time</button>
+    <button data-opt="b">Only the "hit views": those where its projected reference points land inside the image</button>
+    <button data-opt="c">Only the front camera</button>
+    <button data-opt="d">The view whose depth estimate is most confident</button>
+  </div>
+  <div class="explain">"The BEV query attends only to those camera feature pixels, reducing cost and focusing on relevant features." <span class="tag">L22 p37</span></div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">3</span>Exam detail</summary>
+
+<h3>Three key designs, and the numbers</h3>
+<ul>
+  <li>"(1) grid-shaped BEV queries to fuse spatial and temporal features via attention mechanisms flexibly"</li>
+  <li>"(2) spatial cross-attention module to aggregate the spatial features from multi-camera images"</li>
+  <li>"(3) temporal self-attention module to extract temporal information from history BEV features, which benefits the velocity estimation of moving objects and the detection of heavily occluded objects, while bringing negligible computational overhead"</li>
+  <li>"56.9% NDS on nuScenes test set, outperforming previous best detection method DETR3D by 9.0 points (56.9% vs. 47.9%)", and "more than 5.0 points higher than Lift-Splat on the most challenging lane segmentation". <span class="tag">L22 p35</span></li>
+</ul>
+<p><strong>Deformable attention:</strong> unlike "vanilla global attention in DETR", it "only samples K points near each reference point", "resulting in high efficiency". <span class="tag">L22 p36</span></p>
+
+<h3>Time: what the warp fixes, and what it cannot</h3>
+<div class="formula">F̃_{t−1}(x) = F_{t−1}( T⁻¹_{t←t−1} x )</div>
+<ul>
+  <li>"Static surfaces accumulate geometric evidence across time."</li>
+  <li>"Dynamic objects require object-centric memory, tracking, or learned motion compensation."</li>
+  <li>"Longer context can improve recall while amplifying calibration and timestamp errors." <span class="tag">L22 p33</span></li>
+</ul>
+
+<h3>The head and loss, as the slides describe them</h3>
+<p>"Losses are computed densely over the BEV feature map": a Gaussian heatmap at each ground-truth centre, focal loss for the class, L1 or smooth L1 for the box (x, y, z, w, l, h, yaw). "Loss supervision: Dense, per-grid. More stable, faster training, requires NMS." With a map head: total_loss = loss_det + α · loss_map. <span class="tag">L22 p38–40</span></p>
+<p><span class="tag add">added precision</span> The published BEVFormer detection head is DETR-style: set matching, no NMS. The slides describe a dense per-cell head. Follow the slides.</p>
+
+<h3>Bottom-up vs top-down</h3>
+<div class="scroll"><table>
+  <tr><th></th><th>Bottom-up</th><th>Top-down</th></tr>
+  <tr><td><strong>Starts from</strong></td><td>"every single 2D pixel"</td><td>queries placed in 3D: objects, or BEV cells</td></tr>
+  <tr><td><strong>Direction</strong></td><td>2D → 3D: "Forward Projection"</td><td>3D → 2D: "3D-to-2D Queries"</td></tr>
+  <tr><td><strong>Depth</strong></td><td>"explicit depth distribution" per pixel</td><td>"avoids explicit dense depth bins but still relies on geometric reference points"</td></tr>
+  <tr><td><strong>Strength</strong></td><td>"efficient, modular"; "interpretable geometry"</td><td>"multi-task BEV memory" (BEVFormer); "streaming and scalable" (object queries)</td></tr>
+  <tr><td><strong>Risk</strong></td><td>"depth discretization"; "if depth is wrong, image features are splatted into the wrong voxels"</td><td>"dense query cost" (BEVFormer); "query initialization" (object queries)</td></tr>
+  <tr><td><strong>Models</strong></td><td>LSS, BEVDet, BEVDepth</td><td>DETR3D, PETR, StreamPETR, BEVFormer</td></tr>
+</table></div>
+<p><span class="tag">L20 p14</span> <span class="tag">L21 p31, p38</span> <span class="tag">L22 p14, p17, p31</span> "No family eliminates projective ambiguity; each chooses where to represent and resolve it."</p>
+<p><span class="tag add">my reading</span> The slides say "bottom-up" once, for LSS, and never name the opposite. "Top-down" is the outline's word; here it means the query models. One slide splits them into two families: "BEV query transformer" (BEVFormer) and "Object-centric queries" (DETR3D, PETR, StreamPETR). <span class="tag">L22 p14</span> The grouping itself is on the slides: all four are "query-based camera detectors" that "let 3D queries fetch image evidence instead of lifting every pixel" <span class="tag">L22 p10</span>, and an overview puts LSS, BEVDet and BEVDepth under "Lift-splat" and DETR3D, PETR and BEVFormer under "3D queries" <span class="tag">L21 p26</span>.</p>
+
+<h3>All seven models</h3>
+<div class="compare" data-title="Pick two" data-a="BEVDepth" data-b="BEVFormer">
+<script type="application/json">
+{"axes":["Paradigm","How image features reach 3D","Depth","Time","Strength (slides)","Risk or limit (slides)"],
+ "items":{
+  "LSS":["Bottom-up","Each pixel's feature is spread along its ray by a depth distribution (lift), then sum-pooled into BEV pillars (splat)","Latent depth distribution per pixel ★ no depth labels","★ Single frame on the slides","Interpretable geometry, efficient pooling, easy multi-task heads","Depth-bin discretization and pooling can blur thin or distant structures; wrong depth puts features in the wrong cells"],
+  "BEVDet":["Bottom-up","The LSS view transformer with fast BEVPool, then a BEV encoder and a CenterPoint head","Implicit: learned only through the detection loss (early BEVDet)","Single frame; BEVDet4D concatenates the ego-aligned previous BEV","Efficient, modular, deployable","Depth discretization"],
+  "BEVDepth":["Bottom-up","As BEVDet, with a camera-aware DepthNet for the lift","Explicit: a depth loss supervised by projected LiDAR, in training only","★ Single frame on the slides","Depth quality treated as the bottleneck: fixes the lift geometry","Can still be dominated by the image backbone and temporal cues; a single frame cannot estimate velocity"],
+  "DETR3D":["Top-down ★","Each object query predicts a 3D reference point, projects it into every camera and samples features there","None explicit: the network must learn depth implicitly from 2D cues","★ Single frame on the slides","No dense BEV grid, no anchors, no NMS","Camera-only depth is hard; an inaccurate reference point samples features outside the object"],
+  "PETR":["Top-down ★","A 3D position embedding is added to the image features; object queries then use global cross-attention","Depth hypotheses sampled from a discrete range, inside the position embedding","Single frame: struggles with velocity and through occlusions","Computation goes to objects, not to every BEV cell","Reference-point quality and temporal identity; weak temporal consistency"],
+  "StreamPETR":["Top-down ★","As PETR in each frame ★","As PETR ★","Top-K object queries propagated frame to frame in a memory queue, after an ego transform","Streaming and scalable; temporal alignment without a BEV projection","Query initialization (the family's risk)"],
+  "BEVFormer":["Top-down ★","A grid of BEV queries projects pillar reference points into the hit views and samples with deformable attention","No explicit depth bins; relies on geometric reference points","Temporal self-attention with the ego-aligned previous BEV","Multi-task BEV memory; long-range context","Dense query cost; expensive attention"]}}
+</script>
+</div>
+<p>★ marks <span class="tag add">my reading</span> where the slides are silent.</p>
+
+<div class="aside"><span class="tag">adjacent, skim</span> The same recipe appears earlier as a general BEV transformer and on Tesla's AI Day 2021 slide: BEV positions are the queries, image features the keys and values. <span class="tag">L22 p6, p8–9</span></div>
+
+<div class="q written" data-id="7e41f3e">
+  <p class="prompt">Two teams build camera-only BEV perception. One uses BEVDepth, the other BEVFormer.</p>
+  <div class="part">
+    <p class="pp">(a) Explain how BEVFormer builds its BEV map.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Grid-shaped learnable BEV queries, one per BEV cell (a place, not an object)</li>
+      <li>Temporal self-attention: each query attends to the previous BEV, warped by ego motion</li>
+      <li>Spatial cross-attention: reference points on a pillar above the cell are projected into the cameras that see them (hit views), and features are sampled there (deformable attention)</li>
+      <li>No explicit depth distribution is predicted</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Compare the bottom-up and top-down paradigms. Give one strength and one risk of each.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Bottom-up (LSS, BEVDet, BEVDepth): start from every pixel, predict a depth distribution, lift and splat into BEV</li>
+      <li>Top-down (DETR3D, PETR, BEVFormer): start from queries in 3D and pull image features to them by projection or attention</li>
+      <li>Bottom-up: efficient, modular, interpretable geometry; risk is depth error or discretization putting features in the wrong cells</li>
+      <li>Top-down: no explicit depth bins, multi-task BEV memory or scalable sparse queries; risk is dense query (attention) cost, or dependence on reference points and query initialization</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Explain why temporal fusion helps a camera model, and why moving objects remain a problem.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>The previous BEV is warped by ego motion and fused with the current evidence</li>
+      <li>It helps velocity estimation and heavily occluded objects; static surfaces accumulate evidence across time</li>
+      <li>Ego-motion compensation aligns only the static world; moving objects remain misaligned</li>
+      <li>They need object-centric memory, tracking, or learned motion compensation</li>
+    </ul>
+  </div>
+  <div class="explain">Neither paradigm removes the missing depth. Bottom-up writes it down as a distribution per pixel. Top-down leaves it to attention at projected points.</div>
+</div>
+</details>
+
+<div class="dots">
+  <b class="hd">Connect the dots</b>
+  <ul>
+    <li><strong>The bird's-eye-view grid, three ways.</strong> <a href="../m3/2-pointpillars.html">PointPillars</a> fills it with measured LiDAR points, <a href="1-lss.html">LSS</a> with guessed depth, BEVFormer with queries.</li>
+    <li><strong>Queries again.</strong> <a href="../m1/4-detr-hungarian.html">DETR</a> queries stand for objects. Here they stand for places.</li>
+    <li><strong>Time shows up everywhere.</strong> BEVDet4D concatenates the aligned previous BEV, StreamPETR carries object queries, BEVFormer attends to the previous BEV.</li>
+    <li><strong>Add height and the grid becomes voxels:</strong> <a href="5-occupancy-basics.html">occupancy</a>, the second half of this module.</li>
+    <li><strong>End-to-end driving starts here.</strong> <a href="../m6/1-uniad.html">UniAD</a>'s "five task modules share a BEV representation". <span class="tag">L26 p4</span></li>
+  </ul>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="3-detr3d-petr.html">← DETR3D, PETR, StreamPETR</a><a href="quiz-a.html">Next: Module 5 quiz, part A →</a></nav>
+
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  // ---- demo 1: bottom-up (pixel -> cells) against top-down (cell -> pixel) ----
+  var cv = document.getElementById("dir"), read = document.getElementById("dir-read"),
+      pxEl = document.getElementById("dir-px"), cxEl = document.getElementById("dir-cx"), cyEl = document.getElementById("dir-cy"),
+      l1 = document.getElementById("dir-l1"), l2 = document.getElementById("dir-l2"), l3 = document.getElementById("dir-l3"), mode = "up";
+  var R = Math.PI / 180, NP = 9, FOV = 40, XL = -6, X1 = 44, YH = 10, CELL = 2;
+  function pixelOf(x, y) {                       // which image pixel a ground position projects to (1 = top), or 0 if outside the view
+    var a = Math.atan2(y, x) / R;
+    if (x <= 0 || Math.abs(a) >= FOV / 2) return 0;
+    return Math.min(NP, Math.floor((FOV / 2 - a) / (FOV / NP)) + 1);
+  }
+  function angOf(p) { return (FOV / 2 - (p - 0.5) * FOV / NP) * R; }
+  var redraw = FG.canvas(cv, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule");
+    var sc = w / (X1 - XL), X = function (x) { return (x - XL) * sc; }, Y = function (y) { return (YH - y) * sc; };
+    var p = +pxEl.value, cx = +cxEl.value, cy = +cyEl.value, hit = pixelOf(cx, cy), act = mode === "up" ? p : hit, gx, gy, k;
+    var cells = {}, same = 0;
+    if (mode === "up") {
+      var th = angOf(p), sum = 0, al = [];
+      for (k = 0; k < 40; k++) { al.push(Math.exp(-0.5 * Math.pow((4.5 + k - 21) / 5, 2))); sum += al[k]; }
+      for (k = 0; k < 40; k++) {
+        var d = 4.5 + k, key = Math.floor(d * Math.cos(th) / CELL) + "," + Math.floor((d * Math.sin(th) + YH) / CELL);
+        cells[key] = (cells[key] || 0) + al[k] / sum;
+      }
+      Object.keys(cells).forEach(function (kk) {
+        var ij = kk.split(","), v = cells[kk];
+        if (v < 0.004) return;
+        ctx.globalAlpha = Math.min(0.9, 0.1 + 1.6 * Math.sqrt(v)); ctx.fillStyle = ac;
+        ctx.fillRect(X(ij[0] * CELL), Y(-YH + (+ij[1] + 1) * CELL), CELL * sc, CELL * sc);
+      });
+      ctx.globalAlpha = 1;
+    }
+    // grid
+    ctx.strokeStyle = rule; ctx.lineWidth = 1; ctx.beginPath();
+    for (gx = 0; gx <= X1; gx += CELL) { ctx.moveTo(X(gx) + 0.5, 0); ctx.lineTo(X(gx) + 0.5, h); }
+    for (gy = -YH; gy <= YH; gy += CELL) { ctx.moveTo(X(0), Y(gy) + 0.5); ctx.lineTo(w, Y(gy) + 0.5); }
+    ctx.stroke();
+    // edges of the camera's view
+    ctx.strokeStyle = mu; ctx.setLineDash([2, 4]); ctx.beginPath();
+    [FOV / 2, -FOV / 2].forEach(function (a) { ctx.moveTo(X(0), Y(0)); ctx.lineTo(X(60 * Math.cos(a * R)), Y(60 * Math.sin(a * R))); });
+    ctx.stroke(); ctx.setLineDash([]);
+    if (mode === "down") {
+      // other cells that project to the same pixel
+      if (hit) for (gx = 1; gx < X1; gx += CELL) for (gy = -YH + 1; gy < YH; gy += CELL) {
+        if ((gx !== cx || gy !== cy) && pixelOf(gx, gy) === hit) {
+          same++; ctx.strokeStyle = fg; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+          ctx.strokeRect(X(gx - 1) + 2, Y(gy + 1) + 2, CELL * sc - 4, CELL * sc - 4); ctx.setLineDash([]);
+        }
+      }
+      ctx.globalAlpha = hit ? 0.85 : 0.3; ctx.fillStyle = ac; ctx.fillRect(X(cx - 1), Y(cy + 1), CELL * sc, CELL * sc); ctx.globalAlpha = 1;
+      ctx.strokeStyle = fg; ctx.lineWidth = 2; ctx.strokeRect(X(cx - 1), Y(cy + 1), CELL * sc, CELL * sc);
+    }
+    // the line of travel, with arrowheads showing the direction
+    if (act) {
+      var a = mode === "up" ? angOf(p) : Math.atan2(cy, cx), far = mode === "up" ? 43 : Math.hypot(cx, cy);
+      ctx.strokeStyle = ac; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(0), Y(0)); ctx.lineTo(X(far * Math.cos(a)), Y(far * Math.sin(a))); ctx.stroke();
+      ctx.fillStyle = ac;
+      [0.3, 0.6].forEach(function (f) {
+        var ax = X(far * f * Math.cos(a)), ay = Y(far * f * Math.sin(a)), s = mode === "up" ? 1 : -1, ux = Math.cos(a) * s, uy = -Math.sin(a) * s;
+        ctx.beginPath(); ctx.moveTo(ax + ux * 8, ay + uy * 8); ctx.lineTo(ax - ux * 5 - uy * 6, ay - uy * 5 + ux * 6); ctx.lineTo(ax - ux * 5 + uy * 6, ay - uy * 5 - ux * 6); ctx.closePath(); ctx.fill();
+      });
+    }
+    // the image: a column of NP pixels left of the camera
+    var ph = (2 * YH - 4) * sc / NP, ix = X(XL + 1), iw = 2.4 * sc;
+    for (k = 1; k <= NP; k++) {
+      var iy = Y(YH - 2) + (k - 1) * ph;
+      if (k === act) { ctx.fillStyle = ac; ctx.fillRect(ix, iy, iw, ph); }
+      ctx.strokeStyle = k === act ? fg : mu; ctx.lineWidth = k === act ? 2 : 1; ctx.strokeRect(ix + 0.5, iy + 0.5, iw - 1, ph - 1);
+    }
+    ctx.font = "11px sans-serif"; ctx.textAlign = "left"; ctx.fillStyle = mu;
+    ctx.fillText("image", ix, Y(YH - 2) - 5); ctx.fillText("BEV grid", X(0) + 6, 13);
+    ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(X(0), Y(0), 5, 0, 6.3); ctx.fill();
+    if (mode === "up") {
+      var n = Object.keys(cells).filter(function (kk) { return cells[kk] >= 0.01; }).length;
+      read.textContent = "Bottom-up. Pixel " + p + " pushes its feature out along its ray. The depth distribution spreads it over " + n + " BEV cells.";
+    } else if (hit) {
+      read.textContent = "Top-down. The cell " + cx + " m ahead, " + Math.abs(cy) + " m to the " + (cy > 0 ? "left" : "right") + " projects to pixel " + hit +
+        " and samples its feature. " + same + " other cells project to the same pixel.";
+    } else {
+      read.textContent = "Top-down. The cell " + cx + " m ahead, " + Math.abs(cy) + " m to the " + (cy > 0 ? "left" : "right") + " falls outside this camera's view. Not a hit view: this camera is skipped.";
+    }
+  }, function (w) { return 2 * YH / (X1 - XL); });
+  [pxEl, cxEl, cyEl].forEach(function (el) { el.addEventListener("input", redraw); });
+  FG.seg(document.getElementById("dir-mode"), function (v) {
+    mode = v; l1.style.display = v === "up" ? "" : "none"; l2.style.display = l3.style.display = v === "down" ? "" : "none"; redraw();
+  });
+
+  // ---- demo 2: the previous BEV before and after the ego-motion warp ----
+  var tcv = document.getElementById("tw"), tread = document.getElementById("tw-read"), tmode = "raw";
+  var EGO = 4, CARV = 6;                         // metres driven between the two frames
+  var NOW = [                                    // positions in this frame's car coordinates: x ahead, y to the left
+    { n: "parked car", x: 13, y: 4.6, l: 4.5, w: 2, v: 0 },
+    { n: "post", x: 7, y: -4.6, l: 0.8, w: 0.8, v: 0 }, { n: "post", x: 17, y: -4.6, l: 0.8, w: 0.8, v: 0 }, { n: "post", x: 27, y: -4.6, l: 0.8, w: 0.8, v: 0 },
+    { n: "moving car", x: 21, y: -0.6, l: 4.5, w: 2, v: CARV }
+  ];
+  var tredraw = FG.canvas(tcv, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule");
+    var XA = -4, XB = 34, YT = 7, sc = w / (XB - XA), X = function (x) { return (x - XA) * sc; }, Y = function (y) { return (YT - y) * sc; };
+    var warp = tmode === "warp";
+    ctx.strokeStyle = rule; ctx.lineWidth = 1; ctx.beginPath();
+    for (var gx = -4; gx <= XB; gx += 2) { ctx.moveTo(X(gx) + 0.5, 0); ctx.lineTo(X(gx) + 0.5, h); }
+    for (var gy = -7; gy <= 7; gy += 2) { ctx.moveTo(0, Y(gy) + 0.5); ctx.lineTo(w, Y(gy) + 0.5); }
+    ctx.stroke();
+    ctx.font = "11px sans-serif"; ctx.textAlign = "left";
+    NOW.forEach(function (o) {
+      // where the object sat in the previous frame's car coordinates, and where that lands after the warp
+      var prev = o.x - o.v + EGO, shown = warp ? prev - EGO : prev;
+      ctx.setLineDash([5, 4]); ctx.strokeStyle = mu; ctx.lineWidth = 2;
+      ctx.strokeRect(X(shown - o.l / 2), Y(o.y + o.w / 2), o.l * sc, o.w * sc); ctx.setLineDash([]);
+      ctx.globalAlpha = 0.55; ctx.fillStyle = ac; ctx.fillRect(X(o.x - o.l / 2), Y(o.y + o.w / 2), o.l * sc, o.w * sc); ctx.globalAlpha = 1;
+      ctx.strokeStyle = ac; ctx.lineWidth = 2; ctx.strokeRect(X(o.x - o.l / 2), Y(o.y + o.w / 2), o.l * sc, o.w * sc);
+      if (o.n !== "post") { ctx.fillStyle = fg; ctx.fillText(o.n, X(o.x - o.l / 2), Y(o.y + o.w / 2) - 5); }
+    });
+    ctx.fillStyle = mu; ctx.fillText("posts", X(27) + 10, Y(-4.6) + 4);
+    ctx.fillStyle = fg; ctx.fillRect(X(-2.3), Y(1), 4.6 * sc, 2 * sc);
+    ctx.fillStyle = mu; ctx.fillText("our car", X(-2.3), Y(1) - 5);
+    tread.textContent = warp
+      ? "After the warp. Static things (parked car, posts): aligned, offset 0 m. Moving car: still offset by " + CARV + " m, its own motion between the frames."
+      : "Before the warp. Everything in the stored map is offset: static things by " + EGO + " m (our own motion), the moving car by " + (CARV - EGO) + " m.";
+  }, 14 / 38);
+  FG.seg(document.getElementById("tw-mode"), function (v) { tmode = v; tredraw(); });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Module 2 quiz</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m2-quiz" data-path="m2/quiz.html" data-root="../" data-exam>
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 2</a> › Quiz</p>
+<p class="kicker">Module 2 · LiDAR sensing, segmentation, panoptic · about 45 minutes</p>
+<h1>Module 2 quiz</h1>
+<p class="subtitle">Same three question types as the final: true/false, multiple choice, short answer with parts. All new questions.</p>
+
+<div class="win">
+<strong>What this is:</strong> a one-module practice set: 12 true/false, 12 multiple choice and 6 short answers, all on Module 2. It is not the full mock. The full-format, timed mock exams across all modules are <a href="../mock-a.html">mock A</a> and <a href="../mock-b.html">mock B</a>.
+</div>
+<div class="win">
+<strong>How to use this:</strong> closed book, one sitting. Answer everything, then submit. For short answers, write every part; after you submit, reveal each rubric and tick the points you actually wrote. Anything you miss is saved to the <a href="../missed.html">review page</a>.
+</div>
+<p class="note" data-mode-note></p>
+<p class="score"></p>
+
+<h2>Part A: True / False</h2>
+
+<div class="q" data-correct="t" data-id="92338c2">
+  <p class="prompt">According to the slides, LiDAR's limitations come from sparse sampling, optical power, beam steering and receiver physics.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. That is the second half of the summary sentence; the first half is that it measures 3D geometry directly. → <a href="1-time-of-flight.html">2.1</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="6fe0ef4">
+  <p class="prompt">Radar has finer angular resolution than LiDAR, which is why LiDAR is kept mainly for measuring velocity.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False, both halves are reversed. Radar's strengths are direct velocity, long range and weather robustness; its weakness is lower angular resolution. LiDAR's strength is accurate 3D geometry. → <a href="1-time-of-flight.html">2.1</a></div>
+</div>
+
+<div class="q" data-correct="t" data-id="9ec8c21">
+  <p class="prompt">In a time-of-flight LiDAR, better timing resolution in the receiver gives better range resolution.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. ΔR ≈ c·Δt_res/2: time resolution maps directly to range resolution. → <a href="1-time-of-flight.html">2.1</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="c82765f">
+  <p class="prompt">The number of LiDAR points landing on an object stays roughly constant as the object moves further away.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. Density decreases approximately with distance: the beams fan out, so a far object intercepts fewer of them. → <a href="1-time-of-flight.html">2.1</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="6fdb5f0">
+  <p class="prompt">A 905 nm LiDAR is allowed a higher eye-safe transmit power than a 1550 nm LiDAR.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. It is the other way round: 905 nm has the lower maximum permissible exposure; 1550 nm allows higher eye-safe power and so longer range. → <a href="2-wavelength-hardware.html">2.2</a></div>
+</div>
+
+<div class="q" data-correct="t" data-id="47c38be">
+  <p class="prompt">InGaAs receivers are what make detection at 1550 nm, and coherent detection, possible.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. The receiver table lists InGaAs as "works at 1550 nm; coherent detection", used in long-range 1550 nm and FMCW systems. → <a href="2-wavelength-hardware.html">2.2</a></div>
+</div>
+
+<div class="q" data-correct="t" data-id="58feb17">
+  <p class="prompt">Flash LiDAR removes the scanner, but its range and resolution are limited because the power is spread over the whole field.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. No scanner and potentially low cost on one side; power spread over the field on the other. → <a href="2-wavelength-hardware.html">2.2</a></div>
+</div>
+
+<div class="q" data-correct="t" data-id="445cb12">
+  <p class="prompt">The main cost of a voxel grid is memory and sparsity overhead, which is why voxel networks use sparse 3D convolution.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. Voxels give true 3D locality, but memory grows cubically and most cells are empty. → <a href="3-representations.html">2.3</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="ad28334">
+  <p class="prompt">Projecting LiDAR points into a camera image keeps the full 360° of the scan, just like a spherical range image.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. Projection into a camera keeps only the camera's field of view; points outside the image are dropped. The spherical range view covers 360° with a spinning LiDAR. → <a href="3-representations.html">2.3</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="241e274">
+  <p class="prompt">RangeNet++ cleans up its range-image predictions with a CRF applied in the image domain.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. That is SqueezeSeg. RangeNet++ replaces the CRF with a GPU kNN search in 3D point space. → <a href="3-representations.html">2.3</a></div>
+</div>
+
+<div class="q" data-correct="t" data-id="989f32f">
+  <p class="prompt">Frequency-weighted IoU can hide a model's failures on pedestrians and bikes.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. Weighting classes by their point count puts the big classes back in charge, the same weakness as point accuracy. → <a href="4-segmentation-metrics-losses.html">2.4</a></div>
+</div>
+
+<div class="q" data-correct="f" data-id="c18c135">
+  <p class="prompt">In state-of-the-art LiDAR segmentation, Lovász-Softmax is normally used alone, replacing cross-entropy entirely.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. The standard is a hybrid: Lovász-Softmax combined with cross-entropy or focal loss. → <a href="4-segmentation-metrics-losses.html">2.4</a></div>
+</div>
+
+<h2>Part B: Multiple choice</h2>
+
+<div class="q" data-correct="b" data-id="d42edca">
+  <p class="prompt">Which sensor has "semantics, texture, traffic lights" as its strength and "no direct metric depth" as its weakness?</p>
+  <div class="opts">
+    <button data-opt="a">LiDAR</button>
+    <button data-opt="b">Camera</button>
+    <button data-opt="c">Radar</button>
+    <button data-opt="d">IMU / GNSS</button>
+  </div>
+  <div class="explain">Camera. LiDAR is the mirror image: geometry without much semantics. → <a href="1-time-of-flight.html">2.1</a></div>
+</div>
+
+<div class="q" data-correct="d" data-id="6a65142">
+  <p class="prompt">Besides x, y, z, which set of fields does a LiDAR point commonly carry?</p>
+  <div class="opts">
+    <button data-opt="a">Colour, velocity, class label</button>
+    <button data-opt="b">Intensity, velocity, depth confidence</button>
+    <button data-opt="c">Colour, timestamp, surface normal</button>
+    <button data-opt="d">Intensity, timestamp, return index</button>
+  </div>
+  <div class="explain">p = (x, y, z, I, t, r): intensity, timestamp, return index. Colour needs a camera; velocity needs FMCW or radar. → <a href="1-time-of-flight.html">2.1</a></div>
+</div>
+
+<div class="q" data-correct="a" data-id="d36c6ed">
+  <p class="prompt">Which pairing of wavelength and detector is correct?</p>
+  <div class="opts">
+    <button data-opt="a">905 nm with silicon APD/SPAD/SiPM; 1550 nm with InGaAs</button>
+    <button data-opt="b">905 nm with InGaAs; 1550 nm with silicon SPAD</button>
+    <button data-opt="c">Both with silicon; they differ only in the laser</button>
+    <button data-opt="d">Both with InGaAs; they differ only in beam steering</button>
+  </div>
+  <div class="explain">Silicon detects 905 nm and is cheap. It cannot detect 1550 nm, which needs InGaAs or a coherent receiver. → <a href="2-wavelength-hardware.html">2.2</a></div>
+</div>
+
+<div class="q" data-correct="c" data-id="9729c14">
+  <p class="prompt">Which beam-steering design gives 360° coverage and high power, at the price of size, moving parts and awkward packaging?</p>
+  <div class="opts">
+    <button data-opt="a">MEMS mirror</button>
+    <button data-opt="b">Flash array</button>
+    <button data-opt="c">Spinning mechanical</button>
+    <button data-opt="d">Optical phased array</button>
+  </div>
+  <div class="explain">Spinning mechanical: the early Velodyne units and robotaxi roof sensors. → <a href="2-wavelength-hardware.html">2.2</a></div>
+</div>
+
+<div class="q" data-correct="b" data-id="ffa306d">
+  <p class="prompt">How does a SPAD operate, and what does that give it?</p>
+  <div class="opts">
+    <button data-opt="a">Linear avalanche mode; mature and good for 905 nm scanning units</button>
+    <button data-opt="b">Geiger mode, firing on a single photon; very high sensitivity and precise timing</button>
+    <button data-opt="c">As a short-wave infrared photodiode; works at 1550 nm</button>
+    <button data-opt="d">As a coherent mixer; measures velocity directly</button>
+  </div>
+  <div class="explain">SPAD = single-photon avalanche diode in Geiger mode. Option a describes an APD, c describes InGaAs. → <a href="2-wavelength-hardware.html">2.2</a></div>
+</div>
+
+<div class="q" data-correct="d" data-id="034fe1f">
+  <p class="prompt">According to the slides, what is often the hardest part of building a LiDAR?</p>
+  <div class="opts">
+    <button data-opt="a">Measuring the round-trip delay precisely enough</button>
+    <button data-opt="b">Converting spherical coordinates to Cartesian</button>
+    <button data-opt="c">Storing the point cloud fast enough</button>
+    <button data-opt="d">Steering enough optical power over enough angles at enough speed</button>
+  </div>
+  <div class="explain">"Beam steering: the hidden bottleneck." The hardest part is often not measuring distance. → <a href="2-wavelength-hardware.html">2.2</a></div>
+</div>
+
+<div class="q" data-correct="a" data-id="3bfd7dc">
+  <p class="prompt">"Fast with a 2D CNN and preserves scan topology, but suffers projection artifacts and density distortion." Which representation?</p>
+  <div class="opts">
+    <button data-opt="a">Range image</button>
+    <button data-opt="b">Voxel grid</button>
+    <button data-opt="c">Pillars</button>
+    <button data-opt="d">Raw points</button>
+  </div>
+  <div class="explain">Range image. Pillars also use a 2D CNN, but their weakness is lost vertical detail, not projection artifacts. → <a href="3-representations.html">2.3</a></div>
+</div>
+
+<div class="q" data-correct="c" data-id="718f4ba">
+  <p class="prompt">Why does PolarNet use a polar grid instead of a square bird's-eye-view grid?</p>
+  <div class="opts">
+    <button data-opt="a">Polar grids need no learned features</button>
+    <button data-opt="b">Polar grids keep full height resolution in every cell</button>
+    <button data-opt="c">LiDAR samples by angle, so polar cells are filled more evenly and far range is used better</button>
+    <button data-opt="d">Polar grids let the network skip the projection back to points</button>
+  </div>
+  <div class="explain">More uniform occupancy under angular scanning and better far-range allocation than Cartesian BEV. It still learns each cell's feature (a small PointNet), and it does not quantize along z. → <a href="3-representations.html">2.3</a></div>
+</div>
+
+<div class="q" data-correct="b" data-id="6e642ab">
+  <p class="prompt">SqueezeSeg's input is an H × W × C range image. What are the C = 5 channels?</p>
+  <div class="opts">
+    <button data-opt="a">Red, green, blue, depth, intensity</button>
+    <button data-opt="b">x, y, z, intensity, range</button>
+    <button data-opt="c">Azimuth, elevation, range, timestamp, return index</button>
+    <button data-opt="d">x, y, z, velocity, class</button>
+  </div>
+  <div class="explain">Three Cartesian coordinates, an intensity measurement and range. H = 64 beams and W = 512 columns over the front 90°. → <a href="3-representations.html">2.3</a></div>
+</div>
+
+<div class="q" data-correct="d" data-id="05b1136">
+  <p class="prompt">A model labels every point as road, building or vegetation and never predicts "pedestrian". Which headline number exposes that most clearly?</p>
+  <div class="opts">
+    <button data-opt="a">Point accuracy</button>
+    <button data-opt="b">Frequency-weighted IoU</button>
+    <button data-opt="c">Frames per second</button>
+    <button data-opt="d">mIoU</button>
+  </div>
+  <div class="explain">mIoU averages per-class IoU, so a pedestrian IoU of zero drags the mean down no matter how few pedestrian points exist. → <a href="4-segmentation-metrics-losses.html">2.4</a></div>
+</div>
+
+<div class="q" data-correct="a" data-id="f896d3d">
+  <p class="prompt">What does weighted cross-entropy do about class imbalance?</p>
+  <div class="opts">
+    <button data-opt="a">Raises rare-class gradients with a fixed weight per class</button>
+    <button data-opt="b">Scales each point's loss by the model's confidence on that point</button>
+    <button data-opt="c">Replaces the loss with a surrogate for IoU</button>
+    <button data-opt="d">Removes majority-class points from the batch</button>
+  </div>
+  <div class="explain">Static, per-class weights. Option b is focal loss; option c is Lovász-Softmax. → <a href="4-segmentation-metrics-losses.html">2.4</a></div>
+</div>
+
+<div class="q" data-correct="c" data-id="6cad9aa">
+  <p class="prompt">Which output type is described as best for "planning, unknown shapes, occlusion-aware scene completion"?</p>
+  <div class="opts">
+    <button data-opt="a">3D detection</button>
+    <button data-opt="b">Panoptic segmentation</button>
+    <button data-opt="c">Occupancy prediction</button>
+    <button data-opt="d">Semantic segmentation</button>
+  </div>
+  <div class="explain">Occupancy: every voxel is free, occupied or semantic. → <a href="5-things-vs-stuff.html">2.5</a></div>
+</div>
+
+<h2>Part C: Short answer</h2>
+
+<div class="q written" data-id="96837e2">
+  <p class="prompt">Sensing basics.</p>
+  <div class="part">
+    <p class="pp">(a) Explain the time-of-flight principle and why the range formula has a factor of one half.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>A pulse is emitted and the delay until its echo returns is measured</li>
+      <li>Range = speed of light × delay / 2</li>
+      <li>The half is because the delay covers the trip out and back</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Compare LiDAR and radar: one strength and one weakness of each.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>LiDAR strength: accurate 3D geometry, shape, free space</li>
+      <li>LiDAR weakness: sparse, weather, cost, or scanning limits</li>
+      <li>Radar strength: direct velocity, long range, or weather robustness</li>
+      <li>Radar weakness: lower angular resolution, multipath or ghosting</li>
+    </ul>
+  </div>
+  <div class="explain">→ <a href="1-time-of-flight.html">2.1</a></div>
+</div>
+
+<div class="q written" data-id="29208b3">
+  <p class="prompt">Wavelength.</p>
+  <div class="part">
+    <p class="pp">(a) Compare 905 nm and 1550 nm LiDAR on detector technology, range and cost.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>905 nm: silicon APD/SPAD/SiPM; 1550 nm: InGaAs or coherent receiver</li>
+      <li>1550 nm allows higher eye-safe power and therefore longer range</li>
+      <li>905 nm is cheaper, on a mature supply chain; 1550 nm has costly detectors and lasers</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Explain why a robotaxi company might accept the cost of 1550 nm while a passenger-car maker would not.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Passenger cars prioritize cost and manufacturability</li>
+      <li>Robotaxi or long-range highway use can justify cost for range (also redundancy, velocity sensing)</li>
+    </ul>
+  </div>
+  <div class="explain">→ <a href="2-wavelength-hardware.html">2.2</a></div>
+</div>
+
+<div class="q written" data-id="c031967">
+  <p class="prompt">Receivers and steering.</p>
+  <div class="part">
+    <p class="pp">(a) Contrast an APD with a SPAD.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>APD: linear avalanche mode; good sensitivity, mature for 905 nm scanning LiDAR</li>
+      <li>SPAD: Geiger mode, single-photon; very high sensitivity and precise timing</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Contrast MEMS steering with flash illumination.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>MEMS: compact, fewer moving parts, suits automotive integration</li>
+      <li>MEMS: limited aperture, scan-pattern and reliability constraints</li>
+      <li>Flash: no scanner, potentially low cost</li>
+      <li>Flash: power spread over the field, so range and resolution are limited</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Why are VCSEL arrays with SPAD receivers seen as the scalable path for 905 nm, and what still limits them?</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Both are semiconductor arrays: good manufacturability, lower cost, compact automotive integration</li>
+      <li>Still limited by eye safety and photon budget</li>
+    </ul>
+  </div>
+  <div class="explain">→ <a href="2-wavelength-hardware.html">2.2</a></div>
+</div>
+
+<div class="q written" data-id="986efe2">
+  <p class="prompt">Representations.</p>
+  <div class="part">
+    <p class="pp">(a) Explain why a point cloud cannot be fed straight into an ordinary image CNN.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>It is sparse and irregular, not a grid</li>
+      <li>It is an unordered set (and its size and density vary)</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Which representation would you choose for a fast, real-time detector, and what does it give up? Which would you choose to keep full 3D structure, and what does that cost?</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Fast: pillars (or BEV), using a 2D CNN</li>
+      <li>Gives up vertical detail</li>
+      <li>Full 3D: voxel grid with sparse 3D convolution (raw points also acceptable)</li>
+      <li>Costs memory and sparsity overhead (or, for raw points, scaling to dense scenes)</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) State the general trade-off that all representations sit on.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Geometric fidelity vs. tensor regularity vs. real-time cost (any clear statement of accuracy of geometry against grid regularity and speed)</li>
+    </ul>
+  </div>
+  <div class="explain">→ <a href="3-representations.html">2.3</a></div>
+</div>
+
+<div class="q written" data-id="c24890d">
+  <p class="prompt">Training a segmentation network.</p>
+  <div class="part">
+    <p class="pp">(a) Describe the class-imbalance problem in LiDAR segmentation and how it affects both the metric and the loss.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Most points are road, buildings, vegetation; few are pedestrians or cyclists</li>
+      <li>Metric: point accuracy looks high while rare classes are missed, so mIoU is used</li>
+      <li>Loss: plain cross-entropy can be dominated by the majority classes, because they have far more points</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Compare how weighted cross-entropy, focal loss and Lovász-Softmax each respond to that problem. Which one is the IoU surrogate, and how are they used together?</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Weighted CE: reweights by class, raising rare-class gradients with a fixed weight per class</li>
+      <li>Focal: reweights by difficulty, dynamically downweighting easy, confident points</li>
+      <li>Lovász-Softmax is the IoU surrogate: it optimizes closer to mIoU instead of per-point correctness</li>
+      <li>Used together: Lovász-Softmax combined with cross-entropy or focal loss</li>
+    </ul>
+  </div>
+  <div class="explain">→ <a href="4-segmentation-metrics-losses.html">2.4</a></div>
+</div>
+
+<div class="q written" data-id="0c59c12">
+  <p class="prompt">Outputs and projections.</p>
+  <div class="part">
+    <p class="pp">(a) Contrast semantic, panoptic and occupancy outputs in one sentence each.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Semantic: a class for every point</li>
+      <li>Panoptic: classes plus instance IDs for countable things</li>
+      <li>Occupancy: every voxel is free, occupied or semantic, including unseen space</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Give two differences between a spherical range view and LiDAR projected into a camera image, and say what each is used for.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Axes: azimuth × elevation of the scan vs. camera pixel coordinates after calibration</li>
+      <li>Coverage: 360° vs. only the camera's field of view (or: structured scan lines vs. sparse overlay on dense pixels)</li>
+      <li>Range view: LiDAR-only semantic segmentation</li>
+      <li>Camera projection: camera-LiDAR fusion or depth supervision</li>
+    </ul>
+  </div>
+  <div class="explain">→ <a href="5-things-vs-stuff.html">2.5</a> and <a href="3-representations.html">2.3</a></div>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="5-things-vs-stuff.html">← Things vs stuff</a><a href="../missed.html">Review what I missed →</a></nav>
+
+</main>
+</body>
+</html>

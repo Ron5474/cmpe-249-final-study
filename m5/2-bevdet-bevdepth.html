@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5.2 BEVDet and BEVDepth</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m5-2" data-path="m5/2-bevdet-bevdepth.html" data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 5</a> › Topic 2 of 7</p>
+<p class="kicker">Module 5 · Multi-camera BEV · slides L21 p29, 31–36 · L22 p14–15 · L23 p15 · L24 p19–21</p>
+<h1>BEVDet and BEVDepth</h1>
+<p class="subtitle">The same lift and splat as LSS. BEVDet turns it into a fast detector. BEVDepth makes the depth right.</p>
+
+<div class="fit">
+  <b class="hd">Where this fits</b>
+  <div class="flow"><span>Cameras</span><i>→</i><span>Image features</span><i>→</i><span class="here">Lift and splat, made practical</span><i>→</i><span>BEV encoder</span><i>→</i><span>Detection head</span></div>
+  <dl>
+    <dt>Builds on</dt><dd><a href="1-lss.html">Lift-Splat-Shoot</a>: a depth distribution per pixel, then sum pooling into a BEV grid. <a href="../m3/3-centerpoint.html">CenterPoint</a>: a detection head that finds object centres on a BEV map.</dd>
+    <dt>Feeds</dt><dd>The bottom-up side of the <a href="4-bevformer.html">comparison</a>. The same camera-to-BEV pipeline is reused for <a href="7-efficient-panoptic-occupancy.html">occupancy</a>.</dd>
+    <dt>Why driving needs it</dt><dd>"Make the camera produce a BEV map like LiDAR does." Then the heads built for LiDAR work on cheap cameras.</dd>
+  </dl>
+</div>
+
+<details class="layer" open>
+<summary><span class="ln">1</span>Big picture</summary>
+
+<h3>What LSS left unfinished</h3>
+<p>The slides call LSS "primarily a proof-of-concept". Two things were missing. <span class="tag">L21 p33</span></p>
+<ul>
+  <li><strong>Not a detector, and slow.</strong> It was evaluated on BEV segmentation, "was not optimized for real-time 3D object detection, and its voxel pooling operation (the 'splat' step) was notoriously slow and memory-intensive".</li>
+  <li><strong>Depth with no teacher.</strong> Nothing labels the depth, and "if depth is wrong, image features are splatted into the wrong voxels". <span class="tag">L21 p31</span></li>
+</ul>
+<p>BEVDet fixes the first. BEVDepth fixes the second.</p>
+
+<h3>BEVDet: LSS as a detector you can deploy</h3>
+<p>BEVDet embeds "the core LSS view-transformer" (the lift-and-splat part) in "a highly modular, efficient, and deployable 3D detection pipeline": <span class="tag">L21 p33–34</span></p>
+<p class="formula">Images → DepthNet → BEVPool → BEV encoder → CenterHead</p>
+<p>Once cameras produce a BEV map, the <a href="../m3/3-centerpoint.html">CenterPoint</a> head written for LiDAR can run on it.</p>
+
+<h3>BEVDepth: depth is the bottleneck</h3>
+<p>"BEVDepth treats depth quality as the bottleneck—not an auxiliary detail." <span class="tag">L21 p35</span> Its teacher is a LiDAR, used only while training: "During training, sparse LiDAR points are projected onto the images to strictly penalize the network if it guesses the wrong depth. At inference (test time), the LiDAR is removed, and the network relies solely on the cameras." <span class="tag">L21 p34</span></p>
+
+<div class="demo">
+  <b class="hd">Demo: what a depth teacher does to the BEV map</b>
+  <div class="ctl">
+    <span class="seg" id="sup-mode">
+      <button data-v="implicit" class="on">Detection loss only</button>
+      <button data-v="lidar">Training with LiDAR depth loss</button>
+      <button data-v="infer">Test time: LiDAR removed</button>
+    </span>
+  </div>
+  <canvas id="sup"></canvas>
+  <div class="legend" id="sup-leg"></div>
+  <p class="read" id="sup-read"></p>
+  <p class="note" id="sup-cap"></p>
+  <p class="note"><span class="tag add">how this toy is simplified</span> Top view, one camera, 2 m cells, seven pixels. The spreads are hand-picked to picture "without depth supervision, lift-splat learns a blurred BEV" <span class="tag">L21 p32</span>; they are not measurements.</p>
+</div>
+
+<div class="q" data-correct="f" data-id="4d3db2a">
+  <p class="prompt">BEVDepth needs a LiDAR on the car at test time, because its depth comes from projected LiDAR points.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. LiDAR supervises the depth only in training. At inference "the LiDAR is removed".</div>
+</div>
+
+<div class="q" data-correct="t" data-id="0fe6646">
+  <p class="prompt">BEVDet keeps the lift-splat view transformer of LSS and adds a BEV encoder and a CenterPoint detection head.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True: "BEVDet: + BEV encoder and CenterPoint head". <span class="tag">L21 p29</span></div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">2</span>How it works</summary>
+
+<h3>The BEVDet pipeline, stage by stage</h3>
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 84" role="img" aria-label="BEVDet pipeline: shared 2D backbone, DepthNet, BEVPool, BEV encoder, CenterHead">
+    <g data-s="1"><rect class="d-box" x="2" y="6" width="118" height="46" rx="4"/><text class="d-text" x="61" y="26" text-anchor="middle">Images</text><text class="d-small" x="61" y="42" text-anchor="middle">shared 2D backbone</text><text class="d-small" x="61" y="72" text-anchor="middle">N camera images</text></g>
+    <path class="d-line" d="M120 29h22"/>
+    <g data-s="2"><rect class="d-box" x="142" y="6" width="118" height="46" rx="4"/><text class="d-text" x="201" y="26" text-anchor="middle">DepthNet</text><text class="d-small" x="201" y="42" text-anchor="middle">depth + context</text><text class="d-small" x="201" y="72" text-anchor="middle">64 features, D depths</text></g>
+    <path class="d-line" d="M260 29h22"/>
+    <g data-s="3"><rect class="d-box" x="282" y="6" width="118" height="46" rx="4"/><text class="d-text" x="341" y="26" text-anchor="middle">BEVPool</text><text class="d-small" x="341" y="42" text-anchor="middle">metric view transform</text><text class="d-small" x="341" y="72" text-anchor="middle">64 × 128 × 128</text></g>
+    <path class="d-line" d="M400 29h22"/>
+    <g data-s="4"><rect class="d-box" x="422" y="6" width="118" height="46" rx="4"/><text class="d-text" x="481" y="26" text-anchor="middle">BEV encoder</text><text class="d-small" x="481" y="42" text-anchor="middle">2D spatial reasoning</text><text class="d-small" x="481" y="72" text-anchor="middle">256 × 128 × 128</text></g>
+    <path class="d-line" d="M540 29h22"/>
+    <g data-s="5"><rect class="d-box" x="562" y="6" width="116" height="46" rx="4"/><text class="d-text" x="620" y="26" text-anchor="middle">CenterHead</text><text class="d-small" x="620" y="42" text-anchor="middle">3D boxes</text><text class="d-small" x="620" y="72" text-anchor="middle">heatmap + box values</text></g>
+  </svg>
+  <div class="step" data-label="Backbone"><h4>Images: one shared 2D backbone</h4><p>"Multi-view camera images are processed by a standard 2D feature extractor (like ResNet or Swin Transformer)". <em>Shared</em>: every camera goes through the same network. <span class="tag">L21 p34</span></p></div>
+  <div class="step" data-label="DepthNet"><h4>DepthNet: what, and how far</h4><p>Two outputs: "a dense Image Feature Map of shape N × 64 × H/16 × W/16" and "a Depth Classification Map of shape N × D × H/16 × W/16, where D represents the number of discrete metric depth bins".</p><p>In words: for each of N cameras, a grid 16 times smaller than the photo. Each grid position holds 64 feature numbers (what is there) and D probabilities (how far). These are the c and α of LSS. <span class="tag">L24 p19</span></p></div>
+  <div class="step" data-label="BEVPool"><h4>View transformer: lift, camera model, splat</h4><p><strong>Lift:</strong> the outer product again. <strong>Camera model:</strong> the "intrinsic and extrinsic calibration matrices" move the frustums "into a unified 3D ego-centric coordinate system". <strong>Splat:</strong> pooling "aggregates all the features that fall into the same vertical pillar, collapsing the Z-axis".</p><p>BEVPool is "the optimized version of the LSS 'Splat' operation. Instead of slow, generic tensor operations, BEVDet introduced deployment-oriented BEV pooling." Result: 64 × 128 × 128, meaning 64 features for each cell of a 128 × 128 ground grid. <span class="tag">L24 p20</span> <span class="tag">L21 p34</span></p></div>
+  <div class="step" data-label="BEV encoder"><h4>BEV encoder: clean up the map</h4><p>The BEV grid "is treated exactly like a standard 2D image". A CNN downsamples it "to expand the receptive field (up to 512 × 32 × 32)" (how much of the map one cell can see), then upsamples and concatenates "to restore the resolution". Output: 256 × 128 × 128.</p><p>"This step is crucial for healing the 'holes' in the BEV map caused by occlusions or sparse depth projections." And: "The BEV encoder amortizes cross-camera fusion before detection." <span class="tag">L24 p21</span> <span class="tag">L21 p33</span></p></div>
+  <div class="step" data-label="CenterHead"><h4>CenterHead: boxes from centres</h4><p>"BEVDet adopted the CenterPoint detection head": a <strong>heatmap</strong> ("one channel / class"), <strong>regression</strong> ("offset, z, size, yaw, velocity"), then <strong>decode</strong> ("top-K centers + NMS"). In training, "each object center paints a Gaussian target on the BEV heatmap": a soft bump peaking at the true centre. <span class="tag">L21 p34</span> <span class="tag">L22 p15</span></p></div>
+</div>
+
+<div class="drill order" data-answer="Shared 2D backbone|DepthNet: depth + context|BEVPool: view transform|BEV encoder|CenterHead">
+  <p class="prompt"><strong>Rebuild BEVDet.</strong> Tap the stages in order.</p>
+</div>
+
+<h3>BEVDepth: two changes to the lift</h3>
+<svg class="diagram" viewBox="0 0 680 192" role="img" aria-label="BEVDepth: a camera-aware DepthNet predicts a depth distribution that is supervised by projected LiDAR depth during training">
+  <rect class="d-box" x="2" y="24" width="104" height="46" rx="4"/><text class="d-text" x="54" y="44" text-anchor="middle">Image</text><text class="d-text" x="54" y="60" text-anchor="middle">feature</text>
+  <path class="d-line" d="M106 47h26"/>
+  <rect class="d-box" x="132" y="24" width="124" height="46" rx="4" style="stroke:var(--accent);stroke-width:2.5"/><text class="d-acc-text" x="194" y="44" text-anchor="middle">Camera-aware</text><text class="d-acc-text" x="194" y="60" text-anchor="middle">DepthNet</text>
+  <path class="d-line" d="M256 47h26"/>
+  <rect class="d-box" x="282" y="24" width="124" height="46" rx="4"/><text class="d-text" x="344" y="44" text-anchor="middle">Depth distribution</text><text class="d-text" x="344" y="60" text-anchor="middle">+ context</text>
+  <path class="d-line" d="M406 47h26"/>
+  <rect class="d-box" x="432" y="24" width="104" height="46" rx="4"/><text class="d-text" x="484" y="44" text-anchor="middle">BEV</text><text class="d-text" x="484" y="60" text-anchor="middle">features</text>
+  <path class="d-line" d="M536 47h26"/>
+  <rect class="d-box" x="562" y="24" width="116" height="46" rx="4"/><text class="d-text" x="620" y="44" text-anchor="middle">Detection head</text><text class="d-small" x="620" y="60" text-anchor="middle">loss: L_det</text>
+  <path class="d-accent" d="M194 112V72"/><path class="d-accent" d="M188 80l6-8 6 8"/>
+  <text class="d-acc-text" x="194" y="128" text-anchor="middle">camera parameters</text>
+  <text class="d-small" x="194" y="144" text-anchor="middle">(focal length …)</text>
+  <path class="d-dash" d="M344 154V72"/><path class="d-dash" style="stroke-dasharray:none" d="M338 80l6-8 6 8"/>
+  <text class="d-text" x="344" y="170" text-anchor="middle">LiDAR depth, projected into the image</text>
+  <text class="d-small" x="344" y="186" text-anchor="middle">training only · loss: L_depth (cross-entropy on depth bins)</text>
+  <text class="d-small" x="2" y="14">change 1: the dashed input · change 2: the highlighted box</text>
+</svg>
+<p class="caption">BEVDepth keeps the BEVDet pipeline. It adds a teacher for the depth distribution and tells the DepthNet which camera it is looking through. <span class="tag">L21 p35</span></p>
+
+<p><strong>Change 1: an explicit depth loss.</strong></p>
+<div class="formula">L = L_det + λ_depth · L_depth
+L_depth = CE(depth_bins_pred, projected_LiDAR_depth_bin)</div>
+<ul>
+  <li>L<sub>det</sub>: "the standard detection loss (how well the model draws 3D bounding boxes)".</li>
+  <li>L<sub>depth</sub>: "an explicit depth supervision loss. The network is forced to compare its predicted depth distribution against ground-truth depth".</li>
+  <li>CE is cross-entropy, the usual classification loss. The classes are the depth bins; the projected LiDAR point says which bin is correct. λ<sub>depth</sub> weights the depth loss.</li>
+</ul>
+<p>"Depth CE teaches the model where along a camera ray features should land." LiDAR is sparse, but "at coarse feature grids, sparse LiDAR is often dense enough where it matters". Detection stays the goal: "Depth supervision regularizes the view transformation while detection remains the downstream objective." <span class="tag">L21 p35</span> <span class="tag">L23 p15</span></p>
+
+<p><strong>Change 2: a camera-aware DepthNet.</strong> BEVDepth "explicitly injects camera intrinsic parameters (like focal length) into the network so it understands lens geometry". <span class="tag">L21 p36</span> <span class="tag add">added for intuition</span> A car looks larger through a long lens. Without knowing the lens, apparent size is a poor clue for distance.</p>
+
+<div class="drill sort" data-bins="BEVDet|BEVDepth">
+  <p class="prompt"><strong>Sort them.</strong> Whose contribution is it, according to the slide's table?</p>
+  <span data-bin="BEVDet" data-why="Its primary goal: a modular, deployable, computationally efficient pipeline for the LSS paradigm.">A modular, deployable pipeline</span>
+  <span data-bin="BEVDepth" data-why="A dedicated depth loss, supervised by projected LiDAR.">Explicit depth supervision</span>
+  <span data-bin="BEVDet" data-why="It optimized the splat: fast BEVPool CUDA kernels.">Fast BEV pooling (the splat)</span>
+  <span data-bin="BEVDepth" data-why="It optimized the lift: camera intrinsics are injected into the depth prediction.">Camera-aware DepthNet (the lift)</span>
+  <span data-bin="BEVDet" data-why="Early BEVDet relied purely on the detection loss to teach the network where to place features.">Depth learned only through the detection loss</span>
+  <span data-bin="BEVDepth" data-why="Its primary goal: fix the geometric inaccuracy of LSS by improving the depth estimation.">Fixing the geometric inaccuracy of LSS</span>
+</div>
+
+<div class="q" data-correct="b" data-id="fb12812">
+  <p class="prompt">Which BEVDet stage is "the optimized version of the LSS 'Splat' operation"?</p>
+  <div class="opts">
+    <button data-opt="a">DepthNet</button>
+    <button data-opt="b">BEVPool</button>
+    <button data-opt="c">BEV encoder</button>
+    <button data-opt="d">CenterHead</button>
+  </div>
+  <div class="explain">BEVPool pools into pillars. DepthNet belongs to the lift; the BEV encoder works after the splat.</div>
+</div>
+
+<div class="q" data-correct="c" data-id="83c7636">
+  <p class="prompt">What does BEVDepth's depth loss compare?</p>
+  <div class="opts">
+    <button data-opt="a">Predicted 3D boxes against ground-truth boxes</button>
+    <button data-opt="b">Camera BEV features against LiDAR BEV features</button>
+    <button data-opt="c">A pixel's predicted depth distribution against the depth bin of the LiDAR point projected onto it</button>
+    <button data-opt="d">The depth predicted in this frame against the depth predicted in the previous frame</button>
+  </div>
+  <div class="explain">L_depth = CE(depth_bins_pred, projected_LiDAR_depth_bin). Option a is L_det, which BEVDepth also keeps. Option b would be fusion (BEVFusion).</div>
+</div>
+
+<div class="q" data-correct="a" data-id="3678bd5">
+  <p class="prompt">Which job do the slides give to BEVDet's BEV encoder?</p>
+  <div class="opts">
+    <button data-opt="a">Healing holes in the BEV map caused by occlusions or sparse depth projections</button>
+    <button data-opt="b">Predicting a depth distribution for every pixel</button>
+    <button data-opt="c">Projecting LiDAR points into each camera</button>
+    <button data-opt="d">Removing duplicate boxes after decoding</button>
+  </div>
+  <div class="explain">The BEV encoder is a 2D CNN on the pooled map. Option b is DepthNet, c is BEVDepth's supervision, d is NMS in the head.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">3</span>Exam detail</summary>
+
+<h3>BEVDet vs BEVDepth: the slide's table</h3>
+<p>"While BEVDepth is built upon the same LSS foundations that BEVDet helped popularize, they solve different primary problems." <span class="tag">L21 p36</span></p>
+<div class="compare" data-title="Pick two" data-a="BEVDet" data-b="BEVDepth">
+<script type="application/json">
+{"axes":["Primary goal","Depth supervision","Camera awareness","Architectural focus"],
+ "items":{
+  "LSS":["★ A proof of concept: a framework for turning multi-camera features into BEV, evaluated on BEV segmentation","★ None on the slides: the depth distribution is latent, learned through the task loss","★ Calibration is used to place the frustum points; the slides do not say the depth predictor sees it","★ Introduced the lift (depth × feature) and the splat (pillar sum pooling); its splat was slow and memory-intensive"],
+  "BEVDet":["Build a modular, deployable, and computationally efficient pipeline for the LSS paradigm","Implicit. Early BEVDet relied purely on the downstream task loss (L_det) to teach the network how to place features in 3D","Agnostic. Assumes the powerful 2D image backbone will implicitly learn to differentiate between cameras","Optimized the splat operation (lightning-fast BEVPool CUDA kernels)"],
+  "BEVDepth":["Fix the geometric inaccuracy of LSS by strictly improving the quality of the depth estimation","Explicit. Forces the network to learn true depth using a dedicated L_depth supervised by projected LiDAR","Conditioned. Explicitly injects camera intrinsic parameters (like focal length) so the network understands lens geometry","Optimized the lift operation (the camera-aware DepthNet)"]}}
+</script>
+</div>
+<p>BEVDet and BEVDepth are the slide's table. The LSS entries (★) are <span class="tag add">my summary</span> of L19 p43 and L21 p33.</p>
+
+<h3>Formulas and shapes to recognize</h3>
+<div class="formula">L = L_det + λ_depth · L_depth                              BEVDepth      L21 p35
+L_depth = CE(depth_bins_pred, projected_LiDAR_depth_bin)   BEVDepth      L23 p15
+H_c(x, y) = max_n exp( −‖[x, y] − μ_n‖² / (2 σ_n²) )       CenterHead    L22 p15</div>
+<ul>
+  <li>In the heatmap target, [x, y] is "the current grid cell", μ<sub>n</sub> is "the true center of the n-th object", and σ<sub>n</sub> "scales based on the actual size of the object". The max over n keeps the strongest bump where two objects are close.</li>
+  <li>BEVDet shapes: image features N × 64 × H/16 × W/16; depth map N × D × H/16 × W/16; BEV map 64 × 128 × 128 after pooling; down to 512 × 32 × 32 inside the encoder; 256 × 128 × 128 out. <span class="tag">L24 p19–21</span></li>
+  <li>The family row from the comparison slide: <strong>Depth-lifted BEV</strong> (BEVDet / BEVDepth), geometry "explicit depth distribution", strength "efficient, modular", risk "depth discretization". <span class="tag">L22 p14</span></li>
+</ul>
+
+<h3>What a better depth does not fix</h3>
+<ul>
+  <li>"Explicit depth helps, but performance can still be dominated by image backbone and temporal cues."</li>
+  <li>"A single-frame model cannot determine if an object is moving or estimate its velocity, regardless of how accurate the spatial depth is." <span class="tag">L21 p35</span></li>
+  <li>The answer is time. <strong>BEVDet4D</strong>: "Concatenate previous BEV (ego-motion aligned) with current. Velocity = position difference → large mAVE drop." mAVE is the nuScenes velocity error (<a href="../m3/1-benchmarks-metrics.html">Module 3</a>). <span class="tag">L21 p32</span></li>
+</ul>
+
+<h3>The lift-splat family after BEVDet</h3>
+<div class="scroll"><table>
+  <tr><th>Model</th><th>What it adds</th><th>nuScenes test</th></tr>
+  <tr><td><strong>BEVDet4D</strong></td><td>The previous BEV, ego-motion aligned, concatenated with the current one; velocity from position difference</td><td>45.1 / 56.9 (Swin-B, TTA)</td></tr>
+  <tr><td><strong>BEVDepth</strong></td><td>Explicit depth loss from projected LiDAR points; camera-aware DepthNet</td><td>52.0 / 60.9 (ConvNeXt-B)</td></tr>
+  <tr><td>BEVStereo</td><td>Temporal multi-view stereo: "the moving camera forms a stereo pair"</td><td>52.5 / 61.0 (V2-99)</td></tr>
+  <tr><td>SOLOFusion</td><td>"Depth resolution depends on the temporal baseline": about 16 past frames at low resolution plus 2-frame high-resolution stereo</td><td>54.0 / 61.9 (ConvNeXt-B)</td></tr>
+</table></div>
+<p><span class="tag">L21 p32</span> <span class="tag add">my reading</span> Each pair is mAP / NDS, the order used on L21 p28. Backbones differ, so the numbers do not rank the ideas. The last two rows are context.</p>
+<ul>
+  <li><strong>The slide's lesson:</strong> "Without depth supervision, lift-splat learns a blurred BEV." And: "Depth from geometry (stereo in time) beats depth from appearance."</li>
+</ul>
+
+<h3>Why BEVDet became the workhorse</h3>
+<p>"modular OpenMMLab stack", "CenterPoint-compatible head", "temporal / depth / stereo variants", "deployment-oriented BEV pooling". Also: "The same BEV family supports detection and occupancy." <span class="tag">L21 p33</span></p>
+
+<div class="aside"><span class="tag">adjacent, skim</span> <strong>BEVFusion</strong> shares a slide with BEVDepth: "Depth supervision fixes lift geometry; fusion injects metric structure." Its idea: "Fuse camera BEV/voxel features with LiDAR BEV/voxel features. LiDAR anchors geometry; camera supplies semantics and texture." V_fused = Decoder([V_camera ; V_LiDAR]). BEVDepth uses LiDAR as a training teacher; BEVFusion feeds LiDAR features into the model. <span class="tag">L23 p15</span></div>
+
+<div class="q written" data-id="8b7ae38">
+  <p class="prompt">A camera-only team starts from LSS and wants a 3D object detector that runs on the car.</p>
+  <div class="part">
+    <p class="pp">(a) Explain why LSS alone was not enough, and what BEVDet adds.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>LSS was a proof of concept, evaluated on BEV segmentation and not optimized for real-time 3D detection</li>
+      <li>Its splat (voxel pooling) was slow and memory-intensive</li>
+      <li>BEVDet embeds the LSS view transformer in a modular, efficient, deployable pipeline with fast BEV pooling (BEVPool)</li>
+      <li>It adds a BEV encoder and the CenterPoint head, so the output is 3D boxes</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Explain what BEVDepth changes, and how LiDAR is used in training and at test time.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>It treats depth quality as the bottleneck and forces the network to learn real geometric depth</li>
+      <li>Explicit depth loss: L = L_det + λ L_depth, a cross-entropy between the predicted depth bins and the bin of the LiDAR point projected into the camera</li>
+      <li>Camera-aware DepthNet: camera parameters (intrinsics such as focal length) are injected into the depth prediction</li>
+      <li>LiDAR is used only as supervision in training; at inference it is removed and the model runs on cameras alone</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Compare BEVDet and BEVDepth on depth supervision and on architectural focus. Then explain why perfect depth would still not give velocity.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Depth supervision: implicit in early BEVDet (only the detection loss), explicit in BEVDepth (dedicated depth loss)</li>
+      <li>Focus: BEVDet optimized the splat (BEVPool); BEVDepth optimized the lift (camera-aware DepthNet)</li>
+      <li>A single-frame model cannot tell whether an object is moving, however accurate its depth</li>
+      <li>Velocity needs time: BEVDet4D concatenates the ego-motion-aligned previous BEV, and velocity is a position difference</li>
+    </ul>
+  </div>
+  <div class="explain">Both keep the bottom-up design of LSS. One sped up what follows the depth guess; the other fixed the guess. Neither sees motion in one frame.</div>
+</div>
+</details>
+
+<div class="dots">
+  <b class="hd">Connect the dots</b>
+  <ul>
+    <li><strong>The head does not care where the BEV map came from.</strong> The Gaussian heatmap and centre decoding are <a href="../m3/3-centerpoint.html">CenterPoint</a>, built for LiDAR. The heatmap is trained with focal loss <span class="tag">L22 p12</span>, the <a href="../m2/4-segmentation-metrics-losses.html">class-imbalance tool</a> from Module 2. <span class="tag add">my inference</span> It fits because most BEV cells hold no object centre.</li>
+    <li><strong>LiDAR as a depth label.</strong> Projecting LiDAR points into the camera for depth ground truth is the idea from <a href="../m4/2-depth-types-gt-metrics.html">depth estimation</a>.</li>
+    <li><strong>Depth: measured or guessed.</strong> LSS guesses with no teacher. BEVDepth guesses with a LiDAR teacher. BEVFusion stops guessing and measures.</li>
+    <li><strong>Occupancy reuses this pipeline.</strong> Reshape the final BEV channels into height and the same network predicts voxels: <a href="7-efficient-panoptic-occupancy.html">FlashOcc and BEVDet-Occ</a>.</li>
+    <li><strong>The other paradigm</strong> skips the depth distribution altogether: <a href="3-detr3d-petr.html">DETR3D and PETR</a>, next.</li>
+  </ul>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="1-lss.html">← Lift-Splat-Shoot</a><a href="3-detr3d-petr.html">Next: DETR3D, PETR, StreamPETR →</a></nav>
+
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  // ---- depth supervision: blurred BEV vs sharp BEV ----
+  var cv = document.getElementById("sup"), read = document.getElementById("sup-read"), cap = document.getElementById("sup-cap"),
+      leg = document.getElementById("sup-leg"), mode = "implicit";
+  var X1 = 42, YH = 9, CELL = 2, NB = 38, D0 = 4;
+  var OBJ = [
+    { n: "car", b: [12, 16.5, 2, 4] },
+    { n: "car", b: [26, 30.5, -3.6, -1.4] },
+    { n: "pedestrian", b: [36, 36.8, 1, 1.8] }
+  ];
+  // Pixel rays every 2 degrees. Keep the ones that meet an object, and the distance where they meet it.
+  function hitDist(c, s, b) {
+    var t0 = b[0] / c, t1 = b[1] / c;
+    if (Math.abs(s) < 1e-9) return (b[2] <= 0 && b[3] >= 0) ? t0 : null;
+    var a = b[2] / s, e = b[3] / s, lo = Math.max(t0, Math.min(a, e)), hi = Math.min(t1, Math.max(a, e));
+    return lo <= hi && hi > 0 ? lo : null;
+  }
+  var RAYS = [];
+  for (var deg = -14; deg <= 14; deg += 2) {
+    var th = deg * Math.PI / 180, c = Math.cos(th), s = Math.sin(th), best = null;
+    OBJ.forEach(function (o) { var d = hitDist(c, s, o.b); if (d !== null && (best === null || d < best)) best = d; });
+    if (best !== null) RAYS.push({ c: c, s: s, d: best });
+  }
+  var BIAS = [2.5, -2, 3, -1.5, 2, -3, 1.5];
+  var CAPS = {
+    implicit: "Early BEVDet. The depth scores are trained only through the detection loss. Nothing tells a pixel directly how far away its content is, so its distribution stays wide and can sit in the wrong place. Every object is smeared along its rays: a blurred BEV.",
+    lidar: "BEVDepth, training. Each LiDAR return that projects onto a pixel says which depth bin is correct. Cross-entropy pulls the pixel's distribution onto that bin, so the feature lands on the object.",
+    infer: "BEVDepth, test time. The LiDAR is gone. The network keeps the sharper depth it learned and works from the cameras alone."
+  };
+  function dist(r, i) {
+    var sg = mode === "implicit" ? 5 : mode === "lidar" ? 0.5 : 0.9;
+    // bin k covers D0+k .. D0+k+1 metres; the right bin is the one that holds the true distance
+    var m = Math.floor(r.d) + 0.5 + (mode === "implicit" ? BIAS[i % BIAS.length] : mode === "infer" ? BIAS[i % BIAS.length] * 0.2 : 0);
+    var a = [], sum = 0, k, p;
+    for (k = 0; k < NB; k++) { p = Math.exp(-0.5 * Math.pow((D0 + k + 0.5 - m) / sg, 2)); a.push(p); sum += p; }
+    return a.map(function (v) { return v / sum; });
+  }
+  var redraw = FG.canvas(cv, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule"), ok = FG.css("--ok");
+    var sc = w / X1, X = function (x) { return x * sc; }, Y = function (y) { return (YH - y) * sc; };
+    var cells = {}, near = 0;
+    RAYS.forEach(function (r, i) {
+      var a = dist(r, i);
+      for (var k = 0; k < NB; k++) {
+        var d = D0 + k + 0.5, key = Math.floor(d * r.c / CELL) + "," + Math.floor((d * r.s + YH) / CELL);
+        cells[key] = (cells[key] || 0) + a[k];
+        if (Math.abs(d - r.d) <= 1) near += a[k];
+      }
+    });
+    near /= RAYS.length;
+    Object.keys(cells).forEach(function (kk) {
+      var v = cells[kk], ij = kk.split(",");
+      if (v < 0.01) return;
+      ctx.globalAlpha = Math.min(0.9, 0.08 + 0.6 * Math.sqrt(v)); ctx.fillStyle = ac;
+      ctx.fillRect(X(ij[0] * CELL), Y(-YH + (+ij[1] + 1) * CELL), CELL * sc, CELL * sc);
+    });
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = rule; ctx.lineWidth = 1; ctx.beginPath();
+    for (var gx = 0; gx <= X1; gx += CELL) { ctx.moveTo(X(gx) + 0.5, 0); ctx.lineTo(X(gx) + 0.5, h); }
+    for (var gy = -YH; gy <= YH; gy += CELL) { ctx.moveTo(0, Y(gy) + 0.5); ctx.lineTo(w, Y(gy) + 0.5); }
+    ctx.stroke();
+    // rays
+    ctx.strokeStyle = mu; ctx.globalAlpha = 0.6; ctx.beginPath();
+    RAYS.forEach(function (r) { ctx.moveTo(X(0), Y(0)); ctx.lineTo(X(42 * r.c), Y(42 * r.s)); });
+    ctx.stroke(); ctx.globalAlpha = 1;
+    // objects
+    ctx.font = "11px sans-serif"; ctx.textAlign = "left";
+    OBJ.forEach(function (o) {
+      var b = o.b;
+      ctx.strokeStyle = fg; ctx.lineWidth = 2; ctx.strokeRect(X(b[0]), Y(b[3]), (b[1] - b[0]) * sc, (b[3] - b[2]) * sc);
+      ctx.fillStyle = fg; ctx.fillText(o.n, X(b[0]), Y(b[3]) - 5);
+    });
+    // LiDAR returns, only while training with the depth loss
+    if (mode === "lidar") {
+      ctx.fillStyle = ok;
+      RAYS.forEach(function (r) { ctx.fillRect(X(r.d * r.c) - 3, Y(r.d * r.s) - 3, 6, 6); });
+    }
+    // camera
+    ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(X(0) + 5, Y(0), 5, 0, 6.3); ctx.fill();
+    ctx.fillStyle = mu; ctx.fillText("camera", 2, Y(0) + 18);
+    read.textContent = Math.round(near * 100) + "% of the object features land within 1 m of the true surface.";
+  }, 2 * YH / X1);
+  function legend() {
+    var c = function (n) { return FG.css(n); };
+    leg.innerHTML =
+      '<span><i style="background:' + c("--accent") + '"></i>image features in a BEV cell (darker = more)</span>' +
+      '<span><i style="background:none;border:2px solid ' + c("--fg") + '"></i>where the object really is</span>' +
+      (mode === "lidar" ? '<span><i style="background:' + c("--ok") + '"></i>LiDAR return (training only)</span>' : "");
+  }
+  FG.seg(document.getElementById("sup-mode"), function (v) { mode = v; cap.textContent = CAPS[v]; legend(); redraw(); });
+});
+</script>
+</body>
+</html>

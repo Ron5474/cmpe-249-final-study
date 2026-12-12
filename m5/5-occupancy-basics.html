@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5.5 Occupancy: motivation, ground truth and metrics</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m5-5" data-path="m5/5-occupancy-basics.html" data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 5</a> › Topic 5 of 7</p>
+<p class="kicker">Module 5 · 3D occupancy · slides L3 p14 · L4 p7 · L20 p26 · L21 p22, 24 · L22 p44 · L23 p24, 27–29, 40–43 · L24 p9–12, 36</p>
+<h1>Occupancy: motivation, ground truth and metrics</h1>
+<p class="subtitle">Stop asking "which objects are there?" Ask "what is in every cell of space?"</p>
+
+<div class="fit">
+  <b class="hd">Where this fits</b>
+  <div class="flow"><span>Cameras</span><i>→</i><span>Image features</span><i>→</i><span>Lift to 3D</span><i>→</i><span>BEV grid or voxels</span><i>→</i><span class="here">Occupancy output: its labels and metrics</span><i>→</i><span>Planning</span></div>
+  <dl>
+    <dt>Builds on</dt><dd><a href="../m2/5-things-vs-stuff.html">Things vs stuff</a>, where occupancy was the fourth output type. <a href="4-bevformer.html">Part A</a>, which turned cameras into a flat BEV grid.</dd>
+    <dt>Feeds</dt><dd><a href="6-occupancy-architectures.html">5.6</a> and <a href="7-efficient-panoptic-occupancy.html">5.7</a>: the networks that predict it. <a href="../m6/1-uniad.html">UniAD</a>, which plans around predicted occupancy.</dd>
+    <dt>Why driving needs it</dt><dd>A planner must avoid everything solid, including things with no class and things that hang over the road.</dd>
+  </dl>
+</div>
+
+<details class="layer" open>
+<summary><span class="ln">1</span>Big picture</summary>
+
+<p>A <strong>voxel</strong> is a small cube of space. An <strong>occupancy network</strong> cuts the space around the car into a grid of voxels and predicts the state of each one. Part A already gives boxes and a bird's-eye-view (BEV) map, so why add this? Because both leave things out.</p>
+<ul>
+  <li><strong>Boxes</strong> "are sparse and convenient but miss free space, occlusion, road topology, and static structure." <span class="tag">L3 p14</span> They "cannot represent irregular obstacles (debris, construction zones, articulated buses)". <span class="tag">L23 p29</span></li>
+  <li><strong>BEV</strong> "collapses the height dimension (Z), making it impossible to navigate overhanging branches or bridges." <span class="tag">L23 p29</span> The slides also list hills and dips, and arbitrary objects such as debris. <span class="tag">L22 p44</span></li>
+</ul>
+
+<div class="demo">
+  <b class="hd">Demo: one scene, three descriptions</b>
+  <div class="ctl">
+    <span class="seg" id="desc-mode">
+      <button data-v="box" class="on">3D boxes</button>
+      <button data-v="bev">BEV map</button>
+      <button data-v="occ">Occupancy</button>
+    </span>
+  </div>
+  <canvas id="desc"></canvas>
+  <div class="legend" id="desc-leg"></div>
+  <p class="read" id="desc-read"></p>
+  <p class="note"><span class="tag add">how this toy is drawn</span> One vertical slice along the lane, 1 m cells. The toy detector knows cars, trucks and pedestrians only. The BEV row is the kindest version: it marks a column if anything is in it at any height. Cells behind the truck are hidden from the car's cameras.</p>
+</div>
+
+<h3>The definition</h3>
+<p class="formula">Y : ℤ³ → {free, c₁, …, c_C, unknown}</p>
+<p>In words: every voxel (ℤ³ is its three grid indices) gets one state. <em>Free</em>: seen to be empty. <em>c</em>: occupied, by class c. <em>Unknown</em>: not observed. "Each voxel has a geometric state and, when occupied, a semantic class." And: "Free vs unknown is a visibility statement—not merely another semantic class." <span class="tag">L23 p27</span></p>
+
+<div class="win"><strong>The slide's one-liner:</strong> "Boxes describe actors; occupancy describes the scene, free space, surfaces, and unusual geometry." <span class="tag">L23 p24</span></div>
+
+<div class="compare" data-title="What the planner is handed: pick two" data-a="3D boxes" data-b="Occupancy">
+<script type="application/json">
+{"axes":["What it describes","What it misses","The slides' example"],
+ "items":{
+  "3D boxes":["Compact actors: cars, pedestrians, cyclists","Free space, occlusion, road topology, static structure; the real shape of irregular objects","Debris, construction zones, articulated buses; vehicles with protruding tails"],
+  "BEV map":["The world flattened into a 2D top-down plane","The height dimension (Z)","Overhanging branches, signs and bridges; hills and dips"],
+  "Depth map":["A surface along each camera ray, plus the empty cells in front of it","Unknown space, occlusion and dynamic obstacles: the cases where the slide calls occupancy more useful","A grid filled from depth with no learning is 'weak by design'; learned networks 'complete the hidden geometry'"],
+  "Occupancy":["Every 3D cell: free, occupied (with a class) or unknown","★ It is dense and heavy, its labels must be constructed, and plain semantic occupancy does not separate instances","'occupied/free/unknown 3D cells for unstructured scenes'; best use: planning, occlusion, unknown obstacles"]}}
+</script>
+</div>
+<p class="caption"><span class="tag">L3 p14 · L4 p7 · L20 p26 · L21 p22 · L22 p44 · L23 p29, 43 · L24 p36</span> The ★ cell is <span class="tag add">my inference</span>.</p>
+
+<div class="q" data-correct="f" data-id="b840b78">
+  <p class="prompt">In an occupancy grid, "unknown" means the network could not decide between two classes.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. "Free vs unknown is a visibility statement": unknown means the cell was not observed, for example because it is hidden behind something. It says nothing about classes.</div>
+</div>
+
+<div class="q" data-correct="t" data-id="b4f73e2">
+  <p class="prompt">Per the slides, flattening the world into a bird's-eye-view plane makes overhanging obstacles such as branches and signs hard to handle.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. BEV "collapses the height dimension (Z)", so a branch 4 m up and a wall on the ground land in the same ground cell.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">2</span>How it works</summary>
+
+<h3>Where the right answer comes from</h3>
+<p>"Occupancy labels are created—not directly measured." <span class="tag">L23 p28</span> No sensor outputs a filled 3D grid. <a href="../m2/1-time-of-flight.html">LiDAR</a> comes closest, but one sweep is "incredibly sparse" and captures only "the surfaces of objects facing the sensor". <span class="tag">L23 p40</span> So the labels are built from many sweeps. The slide's recipe:</p>
+
+<svg class="diagram" viewBox="0 0 680 150" role="img" aria-label="Label recipe: LiDAR sweeps, ego alignment, semantic painting, visibility, voxelization. Below, a ray that is verified free up to a surface hit and unknown behind it.">
+  <rect class="d-box" x="2" y="6" width="118" height="56" rx="4"/><text class="d-text" x="61" y="26" text-anchor="middle">LiDAR sweeps</text><text class="d-small" x="61" y="42" text-anchor="middle">sparse surface</text><text class="d-small" x="61" y="54" text-anchor="middle">returns</text>
+  <rect class="d-box" x="142" y="6" width="118" height="56" rx="4"/><text class="d-text" x="201" y="26" text-anchor="middle">Ego alignment</text><text class="d-small" x="201" y="42" text-anchor="middle">aggregate in</text><text class="d-small" x="201" y="54" text-anchor="middle">reference frame</text>
+  <rect class="d-box" x="282" y="6" width="118" height="56" rx="4"/><text class="d-text" x="341" y="26" text-anchor="middle">Semantic painting</text><text class="d-small" x="341" y="42" text-anchor="middle">lidarseg / boxes</text><text class="d-small" x="341" y="54" text-anchor="middle">/ VFM</text>
+  <rect class="d-box" x="422" y="6" width="118" height="56" rx="4"/><text class="d-text" x="481" y="26" text-anchor="middle">Visibility</text><text class="d-small" x="481" y="42" text-anchor="middle">camera mask +</text><text class="d-small" x="481" y="54" text-anchor="middle">ray free space</text>
+  <rect class="d-box" x="562" y="6" width="116" height="56" rx="4"/><text class="d-text" x="620" y="26" text-anchor="middle">Voxelization</text><text class="d-small" x="620" y="42" text-anchor="middle">dense target</text>
+  <path class="d-line" d="M120 34h22M260 34h22M400 34h22M540 34h22"/>
+  <circle cx="40" cy="112" r="5" style="fill:var(--fg)"/>
+  <text class="d-small" x="40" y="134" text-anchor="middle">sensor</text>
+  <path d="M48 112H470" style="stroke:var(--ok);stroke-width:3;fill:none"/>
+  <path class="d-dash" d="M486 112H640"/>
+  <circle cx="478" cy="112" r="7" style="fill:var(--accent)"/>
+  <text x="258" y="100" text-anchor="middle" style="fill:var(--ok);font-size:13px">verified free along ray</text>
+  <text class="d-acc-text" x="478" y="96" text-anchor="middle">surface hit</text>
+  <text class="d-small" x="566" y="134" text-anchor="middle">behind it: not observed → unknown</text>
+</svg>
+<p class="caption">Redrawn from <span class="tag">L23 p28</span>. Painting gives each point a class from LiDAR segmentation labels, boxes, or a VFM (<span class="tag add">added</span>: a vision foundation model). A ray proves the cells it crossed are free; it proves nothing about what lies behind the hit.</p>
+
+<div class="drill order" data-answer="LiDAR sweeps|Ego alignment|Semantic painting|Visibility|Voxelization"><p class="prompt"><strong>Rebuild the recipe.</strong> Tap the stages in the slide's order.</p></div>
+
+<h3>One concrete pipeline, step by step</h3>
+<p>The slides then walk through the SurroundOcc label pipeline. <span class="tag">L23 p40–42</span></p>
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 196" role="img" aria-label="SurroundOcc label pipeline: raw LiDAR over time is split into static scene and object segments, each is aligned and stacked, both are merged into sparse occupancy labels, a Poisson mesh fills the gaps, and nearest-neighbour voxelization gives dense occupancy labels.">
+    <g data-s="1">
+      <rect class="d-box" x="2" y="40" width="104" height="70" rx="4"/><text class="d-text" x="54" y="66" text-anchor="middle">Raw LiDAR</text><text class="d-small" x="54" y="82" text-anchor="middle">many sweeps</text><text class="d-small" x="54" y="96" text-anchor="middle">over time</text>
+      <rect class="d-box" x="136" y="8" width="136" height="44" rx="4"/><text class="d-text" x="204" y="27" text-anchor="middle">Static scene</text><text class="d-text" x="204" y="43" text-anchor="middle">segments</text>
+      <rect class="d-box" x="136" y="98" width="136" height="44" rx="4"/><text class="d-text" x="204" y="117" text-anchor="middle">Object</text><text class="d-text" x="204" y="133" text-anchor="middle">segments</text>
+    </g>
+    <g data-s="2">
+      <rect class="d-box" x="302" y="8" width="136" height="44" rx="4"/><text class="d-text" x="370" y="27" text-anchor="middle">Static scene,</text><text class="d-text" x="370" y="43" text-anchor="middle">aligned + stacked</text>
+      <rect class="d-box" x="302" y="98" width="136" height="44" rx="4"/><text class="d-text" x="370" y="117" text-anchor="middle">Objects,</text><text class="d-text" x="370" y="133" text-anchor="middle">each stacked</text>
+    </g>
+    <g data-s="3">
+      <circle class="d-box" cx="470" cy="75" r="11"/><path class="d-line" d="M463 75h14M470 68v14"/>
+      <rect class="d-box" x="510" y="53" width="168" height="44" rx="4"/><text class="d-text" x="594" y="72" text-anchor="middle">Sparse occupancy</text><text class="d-text" x="594" y="88" text-anchor="middle">labels</text>
+    </g>
+    <g data-s="4">
+      <rect class="d-box" x="510" y="144" width="168" height="44" rx="4"/><text class="d-text" x="594" y="163" text-anchor="middle">Poisson reconstruction:</text><text class="d-text" x="594" y="179" text-anchor="middle">watertight mesh</text>
+    </g>
+    <g data-s="5">
+      <rect class="d-box" x="302" y="144" width="168" height="44" rx="4"/><text class="d-text" x="386" y="163" text-anchor="middle">Dense occupancy</text><text class="d-text" x="386" y="179" text-anchor="middle">labels</text>
+      <text class="d-small" x="490" y="160" text-anchor="middle">NN</text>
+    </g>
+    <path class="d-line" d="M106 62L136 34M106 88L136 118M272 30h30M272 120h30M438 30L462 67M438 120L462 83M481 75h29M594 97v47M510 166h-40"/>
+  </svg>
+  <div class="step" data-label="Separate"><h4>Step 1: temporal separation (static vs dynamic)</h4><p>Each sweep is split into points on the static scene and points on moving objects. <span class="tag add">my inference</span> The likely reason is in the recipe slide: "Aggregating sweeps densifies static surfaces but can smear moving objects." <span class="tag">L23 p28</span></p></div>
+  <div class="step" data-label="Align"><h4>Step 2: coordinate alignment and concatenation</h4><p class="formula">P_static^aligned = T_ego^(t→0) · P_static^t</p><p>The car moved between sweeps. T is the ego-motion transform that carries the points of sweep t into the frame of the reference sweep (time 0). Then all sweeps are stacked. The figure stacks each object's points too.</p></div>
+  <div class="step" data-label="Reassemble"><h4>Step 3: scene reassembly</h4><p>Static scene and objects are put back together. "The result is the Sparse Occupancy Labels map": far denser than one sweep, but still points on surfaces with holes between them. Each point carries its semantic label.</p></div>
+  <div class="step" data-label="Mesh"><h4>Step 4: Poisson surface reconstruction</h4><p>It "calculates the surface normals of the accumulated point cloud and solves a 3D Poisson equation to wrap a continuous, watertight 3D Mesh over the points". It "fills in the gaps between LiDAR laser beams and gives physical volume to the scene", so the inside of a car is "solid, occupied space, not just a shell".</p></div>
+  <div class="step" data-label="Voxelize"><h4>Step 5: voxelization and semantic assignment</h4><p>For every voxel: is it inside the mesh? If yes it is occupied, and a nearest-neighbour (NN) search copies the class of "the closest labeled points". "Voxels outside the mesh are labeled as 'free space.'" <span class="tag">L23 p42</span> The recipe slide states a separate rule: "Unobserved space should be ignored or modeled as unknown—not labeled free." <span class="tag">L23 p28</span></p></div>
+</div>
+
+<h3>Why these labels are costly and imperfect</h3>
+<ul>
+  <li><strong>Costly.</strong> They need a LiDAR vehicle, many sweeps, an ego pose for each, semantic labels on the points, then reconstruction. The slides call such supervision "expensive-label". <span class="tag">L24 p23</span></li>
+  <li><strong>Moving objects.</strong> Aggregation "can smear moving objects". <span class="tag">L23 p28</span></li>
+  <li><strong>Unseen space.</strong> "Unobserved space should be ignored or modeled as unknown—not labeled free." <span class="tag">L23 p28</span> Part of the grid has no answer.</li>
+  <li><strong>Estimated, not measured.</strong> The mesh and the NN classes are reconstructions. <span class="tag add">my inference</span> And the score later "relies heavily on how the ground-truth visibility mask was generated". <span class="tag">L24 p9</span></li>
+</ul>
+<p class="aside">Two cheaper sources the slides mention. A depth map can fill a grid with no learning (back-project each pixel, move it to the car's frame, drop it in a voxel), a baseline that is "weak by design". <span class="tag">L20 p26</span> And a fleet can auto-label: "Multi-trip reconstruction reduces reliance on human frame-by-frame labels." <span class="tag">L21 p24</span> Depth as a label source is <a href="../m4/2-depth-types-gt-metrics.html">topic 4.2</a>.</p>
+
+<div class="q" data-correct="b" data-id="1d15d61">
+  <p class="prompt">Why is a single LiDAR sweep not enough to label an occupancy grid?</p>
+  <div class="opts">
+    <button data-opt="a">A sweep contains no distance information</button>
+    <button data-opt="b">A sweep is sparse and only captures the surfaces facing the sensor</button>
+    <button data-opt="c">A sweep cannot be given semantic classes</button>
+    <button data-opt="d">A sweep labels every voxel free by default</button>
+  </div>
+  <div class="explain">Raw sweeps "are incredibly sparse and only capture the surfaces of objects facing the sensor". Aggregating many of them in one frame densifies the static surfaces. LiDAR does measure distance directly, which is why it is the label source at all.</div>
+</div>
+
+<div class="q" data-correct="c" data-id="d8832c0">
+  <p class="prompt">In the SurroundOcc pipeline, which step makes the inside of a car count as occupied instead of leaving a hollow shell of surface points?</p>
+  <div class="opts">
+    <button data-opt="a">Temporal separation of static and dynamic points</button>
+    <button data-opt="b">Coordinate alignment and concatenation</button>
+    <button data-opt="c">Poisson surface reconstruction</button>
+    <button data-opt="d">Nearest-neighbour semantic assignment</button>
+  </div>
+  <div class="explain">The mesh is watertight, so it "gives physical volume to the scene". Nearest-neighbour assignment comes after it and only decides which class an occupied voxel gets.</div>
+</div>
+
+<div class="q" data-correct="c" data-id="dd7f127">
+  <p class="prompt">No LiDAR ray and no camera ever saw a voxel behind a parked truck. By the slide's rule for unobserved space, what should its label be?</p>
+  <div class="opts">
+    <button data-opt="a">Free, because no return came from it</button>
+    <button data-opt="b">The truck's class, because it touches the truck</button>
+    <button data-opt="c">Unknown, or ignored</button>
+    <button data-opt="d">The class of the nearest labelled point</button>
+  </div>
+  <div class="explain">"Unobserved space should be ignored or modeled as unknown—not labeled free." Free is a claim that needs evidence: a ray that passed through the cell.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">3</span>Exam detail</summary>
+
+<h3>Metrics: "Voxel IoU and RayIoU answer different questions"</h3>
+<p><strong>Voxel mIoU</strong>, "the volumetric standard". TP, FP and FN are counted "on a discrete, voxel-by-voxel basis" for class c, the same formula as for points in <a href="../m2/4-segmentation-metrics-losses.html">topic 2.4</a>. <span class="tag">L24 p9</span></p>
+<div class="formula">IoU_c = TP_c / (TP_c + FP_c + FN_c)
+mIoU  = the mean of IoU_c over the occupied classes</div>
+<p><strong>RayIoU</strong> looks from the car, "simulating how a LiDAR sensor 'sees' the world". <span class="tag">L24 p10</span></p>
+<div class="formula">RayIoU = E_(r,δ) 𝟙[ c = c*  ∧  |d − d*| ≤ δ ]        δ ∈ {1, 2, 4 m}</div>
+<ul>
+  <li><strong>E over r, δ</strong>: average over simulated query rays r and the three distance thresholds δ.</li>
+  <li><strong>𝟙[…]</strong>: 1 only if both conditions hold. <strong>c = c*</strong>: predicted class equals the true class. <strong>|d − d*| ≤ δ</strong>: predicted surface depth is within δ of the true depth.</li>
+  <li>Only "the first visible surface" along each ray is checked.</li>
+</ul>
+
+<div class="demo">
+  <b class="hd">Demo: the same prediction, two scores</b>
+  <canvas id="ray"></canvas>
+  <div class="legend" id="ray-leg"></div>
+  <div class="ctl">
+    <label>Move the prediction back by <input type="range" id="ray-s" min="0" max="5" value="0.5" step="0.5"></label>
+    <span class="seg" id="ray-fill"><button data-v="full" class="on">Truck interior filled</button><button data-v="shell">Interior left empty</button></span>
+  </div>
+  <p class="read" id="ray-read"></p>
+  <p class="note">Move one step: the thin barrier's IoU falls to zero while every ray still passes. That is the slide's "dense grid artifacts" against RayIoU, which "forgives minor voxel boundary misalignments". Then set the shift to 0 and empty the truck: voxel mIoU drops, the ray score does not move, because a ray "stops when it hits a surface". <span class="tag">L24 p9–11</span></p>
+  <p class="note"><span class="tag add">how this toy is scored</span> A flat slice, 0.5 m cells, two classes, parallel rays from the left. The ray score is the slide's formula read literally: the share of (ray, threshold) pairs with the right class and a depth error within the threshold.</p>
+</div>
+
+<div class="scroll"><table>
+  <tr><th>Metric</th><th>Measures</th><th>Weak spot</th></tr>
+  <tr><td><strong>mIoU</strong></td><td>semantic volume agreement</td><td>dense grid artifacts; visibility mask</td></tr>
+  <tr><td><strong>geo-IoU</strong></td><td>occupied vs free geometry</td><td>ignores semantic identity</td></tr>
+  <tr><td><strong>RayIoU</strong></td><td>surface location along rays</td><td>does not assess all hidden volume</td></tr>
+  <tr><td><strong>tail-IoU</strong></td><td>rare/thin class macro average</td><td>high variance; class definition matters</td></tr>
+</table></div>
+<p class="caption">The slide's table, word for word. <span class="tag">L24 p12</span> The tool below holds the detail.</p>
+
+<div class="compare" data-title="Pick two metrics" data-a="Voxel mIoU" data-b="RayIoU">
+<script type="application/json">
+{"axes":["Question it answers","Good for","What it misses"],
+ "items":{
+  "Voxel mIoU":["'Does the network's predicted dense 3D volume perfectly overlap with the ground truth volume?'","It 'rigorously evaluates the entire 3D space': complete semantic volume agreement","'Highly susceptible to class imbalance'; dense grid artifacts (a small boundary misalignment costs a lot); depends on how the visibility mask was generated"],
+  "geo-IoU":["★ Is this space occupied or free, whatever the class? All objects count as one 'occupied' class against 'free space'","'Excellent for basic collision avoidance testing': pure geometry","Semantic identity: it 'cannot tell a plastic bag from a concrete pillar'"],
+  "RayIoU":["'If I shoot a laser from the car, does it hit the right object class at the right distance?'","Navigation: 'the surface location along rays where collisions actually happen'; forgives minor boundary misalignments","All 'hidden volume': 'the hollow inside of a truck or the occluded space behind a wall'"],
+  "tail-IoU":["★ How well are the rare, thin or small classes predicted (traffic cones, debris, bicycles)?","A macro average over those classes only, so they are not 'drowned out by roads and buildings'","High variance; the result depends on how the classes are defined"]}}
+</script>
+</div>
+<p class="caption"><span class="tag">L24 p9–12</span> ★ questions are <span class="tag add">my wording</span>; the slide gives the rest.</p>
+
+<p class="aside"><span class="tag add">added precision</span> The slide says a 10,000-voxel building "will dominate the loss and metric" over a 10-voxel pedestrian. Strictly, mIoU gives every class one vote. What a tiny class does suffer is an unstable IoU (a few wrong voxels swing it), and the loss, which counts voxels, is dominated by the big classes. Either wording is a sound answer.</p>
+
+<p class="aside"><span class="tag">to be added</span> <strong>Panoptic Quality (PQ).</strong> The outline asks for metrics of semantic <em>and panoptic</em> occupancy. The slides name panoptic metrics once: the output table on L24 p36 lists "PQ, SQ, RQ, PAT" for panoptic segmentation ("class + instance per point") and "mIoU, geo-IoU, RayIoU" for occupancy. No formula, no definition of SQ, RQ or PAT, and nothing on how panoptic occupancy is scored. This is parked until confirmed, as on <a href="../m2/5-things-vs-stuff.html">2.5</a>.</p>
+
+<div class="q written" data-id="aa96e59">
+  <p class="prompt">A team wants to replace its 3D box detector with a camera occupancy network. It asks you to justify the change, plan the labels and choose a metric.</p>
+  <div class="part">
+    <p class="pp">(a) Explain what occupancy gives the planner that 3D boxes and a BEV map do not.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Boxes are sparse: they miss free space, occlusion and static structure, and cannot represent irregular obstacles (debris, protruding loads)</li>
+      <li>BEV collapses height: overhanging obstacles (branches, signs, bridges) and changing ground height are a problem</li>
+      <li>Occupancy gives every voxel a state (free, a class, unknown), so any shape shows up as occupied space</li>
+      <li>Unknown or occluded regions are represented explicitly: free vs unknown is a visibility statement</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Describe how the ground truth is built, and explain why it is costly and imperfect.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Created, not measured: many LiDAR sweeps are aligned into one frame with ego poses and aggregated (moving objects handled separately)</li>
+      <li>Points get semantic labels; gaps are filled (Poisson mesh); the grid is voxelized, with classes by nearest neighbour</li>
+      <li>Visibility: free only where a ray verified it; unobserved space is unknown or ignored, not free</li>
+      <li>Costly and imperfect: needs LiDAR, poses, labels and heavy processing; aggregation can smear moving objects; the result depends on the visibility mask</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Compare voxel mIoU and RayIoU: what each measures and what each misses.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Voxel mIoU: per-class IoU counted voxel by voxel, then averaged; agreement over the entire 3D volume</li>
+      <li>It misses nothing in volume but punishes small boundary shifts (dense grid artifacts), and is sensitive to class imbalance and the visibility mask</li>
+      <li>RayIoU: along simulated LiDAR rays, is the first surface the right class at the right depth, within 1, 2 and 4 m</li>
+      <li>It ignores hidden volume: the inside of a truck, the space behind a wall</li>
+    </ul>
+  </div>
+  <div class="explain">The thread: "unknown" is created in the labels, and it then decides what the metric (and the loss, on the next page) is allowed to judge.</div>
+</div>
+</details>
+
+<div class="dots">
+  <b class="hd">Connect the dots</b>
+  <ul>
+    <li><strong>Things vs stuff, now in voxels.</strong> The occupancy slide lists stuff (road, sidewalk, terrain, vegetation, buildings) and things (cars, trucks, pedestrians, bicycles, cones, barriers), the split from <a href="../m2/5-things-vs-stuff.html">2.5</a>. <span class="tag">L23 p27</span> <a href="7-efficient-panoptic-occupancy.html">5.7</a> gives the things instance IDs.</li>
+    <li><strong>IoU, used again.</strong> Boxes in <a href="../m3/1-benchmarks-metrics.html">3.1</a>, points in <a href="../m2/4-segmentation-metrics-losses.html">2.4</a>, voxels and rays here.</li>
+    <li><strong>LiDAR as the answer key.</strong> It supervises camera depth in <a href="../m4/2-depth-types-gt-metrics.html">4.2</a> and <a href="2-bevdet-bevdepth.html">BEVDepth</a>, and it builds these labels.</li>
+    <li><strong>Most of space is empty.</strong> That shapes the loss in <a href="6-occupancy-architectures.html">5.6</a> and the sparse designs in <a href="7-efficient-panoptic-occupancy.html">5.7</a>.</li>
+    <li><strong>Occupancy over time.</strong> "Flow and future occupancy: what the world may look like seconds from now." <span class="tag">L4 p7</span> <a href="../m6/1-uniad.html">UniAD</a> predicts it and steers the plan away from occupied cells.</li>
+  </ul>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="quiz-a.html">← Module 5 quiz, part A</a><a href="6-occupancy-architectures.html">Next: occupancy networks and TPVFormer →</a></nav>
+
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  function legend(box, items) {
+    box.innerHTML = items.map(function (it) { return '<span><i style="background:' + it[1] + '"></i>' + it[0] + "</span>"; }).join("");
+  }
+
+  // ---- one scene, three descriptions ----
+  (function () {
+    var cv = document.getElementById("desc"), read = document.getElementById("desc-read"), leg = document.getElementById("desc-leg");
+    var NX = 30, NZ = 6, mode = "box", CELLS = [], OCC = {};
+    function add(x0, x1, z0, z1, k) {
+      for (var x = x0; x < x1; x++) for (var z = z0; z < z1; z++) { CELLS.push([x, z, k]); OCC[x + "," + z] = k; }
+    }
+    add(8, 10, 0, 1, "d"); add(9, 10, 1, 2, "d");        // debris: an irregular lump on the road
+    add(13, 18, 4, 5, "b");                               // a branch, 4 to 5 m up
+    add(21, 26, 0, 3, "t"); add(19, 21, 2, 3, "t");       // truck, with a load sticking out behind it at 2 to 3 m
+    var READ = {
+      box: "Debris: no box, it is on no class list. Branch: no box.\nTruck: one box. The free space under its load is inside the box.",
+      bev: "Debris and truck: their columns are marked.\nBranch: columns 13 to 17 are marked too. Nothing says it is 4 m up, so the lane looks blocked.",
+      occ: "Debris: occupied cells, whatever the class.\nBranch: occupied at 4 to 5 m, free below, so a 2 m tall car fits.\nTruck: the load's real shape, with free cells under it. Behind the truck: unknown."
+    };
+    var redraw = FG.canvas(cv, function (ctx, w, h) {
+      var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), bg = FG.css("--bg"), ok = FG.css("--ok");
+      var pad = 8, s = (w - 2 * pad) / NX, top = 24, gy = top + NZ * s, f = w < 460 ? 10 : 12;
+      var X = function (x) { return pad + x * s; }, Z = function (z) { return gy - z * s; };
+      var COL = { d: FG.mix(bg, fg, 0.6), b: ok, t: ac }, freeCol = FG.mix(bg, ok, 0.28), unkCol = FG.mix(bg, mu, 0.32);
+      var x, z, k;
+      ctx.font = f + "px sans-serif"; ctx.textBaseline = "alphabetic";
+      if (mode === "occ") {
+        for (x = 0; x < NX; x++) for (z = 0; z < NZ; z++) {
+          k = OCC[x + "," + z];
+          var unk = !k && x >= 26 && z < 3;
+          ctx.fillStyle = k ? COL[k] : unk ? unkCol : freeCol;
+          ctx.fillRect(X(x) + 0.5, Z(z + 1) + 0.5, s - 1, s - 1);
+          if (unk && s >= 9) { ctx.fillStyle = mu; ctx.textAlign = "center"; ctx.fillText("?", X(x) + s / 2, Z(z) - s * 0.25); }
+        }
+      } else {
+        ctx.globalAlpha = 0.45; ctx.fillStyle = mu;
+        CELLS.forEach(function (c) { ctx.fillRect(X(c[0]), Z(c[1] + 1), s, s); });
+        ctx.globalAlpha = 1;
+      }
+      ctx.strokeStyle = fg; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(pad, gy); ctx.lineTo(w - pad, gy); ctx.stroke();
+      ctx.fillStyle = fg; ctx.fillRect(X(0.4), Z(1.5), 3 * s, 1.5 * s - 1);
+      ctx.textAlign = "center";
+      ctx.fillText("car", X(1.9), Z(1.5) - 4);
+      ctx.fillText("debris", X(9), Z(2) - 4);
+      ctx.fillText("branch", X(15.5), Z(5) - 4);
+      ctx.fillText("truck with a load", X(23), Z(3) - 4);
+      var y0 = gy + 10, sh = Math.max(s, 10);
+      ctx.textAlign = "left";
+      if (mode === "box") {
+        ctx.strokeStyle = ac; ctx.lineWidth = 2.5; ctx.strokeRect(X(19), Z(3), 7 * s, 3 * s);
+        ctx.fillStyle = ac; ctx.fillText("planner gets: 1 box (truck, 7 m long, 3 m tall, score 0.93)", pad, y0 + 14);
+        legend(leg, [["the real scene, for reference", mu], ["predicted box", ac]]);
+      } else if (mode === "bev") {
+        ctx.fillStyle = mu; ctx.fillText("BEV row: one cell per column, height removed", pad, y0 + 10);
+        for (x = 0; x < NX; x++) {
+          var any = false;
+          for (z = 0; z < NZ; z++) if (OCC[x + "," + z]) any = true;
+          ctx.fillStyle = any ? ac : freeCol;
+          ctx.fillRect(X(x) + 0.5, y0 + 16, s - 1, sh);
+        }
+        ctx.strokeStyle = ac; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(X(15.5), Z(4) + 2); ctx.lineTo(X(15.5), gy - 2); ctx.stroke(); ctx.setLineDash([]);
+        legend(leg, [["the real scene, for reference", mu], ["BEV cell: something is in this column", ac], ["BEV cell: nothing", freeCol]]);
+      } else {
+        ctx.fillStyle = ac; ctx.fillText("planner gets: 180 cells, each free / occupied / unknown", pad, y0 + 14);
+        legend(leg, [["free", freeCol], ["unknown (hidden), marked ?", unkCol], ["occupied: truck", ac], ["occupied: vegetation", ok], ["occupied: class unsure", COL.d]]);
+      }
+      read.textContent = READ[mode];
+    }, function (w) { var s = (w - 16) / NX; return (24 + NZ * s + 34 + Math.max(s, 10)) / w; });
+    FG.seg(document.getElementById("desc-mode"), function (v) { mode = v; redraw(); });
+  })();
+
+  // ---- voxel mIoU against the ray score ----
+  (function () {
+    var cv = document.getElementById("ray"), sl = document.getElementById("ray-s"), read = document.getElementById("ray-read"), leg = document.getElementById("ray-leg");
+    var NC = 26, NR = 9, CELL = 0.5, shell = false, ROWS = [0, 1, 2, 4, 5, 6, 7, 8], TH = [1, 2, 4];
+    function cells(k, hollow) {
+      var m = {}, r, c;
+      for (r = 0; r <= 2; r++) m[(6 + k) + "," + r] = "b";                                     // thin barrier, one cell thick
+      for (r = 4; r <= 8; r++) for (c = 8 + k; c <= (hollow ? 8 : 13) + k; c++) m[c + "," + r] = "t";   // truck, six cells deep
+      return m;
+    }
+    var GT = cells(0, false);
+    function iou(P, cls) {
+      var inter = 0, uni = 0, key;
+      for (key in GT) if (GT[key] === cls) { uni++; if (P[key] === cls) inter++; }
+      for (key in P) if (P[key] === cls && GT[key] !== cls) uni++;
+      return inter / uni;
+    }
+    function firstHit(M, r) {
+      for (var c = 0; c < NC; c++) if (M[c + "," + r]) return { c: c, k: M[c + "," + r] };
+      return null;
+    }
+    function stats() {
+      var k = Math.round(+sl.value / CELL), P = cells(k, shell), pass = [0, 0, 0];
+      ROWS.forEach(function (r) {
+        var g = firstHit(GT, r), p = firstHit(P, r);
+        TH.forEach(function (d, i) { if (p && p.k === g.k && Math.abs(p.c - g.c) * CELL <= d + 1e-9) pass[i]++; });
+      });
+      var ib = iou(P, "b"), it = iou(P, "t");
+      return { k: k, P: P, ib: ib, it: it, miou: (ib + it) / 2,
+        th: pass.map(function (n) { return n / ROWS.length; }), ray: (pass[0] + pass[1] + pass[2]) / (3 * ROWS.length) };
+    }
+    function pct(v) { return Math.round(v * 100) + "%"; }
+    var redraw = FG.canvas(cv, function (ctx, w, h) {
+      var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rl = FG.css("--rule"), ok = FG.css("--ok");
+      var st = stats(), padL = 26, top = 18, s = (w - padL - 6) / NC, f = w < 460 ? 10 : 12;
+      var X = function (c) { return padL + c * s; }, Y = function (r) { return top + r * s; };
+      var key, a, i;
+      ctx.font = f + "px sans-serif"; ctx.textBaseline = "alphabetic";
+      ctx.strokeStyle = rl; ctx.lineWidth = 1; ctx.globalAlpha = 0.6;
+      for (i = 0; i <= NC; i++) { ctx.beginPath(); ctx.moveTo(X(i), Y(0)); ctx.lineTo(X(i), Y(NR)); ctx.stroke(); }
+      for (i = 0; i <= NR; i++) { ctx.beginPath(); ctx.moveTo(X(0), Y(i)); ctx.lineTo(X(NC), Y(i)); ctx.stroke(); }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = fg; ctx.fillRect(padL - 12, Y(0), 5, NR * s);
+      for (key in st.P) {
+        a = key.split(",");
+        ctx.globalAlpha = 0.6; ctx.fillStyle = st.P[key] === "t" ? ac : ok;
+        ctx.fillRect(X(+a[0]) + 1, Y(+a[1]) + 1, s - 2, s - 2);
+      }
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = fg; ctx.lineWidth = 1.5;
+      for (key in GT) { a = key.split(","); ctx.strokeRect(X(+a[0]), Y(+a[1]), s, s); }
+      ctx.strokeStyle = mu; ctx.lineWidth = 1; ctx.fillStyle = mu;
+      ROWS.forEach(function (r) {
+        var p = firstHit(st.P, r), end = p ? X(p.c) : X(NC), y = Y(r) + s / 2;
+        ctx.beginPath(); ctx.moveTo(padL - 7, y); ctx.lineTo(end, y); ctx.stroke();
+        ctx.beginPath(); ctx.arc(end, y, 2.5, 0, 6.3); ctx.fill();
+      });
+      ctx.fillStyle = fg; ctx.textAlign = "center";
+      ctx.fillText("barrier", X(6.5), top - 5);
+      ctx.fillText("truck", X(11), Y(6.5) + 4);
+      var ym = Y(3) + s / 2;
+      ctx.strokeStyle = fg; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(X(8), ym); ctx.lineTo(X(8 + st.k), ym);
+      ctx.moveTo(X(8), ym - 4); ctx.lineTo(X(8), ym + 4); ctx.moveTo(X(8 + st.k), ym - 4); ctx.lineTo(X(8 + st.k), ym + 4); ctx.stroke();
+      ctx.textAlign = "right"; ctx.fillText("depth error " + (st.k * CELL).toFixed(1) + " m", X(8) - 5, ym + 4);
+      ctx.fillStyle = mu; ctx.textAlign = "center";
+      for (i = 0; i <= NC; i += 4) ctx.fillText((i * CELL) + (i ? "" : " m"), X(i), Y(NR) + 14);
+      legend(leg, [["outlined cell: ground truth", "transparent"], ["filled: predicted barrier", ok], ["filled: predicted truck", ac], ["grey line: ray to the first predicted surface", mu]]);
+      read.textContent = "Prediction moved back " + (st.k * CELL).toFixed(1) + " m. Truck interior: " + (shell ? "left empty" : "filled") + ".\n" +
+        "Voxel mIoU " + pct(st.miou) + "   (barrier " + pct(st.ib) + ", truck " + pct(st.it) + ")\n" +
+        "Ray score  " + pct(st.ray) + "   (within 1 m: " + pct(st.th[0]) + ", 2 m: " + pct(st.th[1]) + ", 4 m: " + pct(st.th[2]) + ")";
+    }, function (w) { var s = (w - 32) / NC; return (18 + NR * s + 20) / w; });
+    sl.addEventListener("input", redraw);
+    FG.seg(document.getElementById("ray-fill"), function (v) { shell = v === "shell"; redraw(); });
+  })();
+});
+</script>
+</body>
+</html>

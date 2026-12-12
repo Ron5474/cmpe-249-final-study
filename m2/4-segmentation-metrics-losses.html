@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2.4 Segmentation metrics and losses</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m2-4" data-path="m2/4-segmentation-metrics-losses.html" data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 2</a> › Topic 4 of 5</p>
+<p class="kicker">Module 2 · LiDAR segmentation · slides L18 p5–9</p>
+<h1>Segmentation metrics and losses</h1>
+<p class="subtitle">Most points are road. The points that matter are not.</p>
+
+<div class="fit">
+  <b class="hd">Where this fits</b>
+  <div class="flow"><span>Sensor</span><i>→</i><span>Representation</span><i>→</i><span class="here">Network: how it is trained and graded</span><i>→</i><span>Perception output</span><i>→</i><span>Planning</span></div>
+  <dl>
+    <dt>Builds on</dt><dd><a href="3-representations.html">Representations</a>: the network now has a tensor and predicts a class for every point.</dd>
+    <dt>Feeds</dt><dd>The same imbalance problem, the same IoU idea and the same losses come back for 3D detection and for occupancy.</dd>
+    <dt>Why driving needs it</dt><dd>A model that is 97% accurate and blind to pedestrians is not a safe model. The metric has to be able to say so.</dd>
+  </dl>
+</div>
+
+<details class="layer" open>
+<summary><span class="ln">1</span>Big picture</summary>
+
+<p><strong>Semantic segmentation</strong> means: give every LiDAR point a class (road, building, vegetation, car, pedestrian…). Two questions follow. How do we <em>grade</em> the result (the metric)? How do we <em>train</em> toward it (the loss)?</p>
+<p>Both run into the same trap, <strong>class imbalance</strong>. The slide's numbers: in a typical street scan about 95% of points belong to road, buildings and vegetation, and maybe 1% to pedestrians. <span class="tag">L18 p6</span> A lazy model can ignore pedestrians entirely and still look excellent, if you grade it the obvious way.</p>
+
+<div class="demo">
+  <b class="hd">Demo: the accuracy trap</b>
+  <canvas id="imb"></canvas>
+  <div class="ctl">
+    <label>Pedestrian share of points <input type="range" id="imb-p" min="0.5" max="20" value="1" step="0.5"></label>
+    <label>Pedestrians the model finds <input type="range" id="imb-r" min="0" max="100" value="20" step="5"></label>
+  </div>
+  <div class="ctl">
+    <button id="imb-lazy">Lazy model: never says "pedestrian"</button>
+    <button id="imb-good">Careful model</button>
+  </div>
+  <p class="read" id="imb-read"></p>
+  <p class="note">The model here is always about 97–98% right on road and buildings. Only its pedestrian skill changes. Watch which bars notice.</p>
+</div>
+
+<p>That is the whole topic in one picture. <strong>Point accuracy</strong> barely moves, because pedestrians are too few to dent it. <strong>mIoU</strong> drops hard, because it scores each class separately and then averages, so the pedestrian class counts as much as the road class.</p>
+
+<div class="q" data-correct="f" data-id="8f1381e">
+  <p class="prompt">Point accuracy is a safe headline metric for LiDAR segmentation, because every point is counted equally.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. Counting every point equally is the problem: road, building and vegetation dominate the count, so a model can miss the rare safety-critical classes and still score high.</div>
+</div>
+
+<div class="q" data-correct="t" data-id="bf27787">
+  <p class="prompt">mIoU gives a class with few points the same weight in the final score as a class with many points.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. It averages the per-class IoU scores, one vote per class. That is why it "exposes class imbalance".</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">2</span>How it works</summary>
+
+<h3>The metric: IoU per class, then the mean</h3>
+<div class="formula">IoU_c = TP_c / (TP_c + FP_c + FN_c)
+mIoU  = (1 / C) · Σ_c IoU_c</div>
+<ul>
+  <li><strong>TP</strong> (true positive): points correctly labelled class c.</li>
+  <li><strong>FP</strong> (false positive): points wrongly labelled c. The slide's example: it said pedestrian, it was a mailbox.</li>
+  <li><strong>FN</strong> (false negative): points of class c that were missed. It was a pedestrian, the model said road.</li>
+  <li><strong>C</strong>: the number of classes.</li>
+</ul>
+<p>IoU is "overlap divided by union": of all the points that either the model or the truth called pedestrian, what fraction did they agree on? Both kinds of mistake hurt it. <span class="tag">L18 p6</span></p>
+
+<div class="scroll"><table>
+  <tr><th>Metric</th><th>What it rewards</th><th>How it fails</th></tr>
+  <tr><td><strong>mIoU</strong></td><td>Balanced class-wise overlap</td><td>Unstable for extremely rare classes</td></tr>
+  <tr><td>Frequency-weighted IoU</td><td>Population-weighted quality</td><td>Can hide pedestrians and bikes</td></tr>
+  <tr><td>Boundary F1</td><td>Edge precision</td><td>Less common in LiDAR scans</td></tr>
+  <tr><td>Latency / FPS</td><td>Deployability</td><td>May ignore memory and post-processing cost</td></tr>
+</table></div>
+<p><span class="tag">L18 p5</span> Note that mIoU has its own weakness: a class with a handful of points swings between 0 and 1 on a few errors.</p>
+
+<h3>The loss: from point cross-entropy to IoU-aware training</h3>
+<p>The metric grades after training. The <em>loss</em> is what the network actually minimizes during training, and plain cross-entropy has the same blind spot as point accuracy. The slide lists three responses. <strong>They are different tools, not a ranking:</strong> weighted cross-entropy reweights by <em>class</em>, focal loss reweights by <em>difficulty</em>, and Lovász-Softmax changes <em>what is being optimized</em>. That is why they get combined. <span class="tag">L18 p8</span></p>
+
+<div class="stepper">
+  <div class="step" data-label="Cross-entropy"><h4>Cross-entropy: the standard classifier loss</h4><p class="formula">L<sub>CE</sub> = − Σ<sub>i</sub> log p<sub>i</sub>(y<sub>i</sub>)</p><p>p<sub>i</sub>(y<sub>i</sub>) is the probability the model gave to point i's true class. Every point adds "how surprised was the model", and every point counts the same. The majority classes hold about 95% of the points, so they <em>can dominate</em> the loss and its gradients. How much they actually contribute also depends on how confident the model already is on them, and that is the handle focal loss grabs two steps on.</p></div>
+  <div class="step" data-label="Weighted CE"><h4>Weighted cross-entropy: turn up the rare classes</h4><p class="formula">L = − Σ<sub>i</sub> w<sub>y<sub>i</sub></sub> · log p<sub>i</sub>(y<sub>i</sub>)</p><p>The same sum, with each point multiplied by a weight w that depends only on its true class: large for rare classes. The slide's phrase: it "raises rare-class gradients". The weights are fixed per class and do not react to how the model is doing.</p></div>
+  <div class="step" data-label="Focal"><h4>Focal loss: turn down the easy points</h4><p class="formula">L = − α · (1 − p<sub>t</sub>)<sup>γ</sup> · log(p<sub>t</sub>)</p><p>p<sub>t</sub> is the probability given to the true class. The new factor (1 − p<sub>t</sub>)<sup>γ</sup> weights by difficulty: a point the model already gets right with confidence has p<sub>t</sub> near 1, so the factor is near 0 and the point contributes almost nothing. It "downweights easy majority points" and "dynamically scales the penalty based on how confident the model is". The α in front is a plain weight, so focal loss can carry class weighting too. Try the difficulty factor in the demo below.</p></div>
+  <div class="step" data-label="Lovász-Softmax"><h4>Lovász-Softmax: train on a stand-in for IoU</h4><p>The first three are all per-point losses, while the grade is mIoU. Lovász-Softmax is a "convex surrogate for IoU": a stand-in for IoU that gradient descent can follow, so the network "optimizes closer to mIoU". It is the only one of the four the slide describes that way. Details in the next layer.</p></div>
+  <div class="step" data-label="Hybrid"><h4>In practice: combine them</h4><p>"In modern state-of-the-art LiDAR segmentation research, the undisputed standard is a hybrid approach using Lovász-Softmax combined with cross-entropy (or focal loss)." <span class="tag">L18 p8</span></p></div>
+</div>
+
+<div class="demo">
+  <b class="hd">Demo: what focal loss does to easy points</b>
+  <canvas id="foc"></canvas>
+  <div class="ctl">
+    <label>Focusing strength γ <input type="range" id="foc-g" min="0" max="5" value="2" step="0.5"></label>
+  </div>
+  <p class="read" id="foc-read"></p>
+  <p class="note">Horizontal axis: how much probability the model gave to the correct class. Right side = easy points. The slide's formula is L = −α (1 − p<sub>t</sub>)<sup>γ</sup> log(p<sub>t</sub>) <span class="tag">L18 p8</span>. This demo sets α = 1 so that only the difficulty factor is on show; with α = 1 and γ = 0 focal loss <em>is</em> cross-entropy.</p>
+</div>
+
+<div class="q" data-correct="b" data-id="d72a0a7">
+  <p class="prompt">Which metric weights each class by how often it occurs, so the common classes dominate the score?</p>
+  <div class="opts">
+    <button data-opt="a">mIoU</button>
+    <button data-opt="b">Frequency-weighted IoU</button>
+    <button data-opt="c">Per-class IoU for the pedestrian class</button>
+    <button data-opt="d">Boundary F1</button>
+  </div>
+  <div class="explain">Frequency-weighted IoU weights each class by how many points it has, which puts the big classes back in charge. The slide's failure mode for it: "can hide pedestrians/bikes". Watch it track accuracy in the first demo.</div>
+</div>
+
+<div class="q" data-correct="c" data-id="89b48a2">
+  <p class="prompt">Which loss scales each point's penalty by how confident the model already is on that point?</p>
+  <div class="opts">
+    <button data-opt="a">Cross-entropy</button>
+    <button data-opt="b">Weighted cross-entropy</button>
+    <button data-opt="c">Focal loss</button>
+    <button data-opt="d">Lovász-Softmax</button>
+  </div>
+  <div class="explain">Focal loss is dynamic: the weight depends on the model's current confidence, point by point. Weighted cross-entropy is static: one fixed weight per class.</div>
+</div>
+
+<div class="q" data-correct="a" data-id="153f76c">
+  <p class="prompt">In the IoU for the "pedestrian" class, what is a false negative?</p>
+  <div class="opts">
+    <button data-opt="a">A pedestrian point the model labelled as something else</button>
+    <button data-opt="b">A mailbox point the model labelled pedestrian</button>
+    <button data-opt="c">A road point the model labelled road</button>
+    <button data-opt="d">A pedestrian point the model labelled pedestrian</button>
+  </div>
+  <div class="explain">FN = it was a pedestrian and the model missed it. Option b is a false positive, d is a true positive, and c does not enter the pedestrian IoU at all.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">3</span>Exam detail</summary>
+
+<h3>Why you cannot simply train on IoU</h3>
+<p>IoU is also called the Jaccard index: for predicted set P and ground-truth set G, IoU = |P ∩ G| / |P ∪ G|. It is built on <em>counting</em>: each point is either in or out. <span class="tag">L18 p9</span></p>
+
+<svg class="diagram" viewBox="0 0 680 230" role="img" aria-label="IoU as a staircase with a continuous surrogate drawn over it">
+  <path class="d-line" d="M60 20V190H650"/>
+  <text class="d-small" x="60" y="212">network output moves this way →</text>
+  <text class="d-small" x="18" y="24">IoU</text>
+  <path class="d-line" d="M60 170H170V140H280V110H390V80H500V50H640"/>
+  <path class="d-accent" d="M60 176C200 150 360 96 640 44"/>
+  <text class="d-text" x="182" y="165">flat step: nudging the network</text>
+  <text class="d-text" x="182" y="181">changes nothing, so no gradient</text>
+  <text class="d-acc-text" x="418" y="118">Lovász extension:</text>
+  <text class="d-acc-text" x="418" y="134">a continuous surface over the stairs</text>
+</svg>
+<p class="caption">IoU only changes when a point flips from wrong to right, so it is a staircase. Training needs a slope.</p>
+
+<ul>
+  <li><strong>The problem:</strong> on a flat step, a small change to the network changes the score by exactly nothing. Gradient descent has no direction to move in.</li>
+  <li><strong>The fix:</strong> the Lovász extension "takes a discrete set function (like our staircase IoU) and perfectly stretches a smooth, continuous canvas over it". The slide's summary: a "smooth, continuous, and convex surrogate surface that mathematically mimics the IoU metric". <span class="tag">L18 p8–9</span></li>
+  <li><span class="tag add">added precision</span> Strictly, that surface is continuous and <em>piecewise linear</em> (flat facets meeting at creases), so "smooth" is loose, and "convex" describes the surrogate as a function of the per-point errors, not the whole network's training. What matters for the exam is the idea: it has a usable slope everywhere, where raw IoU has none. Either "smooth, continuous, convex surrogate" or "continuous surrogate for IoU that can be optimized" is a sound answer.</li>
+  <li><strong>The name:</strong> "Softmax" just means the loss takes the network's softmax probabilities as its input.</li>
+  <li><strong>The use:</strong> combined with cross-entropy or focal loss, not alone.</li>
+</ul>
+
+<div class="compare" data-title="Pick two losses" data-a="Weighted cross-entropy" data-b="Focal loss">
+<script type="application/json">
+{"axes":["Idea","How it handles imbalance","Link to mIoU"],
+ "items":{
+  "Cross-entropy":["The standard per-point (or per range-pixel) classifier loss","It does not: every point counts the same, so the majority classes can dominate the loss","Indirect: it rewards per-point correctness, not overlap"],
+  "Weighted cross-entropy":["Cross-entropy with a larger weight on rare classes","Static: raises rare-class gradients with one fixed weight per class","Indirect"],
+  "Focal loss":["Cross-entropy scaled down wherever the model is already confident and right","Dynamic: downweights easy majority points, so hard and rare points drive the gradient","Indirect"],
+  "Lovász-Softmax":["A continuous, convex surrogate for IoU (the slide adds 'smooth'), fed with softmax probabilities","Each class's IoU is optimized, so a rare class matters as much as a common one","Direct: it 'optimizes closer to mIoU'"]}}
+</script>
+</div>
+
+<div class="aside"><span class="tag">adjacent, skim</span> <strong>Where the benchmarks stand</strong> (L18 p7, approximate best mIoU): nuScenes 81–83% (16 classes, 32-beam LiDAR, Boston and Singapore); SemanticKITTI 70–75% (19 classes, 64-beam; early baselines were under 50%); Waymo Open 70–74% (large, dense, considered one of the most demanding). And a caution from the slides: the "right" metric depends on the task. Planning may care more about drivable space and obstacles than about the average class score.</div>
+
+<div class="q written" data-id="009a146">
+  <p class="prompt">A paper reports 96% point accuracy for a new LiDAR segmentation network and calls it ready for deployment.</p>
+  <div class="part">
+    <p class="pp">(a) Explain why that number may be misleading, and what mIoU does differently. Give one weakness of mIoU too.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Class imbalance: road, buildings and vegetation dominate the point count</li>
+      <li>So a model can miss rare safety-critical classes (pedestrians, bikes) and still score high accuracy</li>
+      <li>mIoU computes IoU per class and averages, so every class counts equally</li>
+      <li>mIoU weakness: unstable for extremely rare classes</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Compare weighted cross-entropy and focal loss as answers to class imbalance.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Weighted CE: raises rare-class gradients using a fixed weight per class (static)</li>
+      <li>Focal: downweights easy, confidently-correct points (mostly the majority)</li>
+      <li>Focal is dynamic: the scaling depends on the model's confidence on each point</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Why can a network not be trained directly on IoU, and how does Lovász-Softmax get around that? What do state-of-the-art methods use?</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>IoU is based on discrete counting, so it is a staircase with no slope to follow</li>
+      <li>The Lovász extension gives a continuous surrogate for IoU that can be optimized (the slide: "smooth, continuous, convex")</li>
+      <li>So training optimizes closer to mIoU directly</li>
+      <li>State of the art: Lovász-Softmax combined with cross-entropy or focal loss</li>
+    </ul>
+  </div>
+  <div class="explain">The thread through all three parts: the metric and the loss should care about the same thing. Accuracy and cross-entropy both care about points; mIoU and Lovász-Softmax both care about classes.</div>
+</div>
+</details>
+
+<div class="dots">
+  <b class="hd">Connect the dots</b>
+  <ul>
+    <li><strong>The same imbalance returns in occupancy.</strong> There the dominant class is empty space. The slide says so directly: "the same imbalance problem seen in occupancy also appears in LiDAR segmentation." Expect focal and Lovász-style losses again. See <a href="../m5/5-occupancy-basics.html">Module 5</a>.</li>
+    <li><strong>IoU is one idea used four times in this course:</strong> boxes in 2D detection (Module 1), points here, 3D boxes in LiDAR detection (Module 3), voxels in occupancy (Module 5). Each time it means overlap divided by union.</li>
+    <li><strong>Focal loss was born in 2D detection</strong>, where background boxes swamp object boxes. It is the same disease in a different organ. <span class="tag add">added for context</span></li>
+    <li>Semantic labels cannot tell two pedestrians apart. That is the next topic: <a href="5-things-vs-stuff.html">things vs stuff</a>.</li>
+  </ul>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="3-representations.html">← Representations</a><a href="5-things-vs-stuff.html">Next: things vs stuff →</a></nav>
+
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  // ---- the accuracy trap ----
+  var cv = document.getElementById("imb"), ps = document.getElementById("imb-p"), rs = document.getElementById("imb-r"),
+      read = document.getElementById("imb-read");
+  function stats() {
+    var p = +ps.value / 100, r = +rs.value / 100, f = r > 0 ? 0.003 : 0;
+    var nR = (1 - p) * 0.6, nS = (1 - p) * 0.4, nP = p;
+    var RR = nR * 0.98, RS = nR * 0.02, SS = nS * (0.97 - f), SR = nS * 0.03, SP = nS * f, PP = nP * r, PR = nP * (1 - r);
+    var iR = RR / (nR + SR + PR), iS = SS / (nS + RS), iP = PP / (nP + SP);
+    return { acc: RR + SS + PP, iR: iR, iS: iS, iP: iP, miou: (iR + iS + iP) / 3, fw: nR * iR + nS * iS + nP * iP };
+  }
+  var redraw = FG.canvas(cv, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule"), bad = FG.css("--bad"), ok = FG.css("--ok");
+    var s = stats();
+    var rows = [
+      ["Point accuracy", s.acc, mu], ["Frequency-weighted IoU", s.fw, mu],
+      ["IoU: road", s.iR, fg], ["IoU: buildings + vegetation", s.iS, fg], ["IoU: pedestrian", s.iP, s.iP < 0.5 ? bad : ok],
+      ["mIoU (mean of the three)", s.miou, ac]
+    ];
+    // Wide screens: label to the left of each bar. Narrow screens: label on its own line above the bar.
+    var narrow = w < 460, rh = h / rows.length;
+    var lw = narrow ? 0 : 190, x0 = narrow ? 6 : lw + 8, bw = w - x0 - 46;
+    ctx.font = "12px sans-serif"; ctx.textBaseline = "middle";
+    rows.forEach(function (r, i) {
+      var y = rh * i + (narrow ? rh * 0.68 : rh / 2);
+      ctx.fillStyle = mu;
+      if (narrow) { ctx.textAlign = "left"; ctx.fillText(r[0], x0, rh * i + rh * 0.27); }
+      else { ctx.textAlign = "right"; ctx.fillText(r[0], lw, y); }
+      ctx.fillStyle = rule; ctx.fillRect(x0, y - 7, bw, 14);
+      ctx.fillStyle = r[2]; ctx.fillRect(x0, y - 7, bw * r[1], 14);
+      ctx.fillStyle = fg; ctx.textAlign = "left"; ctx.fillText((r[1] * 100).toFixed(0) + "%", x0 + bw + 8, y);
+    });
+    read.textContent = "Pedestrians are " + (+ps.value).toFixed(1) + "% of points; the model finds " + rs.value + "% of them.\n" +
+      "Accuracy " + (s.acc * 100).toFixed(1) + "%   vs   mIoU " + (s.miou * 100).toFixed(1) + "%";
+  }, function (w) { return w < 460 ? 0.78 : 0.36; });
+  ps.addEventListener("input", redraw); rs.addEventListener("input", redraw);
+  document.getElementById("imb-lazy").addEventListener("click", function () { rs.value = 0; redraw(); });
+  document.getElementById("imb-good").addEventListener("click", function () { rs.value = 90; redraw(); });
+
+  // ---- focal loss curve ----
+  var cv2 = document.getElementById("foc"), gs = document.getElementById("foc-g"), read2 = document.getElementById("foc-read");
+  var redraw2 = FG.canvas(cv2, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule");
+    var g = +gs.value, x0 = 40, y0 = 10, pw = w - x0 - 12, ph = h - y0 - 30, YMAX = 4;
+    var X = function (p) { return x0 + p * pw; }, Y = function (v) { return y0 + ph - Math.min(v, YMAX) / YMAX * ph; };
+    ctx.fillStyle = rule; ctx.globalAlpha = 0.35; ctx.fillRect(X(0.7), y0, pw * 0.3, ph); ctx.globalAlpha = 1;
+    ctx.strokeStyle = rule; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0, y0 + ph); ctx.lineTo(x0 + pw, y0 + ph); ctx.stroke();
+    ctx.fillStyle = mu; ctx.font = "11px sans-serif"; ctx.textAlign = "center";
+    [0, 0.25, 0.5, 0.75, 1].forEach(function (p) { ctx.fillText(p.toFixed(2), X(p), y0 + ph + 14); });
+    ctx.fillText("probability given to the correct class", x0 + pw / 2, y0 + ph + 27);
+    ctx.fillText("easy points", X(0.85), y0 + 12);
+    ctx.save(); ctx.translate(12, y0 + ph / 2); ctx.rotate(-Math.PI / 2); ctx.fillText("loss", 0, 0); ctx.restore();
+    function curve(fn, color, width) {
+      ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath();
+      for (var i = 1; i <= 200; i++) { var p = i / 200, v = fn(p); if (i === 1) ctx.moveTo(X(p), Y(v)); else ctx.lineTo(X(p), Y(v)); }
+      ctx.stroke();
+    }
+    curve(function (p) { return -Math.log(p); }, mu, 1.5);
+    curve(function (p) { return -Math.pow(1 - p, g) * Math.log(p); }, ac, 2.5);
+    ctx.textAlign = "left"; ctx.fillStyle = mu; ctx.fillText("cross-entropy", X(0.08), Y(2.9));
+    ctx.fillStyle = ac; ctx.fillText("focal, γ = " + g, X(0.3), Y(0.25) - 16);
+    var easy = Math.pow(0.1, g), hard = Math.pow(0.7, g);
+    read2.textContent = "Easy point (model 90% sure, and right): loss shrinks to " + (easy >= 0.01 ? (easy * 100).toFixed(0) + "%" : "under 1%") + " of cross-entropy.\n" +
+      "Hard point (model only 30% sure):       loss keeps " + (hard * 100).toFixed(0) + "% of cross-entropy.";
+  }, function (w) { return w < 460 ? 0.72 : 0.42; });
+  gs.addEventListener("input", redraw2);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>6.1 UniAD: planning-oriented end-to-end driving</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m6-1" data-path="m6/1-uniad.html" data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 6</a> › Topic 1 of 3</p>
+<p class="kicker">Module 6 · End-to-end driving · slides L4 p8 · L25 p12, p15 · L26 p3–10</p>
+<h1>UniAD: planning-oriented end-to-end driving</h1>
+<p class="subtitle">Keep the modules. Change what they hand to each other, and train them all for the plan.</p>
+
+<div class="fit">
+  <b class="hd">Where this fits</b>
+  <div class="flow"><span>Cameras</span><i>→</i><span>BEV features</span><i>→</i><span class="here">Track + map</span><i>→</i><span class="here">Motion + occupancy</span><i>→</i><span class="here">Plan</span></div>
+  <dl>
+    <dt>Builds on</dt><dd>The BEV grid from <a href="../m5/4-bevformer.html">BEVFormer</a>, object queries from <a href="../m1/4-detr-hungarian.html">DETR</a>, <a href="../m2/5-things-vs-stuff.html">things vs stuff</a>, and <a href="../m5/5-occupancy-basics.html">occupancy</a>. UniAD reuses all four.</dd>
+    <dt>Feeds</dt><dd>Every later planner in this module is a reaction to UniAD's design or its cost.</dd>
+    <dt>Why driving needs it</dt><dd>The car is judged on how it drives, not on how well it draws boxes.</dd>
+  </dl>
+</div>
+
+<details class="layer" open>
+<summary><span class="ln">1</span>Big picture</summary>
+
+<p>The classic driving stack is a <strong>modular pipeline</strong>: separate programs for detection, tracking, prediction and planning, each trained alone. The slides name two problems with it.</p>
+<ul>
+  <li><strong>Each module chases its own score.</strong> "Optimize object AP, map IoU, tracking MOTA, prediction loss, then hope planning improves." <span class="tag">L4 p8</span></li>
+  <li><strong>The hand-off loses information.</strong> A module passes on a short hand-designed summary (the <em>interface</em>), such as a list of boxes. "Thresholded boxes, argmax tracks and rules → uncertainty is discarded at every interface." <span class="tag">L25 p12</span> Thresholded means: a detection under a confidence cut-off is dropped.</li>
+</ul>
+
+<div class="demo">
+  <b class="hd">Demo: what the interface throws away</b>
+  <div class="ctl"><span class="seg" id="ifc-mode"><button data-v="box" class="on">Boxes after a threshold</button><button data-v="query">Query features</button></span></div>
+  <canvas id="ifc"></canvas>
+  <div class="ctl"><label>Detector's confidence cut-off <input type="range" id="ifc-t" min="0.1" max="0.9" value="0.5" step="0.05"></label></div>
+  <p class="read" id="ifc-read"></p>
+  <p class="note"><span class="tag add">added for intuition</span> Toy scene with made-up scores. Move the cut-off: only a narrow band keeps the half-hidden pedestrian and also drops the false alarm, and a cut-off that suits this scene has to suit every scene. A real query-based system still decides which queries to keep; the point is what the hand-off carries.</p>
+</div>
+
+<p><strong>Planning-oriented</strong> turns the question around: "Perception is useful only if it helps safe, comfortable, goal-directed behavior." <span class="tag">L4 p8</span> UniAD keeps the modules and changes the hand-off in two ways. <span class="tag">L25 p12, p15</span></p>
+<ul>
+  <li>Modules pass <strong>queries</strong> (learned feature vectors), "not boxes", so context and uncertainty can survive.</li>
+  <li>Every hand-off is <strong>differentiable</strong>: the planner's error can flow back through it and adjust the earlier modules. "The planning loss trains all of them."</li>
+</ul>
+
+<svg class="diagram" viewBox="0 0 680 186" role="img" aria-label="A modular stack with dashed hand-designed interfaces, above a differentiable modular stack where queries pass and the planning loss flows back">
+  <text class="d-small" x="4" y="14">Modular (classical): each module trained alone</text>
+  <rect class="d-box" x="4" y="24" width="84" height="36" rx="4"/><text class="d-text" x="46" y="47" text-anchor="middle">sensors</text>
+  <rect class="d-box" x="136" y="24" width="112" height="36" rx="4"/><text class="d-text" x="192" y="47" text-anchor="middle">detect + track</text>
+  <rect class="d-box" x="296" y="24" width="96" height="36" rx="4"/><text class="d-text" x="344" y="47" text-anchor="middle">prediction</text>
+  <rect class="d-box" x="440" y="24" width="104" height="36" rx="4"/><text class="d-text" x="492" y="47" text-anchor="middle">rule planner</text>
+  <rect class="d-box" x="592" y="24" width="84" height="36" rx="4"/><text class="d-text" x="634" y="47" text-anchor="middle">control</text>
+  <path class="d-dash" d="M88 42h48M248 42h48M392 42h48M544 42h48"/>
+  <text class="d-small" x="272" y="36" text-anchor="middle">boxes</text>
+  <text class="d-small" x="416" y="36" text-anchor="middle">tracks</text>
+  <text class="d-small" x="4" y="78">dashed = hand-designed interface: uncertainty is dropped, and no training signal passes back</text>
+  <text class="d-small" x="4" y="104">Differentiable modular (UniAD): the modules stay, queries pass</text>
+  <rect class="d-box" x="4" y="112" width="76" height="36" rx="4"/><text class="d-text" x="42" y="135" text-anchor="middle">sensors</text>
+  <rect class="d-box" x="112" y="112" width="100" height="36" rx="4"/><text class="d-text" x="162" y="135" text-anchor="middle">BEV encoder</text>
+  <rect class="d-box" x="244" y="112" width="130" height="36" rx="4"/><text class="d-text" x="309" y="135" text-anchor="middle">track + map queries</text>
+  <rect class="d-box" x="406" y="112" width="140" height="36" rx="4"/><text class="d-text" x="476" y="135" text-anchor="middle">motion + occ queries</text>
+  <rect class="d-box" x="578" y="112" width="98" height="36" rx="4"/><text class="d-text" x="627" y="135" text-anchor="middle">planner query</text>
+  <path class="d-line" d="M80 130h32M212 130h32M374 130h32M546 130h32"/>
+  <path class="d-accent" d="M627 148v16H162v-12"/><path class="d-acc-text" d="M162 148l-5 9h10z"/>
+  <text class="d-acc-text" x="394" y="181" text-anchor="middle">the planning loss flows back and trains every module</text>
+</svg>
+<p class="caption">Redrawn from the top two rows of "Four ways to build a driving stack". <span class="tag">L25 p12</span></p>
+
+<p>Sharing features is not enough: "A shared backbone alone does not define a planning-oriented system." "The design question is how information reaches the planner." <span class="tag">L26 p3</span></p>
+
+<div class="q" data-correct="f" data-id="f2a5934">
+  <p class="prompt">A network whose task heads all share one backbone is, for that reason alone, planning-oriented.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. "A shared backbone alone does not define a planning-oriented system." What counts is how information reaches the planner.</div>
+</div>
+
+<div class="q" data-correct="t" data-id="dde893f">
+  <p class="prompt">In UniAD the planning loss can adjust the tracking and mapping modules, because the modules hand over differentiable query features.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. The modules stay, with their own losses, "but pass feature queries; the planning loss trains all of them."</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">2</span>How it works</summary>
+
+<p>A <strong>query</strong> is a learned vector that stands for one thing the network is looking for. A transformer decoder lets it read (attend to) a feature map and update itself, as in <a href="../m1/4-detr-hungarian.html">DETR</a>. After decoding it describes one agent, one lane, or the ego car. That updated vector is what UniAD hands on.</p>
+<p>Six cameras go through a BEVFormer encoder into <strong>BEV features B</strong>: a top-down grid of 200 × 200 cells with a feature vector in each. "Five task modules share a BEV representation and exchange query features." "Every module is a transformer decoder." <span class="tag">L25 p15 · L26 p4</span></p>
+
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 236" role="img" aria-label="UniAD pipeline: cameras and BEV features feed TrackFormer and MapFormer, then MotionFormer, OccFormer, Planner and collision refinement">
+    <rect class="d-box" x="2" y="85" width="58" height="46" rx="4"/><text class="d-text" x="31" y="112" text-anchor="middle">cameras</text>
+    <rect class="d-box" x="80" y="85" width="70" height="46" rx="4"/><text class="d-text" x="115" y="105" text-anchor="middle">BEV B</text><text class="d-small" x="115" y="121" text-anchor="middle">200 × 200</text>
+    <path class="d-line" d="M60 108h20"/>
+    <g data-s="1"><rect class="d-box" x="172" y="20" width="120" height="46" rx="4"/><text class="d-text" x="232" y="40" text-anchor="middle">TrackFormer</text><text class="d-small" x="232" y="56" text-anchor="middle">det + track queries</text><path class="d-line" d="M150 98L172 50"/></g>
+    <g data-s="2"><rect class="d-box" x="172" y="150" width="120" height="46" rx="4"/><text class="d-text" x="232" y="170" text-anchor="middle">MapFormer</text><text class="d-small" x="232" y="186" text-anchor="middle">thing + stuff queries</text><path class="d-line" d="M150 118L172 166"/></g>
+    <g data-s="3"><rect class="d-box" x="314" y="85" width="104" height="46" rx="4"/><text class="d-text" x="366" y="105" text-anchor="middle">MotionFormer</text><text class="d-small" x="366" y="121" text-anchor="middle">motion queries</text><path class="d-line" d="M292 43L314 98M292 173L314 118M150 108H314"/></g>
+    <g data-s="4"><rect class="d-box" x="440" y="85" width="100" height="46" rx="4"/><text class="d-text" x="490" y="105" text-anchor="middle">OccFormer</text><text class="d-small" x="490" y="121" text-anchor="middle">scene features</text><path class="d-line" d="M418 108h22M458 131v10"/><circle class="d-box" cx="458" cy="150" r="9"/><text class="d-small" x="458" y="154" text-anchor="middle">B</text></g>
+    <g data-s="5"><rect class="d-box" x="562" y="85" width="112" height="46" rx="4"/><text class="d-text" x="618" y="105" text-anchor="middle">Planner</text><text class="d-small" x="618" y="121" text-anchor="middle">ego query + command</text><path class="d-line" d="M540 108h22M402 85V70H586V85M656 131v7"/><text class="d-small" x="494" y="64" text-anchor="middle">agent-level features</text><circle class="d-box" cx="656" cy="147" r="9"/><text class="d-small" x="656" y="151" text-anchor="middle">B</text></g>
+    <g data-s="6"><rect class="d-box" x="520" y="162" width="156" height="46" rx="4"/><text class="d-text" x="598" y="182" text-anchor="middle">Collision refinement</text><text class="d-small" x="598" y="198" text-anchor="middle">inference only</text><path class="d-line" d="M618 131V162M598 208v8"/><path class="d-accent" d="M490 131V185H520"/><text class="d-acc-text" x="482" y="201" text-anchor="end">predicted occupancy Ô</text><text class="d-small" x="598" y="230" text-anchor="middle">final trajectory</text></g>
+  </svg>
+  <div class="step" data-label="TrackFormer"><h4>TrackFormer: detection and identity over time</h4><p>"Detection queries find new agents. Track queries maintain existing agents." Both read the BEV features. A track query is carried to the next frame, so the same query keeps following the same agent: identity "without a separate post-association stage". <strong>Hands on:</strong> object predictions and agent features. <span class="tag">L26 p5</span></p></div>
+  <div class="step" data-label="MapFormer"><h4>MapFormer: road structure</h4><p>Panoptic segmentation of the map. "Thing queries represent lanes, dividers, and crossings. Stuff queries represent drivable regions." <strong>Hands on:</strong> map features, which "constrain plausible agent motion, such as following a lane or crossing at a marked crossing". <span class="tag">L26 p6</span></p></div>
+  <div class="step" data-label="MotionFormer"><h4>MotionFormer: possible future movements</h4><p>Takes agent queries, map queries and BEV features. Three interactions: <strong>agent–agent</strong> (who affects this agent?), <strong>agent–map</strong> (which road elements constrain its path?), <strong>agent–goal</strong> (what lies near its predicted endpoint?). <strong>Hands on:</strong> "several plausible futures for each agent, including an ego motion representation". <span class="tag">L26 p7</span></p></div>
+  <div class="step" data-label="OccFormer"><h4>OccFormer: future occupied regions</h4><p>One block per future time step. It builds agent features (tracking features, position, motion context), then lets each BEV cell attend to the agents associated with it. <strong>Hands on:</strong> instance occupancy, "agent identities while predicting spatial masks over time". "Motion describes an agent's path. Occupancy describes the area it may occupy." <span class="tag">L26 p8</span></p></div>
+  <div class="step" data-label="Planner"><h4>Planner: the ego query becomes a trajectory</h4><p>Combines the ego car's tracking and motion context, adds the navigation command ("left, right, or straight selects the intended route behavior"), attends to the BEV features and decodes future ego waypoints. <span class="tag">L26 p9</span></p></div>
+  <div class="step" data-label="Refinement"><h4>Then: occupancy-based refinement</h4><p>"The network proposes a trajectory. Occupancy-based refinement follows it." At inference a collision optimizer pushes waypoints out of cells that OccFormer predicts as occupied. <span class="tag">L25 p15 · L26 p9</span></p></div>
+</div>
+<p class="caption">A circled B means the module also reads the BEV features. Thin lines carry query features. The thick line is the occupancy map itself.</p>
+
+<p>"Follow both the feature route and the explicit occupancy route." <span class="tag">L26 p4</span> The feature route is the chain of queries that ends in the planner. The occupancy route is the predicted map of occupied cells, used afterwards to check the plan.</p>
+
+<div class="drill order" data-answer="TrackFormer|MapFormer|MotionFormer|OccFormer|Planner"><p class="prompt"><strong>Rebuild the pipeline.</strong> Tap the five modules in order. TrackFormer and MapFormer run side by side; for this drill put tracking first, the order in which the slides list them.</p></div>
+
+<div class="compare" data-title="Pick two modules" data-a="MotionFormer" data-b="OccFormer">
+<script type="application/json">
+{"axes":["Slide's one-liner","Its queries stand for","Reads","Hands on"],
+ "items":{
+  "TrackFormer":["Detection and identity over time ('Track agents across time')","Agents: detection queries find new agents, track queries maintain existing ones","BEV features","Object predictions and agent features, to MotionFormer"],
+  "MapFormer":["Road structure for prediction ('Segment map elements')","Map elements: thing queries for lanes, dividers and crossings; stuff queries for drivable regions","BEV features","Map features, to MotionFormer"],
+  "MotionFormer":["Possible future movements ('Predict long-term trajectory')","Each agent's possible futures (motion queries)","Agent queries, map queries and local BEV features","Several plausible futures per agent, including an ego motion representation; agent-level features go on to OccFormer and the Planner"],
+  "OccFormer":["Predict future occupied regions ('Scene-level representation')","Dense BEV scene features: each cell attends to the agents associated with it","BEV features plus agent features (tracking features, position, motion context)","Instance occupancy for each future step, agent identities kept; used for collision refinement"],
+  "Planner":["The ego query becomes a trajectory ('Plan final trajectory', 'Avoid collision')","The ego vehicle (ego query)","Ego tracking and motion context, the navigation command, BEV features","Future ego waypoints, which occupancy-based refinement then adjusts"]}}
+</script>
+</div>
+
+<div class="q" data-correct="b" data-id="7df1d77">
+  <p class="prompt">Which module follows each agent across camera frames with carried-over queries, "without a separate post-association stage"?</p>
+  <div class="opts">
+    <button data-opt="a">MapFormer</button><button data-opt="b">TrackFormer</button>
+    <button data-opt="c">MotionFormer</button><button data-opt="d">OccFormer</button>
+  </div>
+  <div class="explain">TrackFormer. A track query is carried into the next frame, so identity comes with the query. MotionFormer predicts the future of agents that TrackFormer already identified.</div>
+</div>
+
+<div class="q" data-correct="a" data-id="2c0e1ed">
+  <p class="prompt">Which three interactions does MotionFormer model?</p>
+  <div class="opts">
+    <button data-opt="a">Agent–agent, agent–map, agent–goal</button><button data-opt="b">Agent–agent, agent–camera, agent–command</button>
+    <button data-opt="c">Thing–stuff, lane–divider, ego–command</button><button data-opt="d">Detection–track, track–map, map–plan</button>
+  </div>
+  <div class="explain">Other participants, road elements, and the scene near the agent's predicted endpoint. The navigation command belongs to the Planner, and thing/stuff queries to MapFormer.</div>
+</div>
+
+<div class="q" data-correct="c" data-id="661bc56">
+  <p class="prompt">What does the Planner use the navigation command for?</p>
+  <div class="opts">
+    <button data-opt="a">To decide which agents TrackFormer should follow</button><button data-opt="b">To push waypoints out of occupied cells</button>
+    <button data-opt="c">To select the intended route behaviour: left, right or straight</button><button data-opt="d">To replace the BEV features when cameras are blocked</button>
+  </div>
+  <div class="explain">"Navigation disambiguates the ego vehicle's intended maneuver." Pushing waypoints out of occupied cells is the occupancy-based refinement that comes after the planner.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">3</span>Exam detail</summary>
+
+<h3>The losses</h3>
+<div class="formula">L = L_track + L_map + L_motion + L_occ + L_plan
+
+L_plan = λ_imi ‖τ̂ − τ*‖₂
+       + λ_col Σ_(ω,δ) ω · Σ_(i,t) IoU( ego box inflated by δ at τ̂_t , agent box b_(i,t) )
+λ_imi = 1,  λ_col = 2.5</div>
+<ul>
+  <li><strong>Imitation term.</strong> τ̂ is the planned trajectory (a list of future ego waypoints) and τ* is the human driver's. Stay close to the human.</li>
+  <li><strong>Collision term.</strong> At each future time t and for each agent i, measure the overlap (IoU) between the ego car's box, enlarged by a safety margin δ, and the agent's box. ω weights each margin. Any overlap is penalised. <span class="tag">L25 p15</span></li>
+  <li><span class="tag add">added precision</span> The figure on L26 p9 uses τ* for the trajectory <em>after</em> the collision optimizer. Same symbol, different meaning.</li>
+</ul>
+
+<h3>Training recipe: "stabilize perception, then coordinate tasks"</h3>
+<svg class="diagram" viewBox="0 0 680 150" role="img" aria-label="Stage one trains the BEV encoder and perception. Stage two freezes the BEV encoder and trains perception, prediction and planning">
+  <text class="d-text" x="4" y="42">Stage 1</text>
+  <rect class="d-box" x="78" y="16" width="128" height="42" rx="4"/><text class="d-text" x="142" y="34" text-anchor="middle">BEV encoder</text><text class="d-small" x="142" y="50" text-anchor="middle">trained</text>
+  <rect class="d-box" x="236" y="16" width="128" height="42" rx="4"/><text class="d-text" x="300" y="34" text-anchor="middle">Perception</text><text class="d-small" x="300" y="50" text-anchor="middle">trained</text>
+  <path class="d-line" d="M206 37h30M142 58v38"/><path class="d-arrow" d="M142 100l-5-9h10z"/>
+  <text class="d-small" x="152" y="82">weights initialise stage 2</text>
+  <text class="d-text" x="4" y="126">Stage 2</text>
+  <rect class="d-off" x="78" y="100" width="128" height="42" rx="4"/><text class="d-text" x="142" y="118" text-anchor="middle">BEV encoder</text><text class="d-small" x="142" y="134" text-anchor="middle">frozen</text>
+  <rect class="d-box" x="236" y="100" width="128" height="42" rx="4"/><text class="d-text" x="300" y="118" text-anchor="middle">Perception</text><text class="d-small" x="300" y="134" text-anchor="middle">trained</text>
+  <rect class="d-box" x="394" y="100" width="128" height="42" rx="4"/><text class="d-text" x="458" y="118" text-anchor="middle">Prediction</text><text class="d-small" x="458" y="134" text-anchor="middle">trained</text>
+  <rect class="d-box" x="552" y="100" width="124" height="42" rx="4"/><text class="d-text" x="614" y="118" text-anchor="middle">Planning</text><text class="d-small" x="614" y="134" text-anchor="middle">trained</text>
+  <path class="d-line" d="M206 121h30M364 121h30M522 121h30"/>
+</svg>
+<div class="scroll"><table>
+  <tr><th></th><th>Stage 1</th><th>Stage 2</th></tr>
+  <tr><td>Trains</td><td>Perception: track + map</td><td>All five modules jointly</td></tr>
+  <tr><td>Epochs</td><td>6, starting from BEVFormer</td><td>20</td></tr>
+  <tr><td>Why</td><td>"Establish stable agent and map representations"</td><td>Coordinate perception, prediction and planning</td></tr>
+</table></div>
+<p><span class="tag">L25 p15 · L26 p10</span> The diagram freezes the BEV encoder in stage 2, "so joint training need not update every parameter". "End-to-end task coordination and an unfrozen encoder are separate implementation choices." <span class="tag add">my inference</span> Perception goes first because prediction and planning read its queries, and cannot learn from queries that are still noise.</p>
+
+<h3>Results and the efficiency bottleneck</h3>
+<ul>
+  <li>nuScenes (UniAD protocol): L2 error 0.48 / 0.96 / 1.65 m; collision rate 0.05 / 0.17 / 0.71 %. L2 is the distance between the planned and the human path. <span class="tag add">added precision</span> The three values are 1, 2 and 3 seconds ahead.</li>
+  <li>"Cost: 1.8 FPS (A100) — the motivation for VAD, SparseDrive and PARA-Drive." Under two frames per second on a data-centre GPU. <span class="tag">L25 p15</span></li>
+  <li><span class="tag add">my inference</span> Where the slides let you point: five transformer decoders chained (track and map side by side, then motion, occupancy, planner), so the planner waits for all of them; a dense 200 × 200 grid that every module reads; OccFormer runs one block per future step; refinement adds a step at inference.</li>
+</ul>
+<p class="aside"><span class="tag">to be added</span> The outline says "efficiency bottlenecks". The slides give only the 1.8 FPS line and name the follow-up methods. They do not time the modules one by one.</p>
+
+<h3>What it is compared against</h3>
+<div class="compare" data-title="Pick two ways to build a driving stack" data-a="Modular (classical)" data-b="Differentiable modular">
+<script type="application/json">
+{"axes":["Chain","What crosses the interfaces","Slide's note","Slide's examples"],
+ "items":{
+  "Modular (classical)":["sensors → detection and tracking → prediction → rule / optimisation planner → control","Hand-designed outputs: thresholded boxes, argmax tracks, lanes, rules. Uncertainty is discarded at every interface","Each module trained alone → information loss","The classical stack"],
+  "Differentiable modular":["sensors → BEV / sparse encoder → track and map queries → motion and occupancy queries → planner query","Feature queries. The modules stay and keep their own (auxiliary) losses","The planning loss trains all of them","UniAD, VAD, SparseDrive"],
+  "Monolithic end-to-end":["sensors → one network → trajectory","No named interfaces: pixels to trajectory","Optional auxiliary heads for supervision; they only regularise","TransFuser, Tesla FSD v12"],
+  "VLA":["cameras + navigation text → VLM (reasoning) → action expert → trajectory","Tokens inside a vision-language model","World knowledge and language reasoning; the action head outputs tokens or uses a flow / diffusion expert","EMMA, Alpamayo, Qwen-Drive, DriveVLM"]}}
+</script>
+</div>
+<p><span class="tag">L25 p12</span> "Where the gradients flow decides what the system can learn."</p>
+<div class="aside">End-to-end "is attractive because it can optimize the metric we care about: driving behavior", and "dangerous because it hides interfaces that made debugging, testing, and safety certification possible". "The modern compromise is often hybrid: learned BEV/world state + planning-oriented heads + interpretable safety monitors." <span class="tag">L4 p8</span></div>
+
+<div class="q written" data-id="e169c4a">
+  <p class="prompt">A team has separately tuned detection, tracking, prediction and planning modules. A colleague proposes rebuilding the stack in the style of UniAD.</p>
+  <div class="part">
+    <p class="pp">(a) Explain why the modular pipeline loses information, and what "planning-oriented" means.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Each module is trained alone on its own metric (AP, map IoU, MOTA, prediction loss), hoping planning improves</li>
+      <li>Hand-designed interfaces (thresholded boxes, argmax tracks, rules) discard uncertainty and context</li>
+      <li>Planning-oriented: perception is useful only if it helps safe, comfortable, goal-directed behaviour</li>
+      <li>So tasks are connected through learned query features and the planning loss trains all modules; a shared backbone alone is not enough</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Name UniAD's five modules in order. Say what each one's queries stand for and what passes between them.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Order: TrackFormer and MapFormer (side by side, either listed first), then MotionFormer, OccFormer, Planner; they exchange query features, not boxes</li>
+      <li>TrackFormer: detection and track queries for agents. MapFormer: thing queries (lanes, dividers, crossings) and stuff queries (drivable regions)</li>
+      <li>MotionFormer: several plausible futures per agent, from agent, map and BEV features. OccFormer: future occupied area, agent identities kept</li>
+      <li>Planner: ego query plus navigation command gives waypoints; predicted occupancy is then used for collision refinement</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Describe the training recipe and UniAD's main cost.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Stage 1: perception (track + map) for 6 epochs, to establish stable agent and map representations</li>
+      <li>Stage 2: all five modules jointly for 20 epochs, initialised from stage 1; the BEV encoder is frozen in the slide's diagram</li>
+      <li>Cost: 1.8 FPS on an A100, far from real time</li>
+      <li>That cost motivated VAD, SparseDrive and PARA-Drive</li>
+    </ul>
+  </div>
+  <div class="explain">One thread through all three parts: the planner is the customer. The interfaces, the order of the modules and the order of training are all chosen for what the planner needs.</div>
+</div>
+</details>
+
+<div class="dots">
+  <b class="hd">Connect the dots</b>
+  <ul>
+    <li><strong>The BEV grid is the shared workspace.</strong> The grid that <a href="../m5/4-bevformer.html">BEVFormer</a> builds for detection is here read by five tasks at once.</li>
+    <li><strong>Queries, again.</strong> TrackFormer's detection queries are <a href="../m1/4-detr-hungarian.html">DETR's object queries</a>, lifted to 3D as in <a href="../m5/3-detr3d-petr.html">DETR3D and PETR</a>. Keeping a query alive across frames turns "who is responsible for this object" into tracking.</li>
+    <li><strong>Things vs stuff, a third time:</strong> on <a href="../m2/5-things-vs-stuff.html">LiDAR points</a>, on <a href="../m5/7-efficient-panoptic-occupancy.html">voxels</a>, and now on the map: lanes are things, drivable area is stuff.</li>
+    <li><strong>Occupancy, now in the future.</strong> <a href="../m5/5-occupancy-basics.html">Module 5</a> asks what fills each cell now. OccFormer asks which cells each agent will fill next.</li>
+    <li><strong>IoU as a penalty.</strong> The collision term is the same overlap measure used to score boxes, here applied to the ego box and each agent box.</li>
+    <li>UniAD is slow and outputs one trajectory. Both are the starting point of the <a href="2-planning-after-uniad.html">next topic</a>.</li>
+  </ul>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="index.html">← Module 6</a><a href="2-planning-after-uniad.html">Next: after UniAD →</a></nav>
+
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  // ---- what the interface throws away ----
+  var cv = document.getElementById("ifc"), ts = document.getElementById("ifc-t"), read = document.getElementById("ifc-read"), mode = "box";
+  // s = metres ahead of the ego car, y = metres to its left. Scores are made up.
+  var OBJ = [
+    { n: "car", c: 0.93, s: 30, y: 3.5, l: 4.6, w: 1.9, real: true },
+    { n: "cyclist", c: 0.71, s: 13, y: -0.9, l: 1.9, w: 0.7, real: true },
+    { n: "pedestrian", c: 0.38, s: 28.6, y: -1.5, l: 0.9, w: 0.9, real: true },
+    { n: "shadow", c: 0.22, s: 20, y: 0.4, l: 1.6, w: 1.4, real: false }
+  ];
+  var redraw = FG.canvas(cv, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule"), bg = FG.css("--bg"), bad = FG.css("--bad");
+    var thr = +ts.value, S0 = -1, S1 = 37, Y0 = -5.2, Y1 = 6.4;
+    var X = function (s) { return (s - S0) / (S1 - S0) * w; }, Y = function (y) { return (Y1 - y) / (Y1 - Y0) * h; };
+    function rect(s, y, l, wd) { return [X(s - l / 2), Y(y + wd / 2), X(s + l / 2) - X(s - l / 2), Y(y - wd / 2) - Y(y + wd / 2)]; }
+    ctx.font = "11px sans-serif"; ctx.textBaseline = "alphabetic";
+    // road: ego lane (y from -1.8 to 1.75) and a second lane above it
+    ctx.fillStyle = FG.mix(bg, mu, 0.14); ctx.fillRect(0, Y(5.3), w, Y(-1.8) - Y(5.3));
+    ctx.strokeStyle = mu; ctx.lineWidth = 1; ctx.setLineDash([8, 8]);
+    ctx.beginPath(); ctx.moveTo(0, Y(1.75)); ctx.lineTo(w, Y(1.75)); ctx.stroke(); ctx.setLineDash([]);
+    // parked van on the kerb (scenery, not a detection)
+    var v = rect(24.5, -3.1, 5.4, 2.1);
+    ctx.fillStyle = FG.mix(bg, mu, 0.45); ctx.fillRect(v[0], v[1], v[2], v[3]);
+    ctx.fillStyle = mu; ctx.textAlign = "center"; ctx.fillText("parked van", v[0] + v[2] / 2, v[1] + v[3] + 12);
+    // ego car
+    var e = rect(2.2, 0, 4.4, 1.9);
+    ctx.fillStyle = fg; ctx.fillRect(e[0], e[1], e[2], e[3]);
+    ctx.textAlign = "left"; ctx.fillText("ego", e[0], e[1] - 5);
+    var kept = [], lost = [];
+    OBJ.forEach(function (o) {
+      var r = rect(o.s, o.y, o.l, o.w), pad = 5, pass = mode === "query" || o.c >= thr;
+      (pass ? kept : lost).push(o);
+      ctx.lineWidth = 2;
+      if (mode === "query") { ctx.strokeStyle = ac; ctx.globalAlpha = 0.3 + 0.7 * o.c; ctx.setLineDash([]); }
+      else if (pass) { ctx.strokeStyle = fg; ctx.setLineDash([]); }
+      else { ctx.strokeStyle = mu; ctx.globalAlpha = 0.6; ctx.setLineDash([3, 4]); }
+      ctx.strokeRect(r[0] - pad, r[1] - pad, r[2] + 2 * pad, r[3] + 2 * pad);
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+      var label = mode === "query" ? o.n + " " + o.c.toFixed(2) : pass ? (o.real ? o.n : "obstacle") + " (box)" : o.n + ": dropped";
+      ctx.fillStyle = mode === "query" ? ac : pass ? fg : mu; ctx.textAlign = "center";
+      ctx.fillText(label, r[0] + r[2] / 2, r[1] - pad - 4);
+    });
+    var names = function (a) { return a.map(function (o) { return (o.real ? "the " + o.n : "the false alarm") + " (" + o.c.toFixed(2) + ")"; }).join(", "); };
+    if (mode === "query") {
+      read.textContent = "No cut-off before the planner. It reads 4 agent queries.\n" +
+        "Weak evidence (0.38, 0.22) arrives as weak evidence, and the planning loss can teach upstream modules what to do with it.";
+    } else {
+      var pedIn = thr <= 0.38, fakeIn = thr <= 0.22;
+      read.textContent = "Cut-off " + thr.toFixed(2) + ": the planner receives " + kept.length + " box" + (kept.length === 1 ? "" : "es") + ", with no scores attached." +
+        (lost.length ? "\nDropped: " + names(lost) + "." : "") + "\n" +
+        (fakeIn ? "The false alarm is now a box as solid as the car: the planner may brake for nothing."
+          : pedIn ? "This value happens to suit this scene. One cut-off has to suit every scene."
+          : "The pedestrian is gone. The planner cannot tell that anything was ever seen there.");
+    }
+    ts.disabled = mode === "query";
+  }, function (w) { return w < 460 ? 0.62 : 0.36; });
+  ts.addEventListener("input", redraw);
+  FG.seg(document.getElementById("ifc-mode"), function (v) { mode = v; redraw(); });
+});
+</script>
+</body>
+</html>

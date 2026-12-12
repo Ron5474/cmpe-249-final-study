@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>4.1 Projective geometry: from a 3D point to a pixel</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/guide.js" defer></script>
+</head>
+<body data-page="m4-1" data-path="m4/1-projective-geometry.html" data-root="../">
+<main>
+
+<p class="crumbs"><a href="../index.html">Guide</a> › <a href="index.html">Module 4</a> › Topic 1 of 4</p>
+<p class="kicker">Module 4 · Camera geometry · slides L11 p13–29 · L19 p29–30 · L20 p16</p>
+<h1>Projective geometry: how a 3D point becomes a pixel</h1>
+<p class="subtitle">A camera divides by depth. That one division is why an image has no distances in it.</p>
+
+<div class="fit">
+  <b class="hd">Where this fits</b>
+  <div class="flow"><span>3D scene</span><i>→</i><span class="here">Camera projection</span><i>→</i><span>Image</span><i>→</i><span>Depth network</span><i>→</i><span>Depth map</span><i>→</i><span>Back to 3D</span></div>
+  <dl>
+    <dt>Builds on</dt><dd><a href="../m2/1-time-of-flight.html">How LiDAR measures distance</a>: the sensor table said a camera has "no direct metric depth". This page shows why.</dd>
+    <dt>Feeds</dt><dd><a href="2-depth-types-gt-metrics.html">Depth ground truth</a>, <a href="3-monodepth2.html">Monodepth2's warp</a>, and lifting pixels to 3D in Module 5.</dd>
+    <dt>Why driving needs it</dt><dd>Every camera–LiDAR overlay and depth label depends on this chain. "One sign error can rotate an entire BEV by 90°."</dd>
+  </dl>
+</div>
+
+<details class="layer" open>
+<summary><span class="ln">1</span>Big picture</summary>
+
+<p>A camera records <em>which direction</em> light came from, not how far it travelled. "A camera measures appearance—not metric distance." "One image point corresponds to an entire 3D ray." <span class="tag">L20 p16</span></p>
+
+<p>Follow one 3D point into the image. In the camera's own frame it sits <strong>X</strong> metres right, <strong>Y</strong> metres down and <strong>Z</strong> metres forward. Z is the <strong>depth</strong>. The <em>pinhole model</em> gives its pixel:</p>
+<div class="formula">u = fx · X / Z + cx          v = fy · Y / Z + cy</div>
+<ul>
+  <li><strong>(u, v)</strong>: pixel column and row, counted from the top-left corner.</li>
+  <li><strong>fx, fy</strong>: <em>focal lengths</em> in pixels (the zoom).</li>
+  <li><strong>cx, cy</strong>: <em>principal point</em>, the pixel where a point straight ahead lands.</li>
+</ul>
+<p><span class="tag">L11 p21, p27</span> The division by Z is the whole story. Make an object twice as big <em>and</em> twice as far away, and the image does not change.</p>
+
+<div class="demo">
+  <b class="hd">Demo: two objects, one image</b>
+  <canvas id="pin"></canvas>
+  <div class="ctl">
+    <label>Depth Z of the real car <input type="range" id="pin-z" min="10" max="40" value="20" step="1"></label>
+    <label>Model car: size and distance, as % of the real one <input type="range" id="pin-s" min="15" max="90" value="20" step="5"></label>
+  </div>
+  <p class="read" id="pin-read"></p>
+  <p class="note">Top: the scene from above. Bottom: the image. The car's image shrinks like 1/Z. The model car slides along the same two rays, so its image never changes. <span class="tag add">toy numbers</span> f = 720 px, image 1200 × 360 px; sideways scale stretched.</p>
+</div>
+
+<p>This is <strong>scale ambiguity</strong>: "a small nearby object can match a large distant one." <span class="tag">L20 p16</span> "A toy car nearby and a real car far away can project similarly." <span class="tag">L20 p17</span> The rest of this module is about getting the depth back.</p>
+
+<h3>Two kinds of camera numbers</h3>
+<p>"Intrinsics K describe the projective camera; extrinsics [R|t] describe sensor placement." <span class="tag">L20 p16</span></p>
+<ul>
+  <li><strong>Intrinsics (K)</strong>: fx, fy, cx, cy. They belong to the lens and sensor chip, and stay the same when the camera is moved.</li>
+  <li><strong>Extrinsics ([R|t])</strong>: where the camera sits and which way it points relative to another frame (the LiDAR, the vehicle). R is a rotation, t a shift.</li>
+</ul>
+
+<div class="q" data-correct="t" data-id="4380093">
+  <p class="prompt">If a 3D point moves straight away from the camera along its own viewing ray, its pixel (u, v) does not change.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">True. Along a ray X, Y and Z grow by the same factor, so X/Z and Y/Z do not change.</div>
+</div>
+
+<div class="q" data-correct="f" data-id="1e412b6">
+  <p class="prompt">The intrinsics K describe where the camera is mounted on the car.</p>
+  <div class="opts tf"><button data-opt="t">True</button><button data-opt="f">False</button></div>
+  <div class="explain">False. Mounting is the extrinsics [R|t]. Intrinsics are the focal lengths and principal point.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">2</span>How it works</summary>
+
+<h3>Three coordinate frames</h3>
+<p>"The same physical point has different coordinates in different sensor frames." <span class="tag">L11 p13</span> A <em>frame</em> is a choice of origin and axis directions. The LiDAR and the camera choose differently.</p>
+
+<svg class="diagram" viewBox="0 0 680 170" role="img" aria-label="Axes of the Velodyne LiDAR frame, the rectified camera frame and the image plane">
+  <text class="d-text" x="110" y="18" text-anchor="middle">Velodyne LiDAR frame</text>
+  <path class="d-line" d="M110 110V50M110 50l-4 8M110 50l4 8"/>
+  <path class="d-line" d="M110 110H50M50 110l8 -4M50 110l8 4"/>
+  <path class="d-accent" d="M110 110L160 76M160 76l-10 2M160 76l-5 9"/>
+  <text class="d-small" x="116" y="50">z: up</text>
+  <text class="d-small" x="34" y="126">y: left</text>
+  <text class="d-acc-text" x="150" y="68">x: forward</text>
+  <text class="d-small" x="110" y="150" text-anchor="middle">raw point clouds start here</text>
+
+  <text class="d-text" x="340" y="18" text-anchor="middle">Rectified camera frame</text>
+  <path class="d-line" d="M320 70H390M390 70l-8 -4M390 70l-8 4"/>
+  <path class="d-line" d="M320 70V130M320 130l-4 -8M320 130l4 -8"/>
+  <path class="d-accent" d="M320 70L366 38M366 38l-10 2M366 38l-5 9"/>
+  <text class="d-small" x="394" y="74">x: right</text>
+  <text class="d-small" x="326" y="132">y: down</text>
+  <text class="d-acc-text" x="372" y="40">z: forward (depth)</text>
+  <text class="d-small" x="340" y="150" text-anchor="middle">KITTI 3D labels live here</text>
+
+  <text class="d-text" x="596" y="18" text-anchor="middle">Image plane</text>
+  <rect class="d-box" x="522" y="48" width="152" height="80" rx="2"/>
+  <circle cx="522" cy="48" r="3.5" fill="var(--accent)"/>
+  <path class="d-line" d="M530 58H582M582 58l-8 -4M582 58l-8 4"/>
+  <path class="d-line" d="M532 58V108M532 108l-4 -8M532 108l4 -8"/>
+  <text class="d-small" x="588" y="62">u: right (px)</text>
+  <text class="d-small" x="540" y="112">v: down (px)</text>
+  <text class="d-acc-text" x="528" y="41">origin: top-left</text>
+  <text class="d-small" x="598" y="150" text-anchor="middle">2D boxes are pixels</text>
+</svg>
+<p class="caption">"Forward" is x for the LiDAR and z for the camera. <span class="tag">L11 p13, p17</span></p>
+
+<div class="compare" data-title="Pick two frames" data-a="Velodyne LiDAR frame" data-b="Rectified camera frame">
+<script type="application/json">
+{"axes":["Axes","Units","What is expressed here"],
+ "items":{
+  "Velodyne LiDAR frame":["x forward, y left, z up","Metres","Raw point clouds start here. Origin: the LiDAR sensor"],
+  "Rectified camera frame":["x right, y down, z forward into the scene","Metres","KITTI 3D object labels (box centre, size, yaw). Z is the depth"],
+  "Image plane":["u right, v down, origin at the top-left","Pixels","2D boxes, and the pixel a 3D point lands on"]}}
+</script>
+</div>
+<h3>Homogeneous coordinates: one trick that makes the chain a product</h3>
+<p>Changing frame takes a rotation and a shift: X′ = R · X + t. That is "not a pure matrix multiplication — it's rotation plus a separate vector addition." The fix: add a fourth coordinate that is always 1. <span class="tag">L11 p23–24</span></p>
+<div class="formula">x̃ = [X, Y, Z, 1]ᵀ        T = [ R  t ; 0  1 ]        x̃′ = T · x̃</div>
+<p>Now one 4 × 4 multiplication rotates and shifts, and several moves chain into one product. In shapes: a cloud is (N, 3), one row per point and columns x, y, z; a column of ones makes it (N, 4).</p>
+
+<h3>The KITTI chain: LiDAR point to pixel</h3>
+<p>"LiDAR-to-image projection is a composition of three matrices." <span class="tag">L11 p20</span></p>
+<div class="formula">s · [u, v, 1]ᵀ = P2 · R0_rect · Tr_velo→cam · [x, y, z, 1]ᵀ</div>
+
+<div class="stepper">
+  <svg class="diagram" viewBox="0 0 680 64" role="img" aria-label="Projection chain: LiDAR point, Tr_velo_to_cam, R0_rect, P2, divide by depth, filter">
+    <g data-s="1"><rect class="d-box" x="2" y="10" width="104" height="44" rx="4"/><text class="d-text" x="54" y="29" text-anchor="middle">LiDAR point</text><text class="d-small" x="54" y="45" text-anchor="middle">[x, y, z, 1]</text></g>
+    <path class="d-line" d="M106 32h10"/>
+    <g data-s="2"><rect class="d-box" x="116" y="10" width="104" height="44" rx="4"/><text class="d-text" x="168" y="29" text-anchor="middle">Tr_velo→cam</text><text class="d-small" x="168" y="45" text-anchor="middle">3×4 → 4×4</text></g>
+    <path class="d-line" d="M220 32h10"/>
+    <g data-s="3"><rect class="d-box" x="230" y="10" width="104" height="44" rx="4"/><text class="d-text" x="282" y="29" text-anchor="middle">R0_rect</text><text class="d-small" x="282" y="45" text-anchor="middle">3×3 → 4×4</text></g>
+    <path class="d-line" d="M334 32h10"/>
+    <g data-s="4"><rect class="d-box" x="344" y="10" width="104" height="44" rx="4"/><text class="d-text" x="396" y="29" text-anchor="middle">P2</text><text class="d-small" x="396" y="45" text-anchor="middle">3×4</text></g>
+    <path class="d-line" d="M448 32h10"/>
+    <g data-s="5"><rect class="d-box" x="458" y="10" width="104" height="44" rx="4"/><text class="d-text" x="510" y="29" text-anchor="middle">÷ depth</text><text class="d-small" x="510" y="45" text-anchor="middle">pixel (u, v)</text></g>
+    <path class="d-line" d="M562 32h10"/>
+    <g data-s="6"><rect class="d-box" x="572" y="10" width="104" height="44" rx="4"/><text class="d-text" x="624" y="29" text-anchor="middle">Filter</text><text class="d-small" x="624" y="45" text-anchor="middle">Z &gt; 0, in image</text></g>
+  </svg>
+  <div class="step" data-label="Homogeneous"><h4>Start: a LiDAR point with a 1 appended</h4><p>(x, y, z) in the Velodyne frame, in metres, plus the constant 1. <span class="tag">L11 p22, p29</span></p></div>
+  <div class="step" data-label="Extrinsic"><h4>Tr_velo_to_cam: move into the camera's frame</h4><p>The extrinsic: a 3 × 4 matrix (R|t), the "euclidean transformation from lidar to reference camera cam0", padded to 4 × 4. The two sensors are bolted to different places and use different axes. Afterwards the point is in camera axes. <span class="tag">L11 p19</span></p></div>
+  <div class="step" data-label="Rectify"><h4>R0_rect: line the camera up with the rectified images</h4><p>A 3 × 3 rotation "to account for rectification for points in the reference camera", padded to 4 × 4. <span class="tag">L11 p19</span> It aligns the camera "so the images are perfectly planar" (a stereo-rig correction). <span class="tag">L20 p21</span> Result: X_cam = R0_rect · Tr_velo_to_cam · X_velo.</p></div>
+  <div class="step" data-label="Project"><h4>P2: from metres to (almost) pixels</h4><p>A 3 × 4 matrix: the "projective transformation from rectified reference camera frame to cam[i]", here camera 2. It holds the intrinsics. It outputs three numbers [x′, y′, z′], not two. <span class="tag">L11 p19, p27</span></p></div>
+  <div class="step" data-label="Divide"><h4>De-homogenize: divide by the third number</h4><p class="formula">u = x′ / z′        v = y′ / z′</p><p>z′ is the depth. Dividing by it gives the pixel and discards the depth. The s in the chain formula is this factor. <span class="tag">L11 p26</span></p></div>
+  <div class="step" data-label="Filter"><h4>Keep only what the camera can actually see</h4><p>"Keep only camera-frame points with Z &gt; 0" and "keep only points inside 0 ≤ u &lt; W and 0 ≤ v &lt; H". Occlusion caveat: "Projection does not solve visibility or depth ordering by itself." <span class="tag">L11 p26</span></p></div>
+</div>
+
+<p>Inside P2: <span class="tag">L11 p27</span></p>
+<div class="formula">[ fx  0   cx  Tx ]   [ X ]     [ u′ ]
+[ 0   fy  cy  Ty ] · [ Y ]  =  [ v′ ]        u = u′ / w,   v = v′ / w
+[ 0   0   1   Tz ]   [ Z ]     [ w  ]
+                     [ 1 ]</div>
+<p>Tx "encodes stereo baseline", so "P contains intrinsics and extrinsics (stereo shift)". <span class="tag add">added precision</span> The left 3 × 3 block is the intrinsic matrix K of the later lectures.</p>
+
+<div class="demo">
+  <b class="hd">Demo: one LiDAR point through the chain</b>
+  <div class="ctl"><span class="seg" id="ch-pt">
+    <button data-v="a" class="on">A: car ahead</button>
+    <button data-v="b">B: pedestrian, left</button>
+    <button data-v="c">C: wall, far right</button>
+    <button data-v="d">D: car behind</button>
+  </span></div>
+  <canvas id="ch"></canvas>
+  <p class="read" id="ch-read"></p>
+  <p class="note">Left: top view, camera's field of view shaded. Right: the image. Point D is behind the car, yet the formula gives it a pixel inside the image; only the Z &gt; 0 test removes it. <span class="tag add">toy calibration</span> The camera sits at the LiDAR, so the extrinsic is only an axis swap and R0_rect does nothing. Real ones also shift and rotate slightly.</p>
+</div>
+
+<div class="drill order" data-answer="Append 1 to (x, y, z)|Tr_velo_to_cam|R0_rect|P2|Divide by z′|Keep Z > 0 and inside the image">
+  <p class="prompt"><strong>Rebuild the chain.</strong> Tap the steps in the order a LiDAR point goes through them.</p>
+</div>
+
+<div class="q" data-correct="c" data-id="a47e461">
+  <p class="prompt">In the KITTI chain, which matrix carries the camera's focal lengths and principal point?</p>
+  <div class="opts">
+    <button data-opt="a">Tr_velo_to_cam</button>
+    <button data-opt="b">R0_rect</button>
+    <button data-opt="c">P2</button>
+    <button data-opt="d">The 4 × 4 rigid transform T = [R t; 0 1]</button>
+  </div>
+  <div class="explain">P2 is the projection matrix. Tr_velo_to_cam is the extrinsic; R0_rect is a rectification rotation.</div>
+</div>
+
+<div class="q" data-correct="a" data-id="0136290">
+  <p class="prompt">Why is a fourth coordinate, always equal to 1, added to every 3D point?</p>
+  <div class="opts">
+    <button data-opt="a">So a rotation plus a translation becomes one matrix multiplication, and the steps can be chained</button>
+    <button data-opt="b">So the point can store its depth</button>
+    <button data-opt="c">So the point can store the LiDAR's intensity reading</button>
+    <button data-opt="d">So the point cloud becomes a regular grid</button>
+  </div>
+  <div class="explain">X′ = R·X + t becomes x̃′ = T·x̃, so the steps multiply into one chain. The 1 carries no measurement.</div>
+</div>
+
+<div class="q" data-correct="d" data-id="ae26d70">
+  <p class="prompt">After multiplying by P2 you hold three numbers [x′, y′, z′]. What turns them into a pixel?</p>
+  <div class="opts">
+    <button data-opt="a">Multiply them by R0_rect</button>
+    <button data-opt="b">Drop z′ and use x′ and y′ as they are</button>
+    <button data-opt="c">Add cx to x′ and cy to y′</button>
+    <button data-opt="d">Divide x′ and y′ by z′</button>
+  </div>
+  <div class="explain">u = x′/z′, v = y′/z′: de-homogenization. R0_rect comes before P2, and cx, cy are already inside P2.</div>
+</div>
+</details>
+
+<details class="layer">
+<summary><span class="ln">3</span>Exam detail</summary>
+
+<h3>Why depth is lost, and what it takes to get 3D back</h3>
+<svg class="diagram" viewBox="0 0 680 120" role="img" aria-label="Projection divides by depth; back-projection needs a depth value">
+  <rect class="d-box" x="6" y="12" width="150" height="38" rx="4"/><text class="d-text" x="81" y="36" text-anchor="middle">3D point (X, Y, Z)</text>
+  <path class="d-line" d="M156 31H440M440 31l-9 -4M440 31l-9 4"/>
+  <text class="d-small" x="298" y="24" text-anchor="middle">project: multiply by K, divide by Z</text>
+  <text class="d-acc-text" x="298" y="48" text-anchor="middle">every point on the ray gives the same answer</text>
+  <rect class="d-box" x="440" y="12" width="110" height="38" rx="4"/><text class="d-text" x="495" y="36" text-anchor="middle">pixel (u, v)</text>
+
+  <rect class="d-box" x="440" y="72" width="234" height="38" rx="4"/><text class="d-text" x="557" y="96" text-anchor="middle">pixel (u, v)  +  a depth d</text>
+  <path class="d-accent" d="M440 91H156M156 91l9 -4M156 91l9 4"/>
+  <text class="d-small" x="298" y="84" text-anchor="middle">back-project: X_cam = d · K⁻¹ [u, v, 1]ᵀ</text>
+  <rect class="d-box" x="6" y="72" width="150" height="38" rx="4"/><text class="d-text" x="81" y="96" text-anchor="middle">3D point again</text>
+</svg>
+<p class="caption">Backward needs a depth for the pixel, and the image does not contain one.</p>
+<ul>
+  <li><strong>Forward</strong> is many-to-one. <span class="tag add">my inference</span> from the formula: (X, Y, Z) and (2X, 2Y, 2Z) give the same (u, v).</li>
+  <li><strong>Backward</strong>: X_cam = d · K⁻¹ [u, v, 1]ᵀ. K⁻¹ turns the pixel into a ray; d says how far along it. <span class="tag">L20 p26 · L21 p16</span></li>
+  <li>"Once D is metric, every pixel can become a 3D point candidate." <span class="tag">L21 p16</span> The d must come from a LiDAR (<a href="2-depth-types-gt-metrics.html">topic 2</a>) or a network (<a href="3-monodepth2.html">topics 3</a>, <a href="4-foundation-depth.html">4</a>).</li>
+</ul>
+
+<h3>Four reasons a single image is a weak depth sensor</h3>
+<ul>
+  <li><strong>Scale ambiguity:</strong> "a small nearby object can match a large distant one."</li>
+  <li><strong>Occlusion:</strong> "the visible surface says little about hidden volume."</li>
+  <li><strong>Texture and lighting</strong> "alter appearance without changing geometry."</li>
+  <li><strong>Multi-camera overlap is limited:</strong> "most rays have no stereo pair." <span class="tag">L20 p16</span></li>
+</ul>
+
+<h3>Extrinsics beyond KITTI: camera, vehicle, world</h3>
+<div class="formula">X_cam = R_cam←ego · ( X_ego − t_cam→ego )</div>
+<p>"Extrinsics map a metric 3D point into each camera coordinate frame." Frames: <strong>Camera</strong> (x right, y down, z forward) → <strong>Ego / vehicle</strong> (x forward, y left, z up) → <strong>Global</strong> ("map-aligned pose chain"). <span class="tag">L20 p16</span></p>
+<div class="scroll"><table>
+  <tr><th>Dataset</th><th>How a LiDAR point reaches a pixel</th><th>Slide's numbers</th></tr>
+  <tr><td>KITTI</td><td>P2 · R0_rect · Tr_velo_to_cam</td><td>Three matrices from the calibration file</td></tr>
+  <tr><td>nuScenes</td><td>"LiDAR → ego(t_lidar) → global → ego(t_cam) → camera → K"</td><td>"Only 3,252 of 34,720 points fall in CAM_FRONT"</td></tr>
+  <tr><td>Waymo</td><td>"Projection comes WITH the data"</td><td>"15,859 returns land in the 1920×1280 FRONT camera — 5× nuScenes"</td></tr>
+</table></div>
+<p><span class="tag">L19 p29–30</span> <span class="tag add">my inference</span> The nuScenes chain goes through the global frame because the sensors fire at different times and the car moves in between: "Camera fired 37 ms before this LiDAR keyframe: skip the ego-pose step and points smear by metres at speed."</p>
+
+<h3>How the chain fails, in the slides' words</h3>
+<div class="scroll"><table>
+  <tr><th>Mistake</th><th>What the slide says</th></tr>
+  <tr><td>A flipped sign or axis</td><td>"A single sign error can produce plausible but wrong projections and destroy 3D detection evaluation." <span class="tag">L11 p21</span> "One sign error can rotate an entire BEV by 90°." <span class="tag">L20 p16</span></td></tr>
+  <tr><td>Skipping R0_rect</td><td>"One missing rectification step can still produce plausible-looking but wrong projections." <span class="tag">L11 p20</span></td></tr>
+  <tr><td>Augmenting the image only</td><td>"Augmentation must update images, intrinsics, extrinsics, boxes, and BEV labels consistently." <span class="tag">L20 p16</span></td></tr>
+</table></div>
+<p>The slide's "debug strategy": "Project 3D boxes and LiDAR points onto images before training." <span class="tag">L11 p21</span></p>
+
+<div class="q written" data-id="0dc4c8a">
+  <p class="prompt">You overlay LiDAR points on a front-camera image to check a new dataset. The points land on the picture, but a few pixels away from the cars.</p>
+  <div class="part">
+    <p class="pp">(a) Explain how a 3D point in the camera frame becomes a pixel, and why depth is lost on the way.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Camera frame: x right, y down, z forward; Z is the depth</li>
+      <li>Multiply by the projection matrix, then divide by depth: u = fx·X/Z + cx, v = fy·Y/Z + cy</li>
+      <li>Because of the division, every point on the same ray lands on the same pixel ("one image point corresponds to an entire 3D ray")</li>
+      <li>So a small near object and a large far one can look the same: scale ambiguity</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(b) Contrast intrinsics and extrinsics, and name the KITTI matrix that holds each.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Intrinsics describe the projective camera itself: focal lengths fx, fy and principal point cx, cy, in pixels</li>
+      <li>Extrinsics describe sensor placement: a rotation and a translation between two frames</li>
+      <li>Tr_velo_to_cam is the extrinsic from the LiDAR to the reference camera</li>
+      <li>P2 is the projection matrix that holds the intrinsics (R0_rect, between them, is the rectification rotation)</li>
+    </ul>
+  </div>
+  <div class="part">
+    <p class="pp">(c) Explain why homogeneous coordinates are used, name the two filters applied after projection, and name one thing projection does not solve.</p>
+    <textarea></textarea>
+    <ul class="rubric">
+      <li>Adding a 1 makes rotation plus translation a single 4 × 4 matrix product, so the whole chain is one product of matrices</li>
+      <li>Keep only points with Z &gt; 0 (in front of the camera)</li>
+      <li>Keep only points inside the image bounds</li>
+      <li>Projection does not solve occlusion: visibility and depth ordering are not handled</li>
+    </ul>
+  </div>
+  <div class="explain">For the scenario, the slides give three suspects: a sign error, a missing rectification step, and a skipped ego-pose correction between the two sensors' timestamps.</div>
+</div>
+</details>
+
+<div class="dots">
+  <b class="hd">Connect the dots</b>
+  <ul>
+    <li><strong>Forward on every LiDAR point</strong> makes depth labels: <a href="2-depth-types-gt-metrics.html">topic 2</a>, and BEVDepth's depth supervision in <a href="../m5/2-bevdet-bevdepth.html">Module 5</a>.</li>
+    <li><strong>Backward is "lifting":</strong> how <a href="../m5/1-lss.html">LSS</a> places image features in 3D, and how a depth map becomes a crude <a href="../m5/5-occupancy-basics.html">occupancy grid</a>.</li>
+    <li><strong>Backward, then forward</strong> is <a href="3-monodepth2.html">Monodepth2's warp</a>.</li>
+    <li><strong>Forward on a few 3D points</strong> is <a href="../m5/3-detr3d-petr.html">DETR3D</a>: each query's reference point is projected into the cameras.</li>
+    <li><strong>From the LiDAR side</strong> this was the camera-projection view in <a href="../m2/3-representations.html">representations</a>.</li>
+  </ul>
+</div>
+
+<p class="score"></p>
+<nav class="lessons"><a href="index.html">← Module 4 overview</a><a href="2-depth-types-gt-metrics.html">Next: depth types, ground truth, metrics →</a></nav>
+
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var F = 720, IW = 1200, IH = 360, CX = 600, CY = 180;   // toy intrinsics, in pixels
+
+  // ---- two objects, one image ----
+  var cv = document.getElementById("pin"), zs = document.getElementById("pin-z"), ss = document.getElementById("pin-s"),
+      read = document.getElementById("pin-read");
+  var CARW = 1.8, CARH = 1.5;
+  var redraw = FG.canvas(cv, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule"), bg = FG.css("--bg");
+    var Z = +zs.value, s = +ss.value / 100, z2 = Z * s, w2 = CARW * s;
+    var narrow = w < 460;
+    // the image strip keeps the real 1200 x 360 aspect; the top view takes the rest
+    var m = narrow ? 6 : 14, iw = w - 2 * m, ih = iw * IH / IW, iy = h - ih - 20, th = iy - 50;
+    // --- top view: depth to the right, sideways up/down (stretched) ---
+    var x0 = m + 22, ZMAX = 46, XMAX = 1.6, sx = (w - x0 - m) / ZMAX, ym = 16 + th / 2, sy = (th / 2 - 16) / XMAX;
+    var X = function (z) { return x0 + z * sx; }, Y = function (x) { return ym - x * sy; };
+    ctx.font = "11px sans-serif"; ctx.textBaseline = "middle";
+    ctx.strokeStyle = rule; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X(0), ym); ctx.lineTo(X(ZMAX), ym); ctx.stroke();
+    ctx.fillStyle = mu; ctx.textAlign = "center";
+    [10, 20, 30, 40].forEach(function (z) {
+      ctx.beginPath(); ctx.moveTo(X(z), ym - 3); ctx.lineTo(X(z), ym + 3); ctx.stroke();
+      if (Math.abs(z - Z) > 2.5 && Math.abs(z - z2) > 2.5) ctx.fillText(z + " m", X(z), ym + 12);
+    });
+    // the two rays through the car's edges, drawn on to the edge of the view
+    var slope = (CARW / 2) / Z;
+    ctx.strokeStyle = ac; ctx.lineWidth = 1.5;
+    [1, -1].forEach(function (sg) {
+      ctx.beginPath(); ctx.moveTo(X(0), ym); ctx.lineTo(X(Z), Y(sg * CARW / 2)); ctx.stroke();
+      ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(X(Z), Y(sg * CARW / 2));
+      var ze = Math.min(ZMAX, XMAX / slope);
+      ctx.lineTo(X(ze), Y(sg * slope * ze)); ctx.stroke(); ctx.setLineDash([]);
+    });
+    // camera
+    ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(X(0), ym, 4, 0, 6.3); ctx.fill();
+    ctx.textAlign = "left"; ctx.fillStyle = mu; ctx.fillText("camera", m, ym - 14);
+    // real car: its rear face, CARW wide
+    ctx.fillStyle = fg; ctx.fillRect(X(Z) - 3, Y(CARW / 2), 6, CARW * sy);
+    ctx.fillStyle = ac; ctx.fillRect(X(z2) - 3, Y(w2 / 2), 6, w2 * sy);
+    // labels are centred on their object, then pushed back inside the canvas
+    function tag(text, cx, y, lo) {
+      var tw = ctx.measureText(text).width;
+      ctx.textAlign = "left"; ctx.fillText(text, Math.max(lo, Math.min(w - m - tw, cx - tw / 2)), y);
+    }
+    ctx.fillStyle = fg; tag("real car: " + CARW.toFixed(1) + " m wide, " + Z + " m away", X(Z), 10, m + (narrow ? 52 : 130));
+    ctx.fillStyle = ac; tag("model car: " + w2.toFixed(2) + " m wide, " + z2.toFixed(1) + " m away", X(z2), 16 + th + 8, m);
+    ctx.fillStyle = mu; ctx.textAlign = "left"; ctx.fillText(narrow ? "top view" : "top view · depth Z →", m, 10);
+    // --- the image the camera records ---
+    var k = iw / IW, pw = F * CARW / Z, ph = F * CARH / Z;
+    ctx.fillStyle = mu; ctx.textAlign = "left"; ctx.fillText("the image (" + IW + " × " + IH + " px)", m, iy - 9);
+    ctx.strokeStyle = rule; ctx.strokeRect(m + 0.5, iy + 0.5, iw - 1, ih - 1);
+    ctx.setLineDash([2, 4]); ctx.beginPath(); ctx.moveTo(m + CX * k, iy); ctx.lineTo(m + CX * k, iy + ih); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = FG.mix(bg, fg, 0.3); ctx.fillRect(m + (CX - pw / 2) * k, iy + (CY - ph / 2) * k, pw * k, ph * k);
+    ctx.strokeStyle = ac; ctx.lineWidth = 2; ctx.strokeRect(m + (CX - pw / 2) * k, iy + (CY - ph / 2) * k, pw * k, ph * k);
+    ctx.fillStyle = fg; ctx.textAlign = "left";
+    ctx.fillText(Math.round(pw) + " px wide: both objects", m + (CX + pw / 2) * k + 8, iy + CY * k);
+    ctx.fillStyle = mu; ctx.textAlign = "center";
+    ctx.fillText("u = 0", m + 16, iy + ih + 10); ctx.fillText("cx = " + CX, m + CX * k, iy + ih + 10); ctx.fillText("u = " + IW, m + iw - 22, iy + ih + 10);
+    read.textContent = "Real car:  " + CARW.toFixed(2) + " m wide, " + Z + " m away   → " + Math.round(pw) + " px wide\n" +
+      "Model car: " + w2.toFixed(2) + " m wide, " + z2.toFixed(1) + " m away  → " + Math.round(F * w2 / z2) + " px wide\n" +
+      "(image width = f · width / Z). Same pixels: the image cannot tell them apart.";
+  }, function (w) { return w < 460 ? 0.95 : 0.62; });
+  zs.addEventListener("input", redraw); ss.addEventListener("input", redraw);
+
+  // ---- one LiDAR point through the chain ----
+  var cv2 = document.getElementById("ch"), read2 = document.getElementById("ch-read"), sel = "a";
+  // Velodyne frame: x forward, y left, z up (metres)
+  var PTS = { a: [15, -1, -0.6], b: [8, 3.5, -0.4], c: [4, -6, 0.2], d: [-10, 1, -0.6] };
+  function chain(p) {
+    var Xc = -p[1], Yc = -p[2], Zc = p[0];                 // toy extrinsic: axis swap only
+    var u = F * Xc / Zc + CX, v = F * Yc / Zc + CY;        // P, then divide by Z
+    var why = Zc <= 0 ? "dropped: Z ≤ 0, the point is behind the camera" :
+      (u < 0 || u >= IW || v < 0 || v >= IH) ? "dropped: outside the image (0 ≤ u < " + IW + ", 0 ≤ v < " + IH + ")" : "kept";
+    return { cam: [Xc, Yc, Zc], u: u, v: v, why: why, ok: why === "kept" };
+  }
+  var redraw2 = FG.canvas(cv2, function (ctx, w, h) {
+    var fg = FG.css("--fg"), mu = FG.css("--muted"), ac = FG.css("--accent"), rule = FG.css("--rule"), bg = FG.css("--bg"),
+        bad = FG.css("--bad"), ok = FG.css("--ok");
+    var narrow = w < 460, m = 8;
+    var tw = narrow ? w - 2 * m : Math.round(w * 0.34), tH = narrow ? Math.round(w * 0.6) : h - 2 * m;
+    var ix = narrow ? m : tw + 3 * m, iw = w - ix - m, ih = iw * IH / IW, iy = narrow ? tH + 3 * m + 12 : (h - ih) / 2;
+    ctx.font = "11px sans-serif"; ctx.textBaseline = "middle";
+    // --- top view: x forward is up, y left is left; x from -13 to 19, y from -8.5 to 8.5 ---
+    var sc = Math.min(tw / 17, tH / 32), ox = m + tw / 2, oy = m + 19 * sc + (tH - 32 * sc) / 2;
+    var TX = function (y) { return ox - y * sc; }, TY = function (x) { return oy - x * sc; };
+    var half = Math.atan((IW / 2) / F), R = 19;
+    ctx.fillStyle = FG.mix(bg, ac, 0.14); ctx.beginPath(); ctx.moveTo(ox, oy);
+    ctx.lineTo(TX(R * Math.tan(half)), TY(R)); ctx.lineTo(TX(-R * Math.tan(half)), TY(R)); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = rule; ctx.lineWidth = 1; ctx.strokeRect(m + 0.5, m + 0.5, tw - 1, tH - 1);
+    ctx.fillStyle = mu; ctx.textAlign = "left"; ctx.fillText("top view, LiDAR frame", m + 5, m + 9);
+    ctx.fillText("x forward ↑", m + 5, m + 23);
+    ctx.fillStyle = fg; ctx.fillRect(ox - 4, oy - 6, 8, 12);
+    Object.keys(PTS).forEach(function (k) {
+      var p = PTS[k], on = k === sel;
+      ctx.fillStyle = on ? ac : mu; ctx.beginPath(); ctx.arc(TX(p[1]), TY(p[0]), on ? 5.5 : 3.5, 0, 6.3); ctx.fill();
+      ctx.textAlign = "left"; ctx.fillText(k.toUpperCase(), TX(p[1]) + 8, TY(p[0]));
+    });
+    // --- the image ---
+    var c = chain(PTS[sel]), k2 = iw / IW;
+    ctx.fillStyle = mu; ctx.textAlign = "left"; ctx.fillText("image, " + IW + " × " + IH + " px (origin top-left)", ix, iy - 9);
+    ctx.strokeStyle = rule; ctx.strokeRect(ix + 0.5, iy + 0.5, iw - 1, ih - 1);
+    var px = ix + c.u * k2, py = iy + c.v * k2, label = "(u, v) = (" + Math.round(c.u) + ", " + Math.round(c.v) + ")";
+    if (c.ok) {
+      ctx.fillStyle = ac; ctx.beginPath(); ctx.arc(px, py, 5.5, 0, 6.3); ctx.fill();
+      ctx.fillStyle = fg; ctx.textAlign = px > ix + iw - 110 ? "right" : "left"; ctx.fillText(label, px + (px > ix + iw - 110 ? -9 : 9), py - 10);
+    } else if (c.cam[2] <= 0) {
+      ctx.strokeStyle = bad; ctx.lineWidth = 2; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(px, py, 6, 0, 6.3); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = bad; ctx.textAlign = "left"; ctx.fillText("lands at " + label + ", but Z < 0: dropped", ix + 6, iy + ih - 10);
+    } else {
+      var ex = Math.max(ix + 4, Math.min(ix + iw - 4, px)), ey = Math.max(iy + 6, Math.min(iy + ih - 6, py));
+      ctx.fillStyle = bad; ctx.textAlign = px > ix + iw / 2 ? "right" : "left";
+      ctx.fillText(px > ix + iw ? "u = " + Math.round(c.u) + ": off the right edge, dropped →" : "← off the image, dropped", ex + (px > ix + iw / 2 ? -4 : 4), ey);
+    }
+    var n1 = function (n) { return (n < 0 ? "−" : "") + Math.abs(n).toFixed(1); };
+    var f1 = function (a) { return "(" + a.map(n1).join(", ") + ") m"; };
+    read2.textContent = "LiDAR frame  (x fwd, y left, z up):    " + f1(PTS[sel]) + "\n" +
+      "Camera frame (x right, y down, z fwd): " + f1(c.cam) + "   depth Z = " + n1(c.cam[2]) + " m\n" +
+      "Project, divide by Z:  " + label + " px   →  " + c.why;
+  }, function (w) { return w < 460 ? 1.02 : 0.36; });
+  FG.seg(document.getElementById("ch-pt"), function (v) { sel = v; redraw2(); });
+});
+</script>
+</body>
+</html>
